@@ -44,7 +44,7 @@ Borrow the vocabulary, not the machinery: take only the useful subset of a stand
 
 ## 4. Supply chain
 
-These rules apply to Rust crates and npm packages alike (ADR 0013):
+These rules apply to Rust crates and npm packages alike (ADR 0013). The Rust tooling is set in ADR 0016:
 
 - Few dependencies, each one chosen deliberately.
 - Versions pinned by hash through the lockfiles. Dependencies are **not** vendored in the repository.
@@ -58,7 +58,7 @@ This policy reduces and confines the risk. It does not remove it.
 ## 5. Division of work
 
 - The assistant produces documents. The maintainer runs his own harness in this repository to write code.
-- The first cycle produces documents only: no code, no scaffolding, no build files, no dependency manifests.
+- The first cycle (documents only) is over (ADR 0016). Code goes through pull requests; documentation-only changes go straight to `main`.
 
 ## 6. Untrusted input
 

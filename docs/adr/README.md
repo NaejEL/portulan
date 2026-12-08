@@ -24,3 +24,4 @@ Anything not yet decided goes in [`../open-questions.md`](../open-questions.md).
 | [0013](0013-stack-and-supply-chain.md) | Stack and supply chain |
 | [0014](0014-first-usable-version.md) | First usable version |
 | [0015](0015-working-method.md) | Working method |
+| [0016](0016-rust-supply-chain-tooling.md) | Rust supply-chain tooling |
