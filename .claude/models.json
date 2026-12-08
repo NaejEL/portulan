@@ -1,0 +1,9 @@
+{
+  "factory.planner": "opus",
+  "factory.builder": "sonnet",
+  "factory.verifier": "opus",
+  "shippr.reviewer": "sonnet",
+  "shippr.validator": "haiku",
+  "audit.auditor": "sonnet",
+  "audit.validator": "haiku"
+}
