@@ -10,12 +10,12 @@
   ],
   "skills": {
     "software-factory": {
-      "repo_commit": "0d92ba9f4186663230443e8d04e92eb1b1e1cb11",
-      "repo_describe": "3.0.5",
+      "repo_commit": "5eec0b92b4274d091a3e6f80fc59ff2f821ea5b5",
+      "repo_describe": "3.0.7",
       "repo_dirty": false,
-      "core_version": "4.1.4",
+      "core_version": "4.1.6",
       "installed_at": "2026-12-08T23:23:09+01:00",
-      "updated_at": "2026-12-08T23:23:09+01:00",
+      "updated_at": "2026-12-09T00:57:27+01:00",
       "options": {
         "stacks": [],
         "interpreter": "python",
@@ -30,21 +30,21 @@
         ".claude/agents/factory-builder.md": {
           "kind": "generated",
           "blocks": {
-            "harness.frontmatter": "dc261bad17088746c4a6d165887a26ea0530177818402dfdc0436c7b562417a9",
+            "harness.frontmatter": "65f46aec65e2eae135b8c4c97b45fc36928edf34478d88f70578321b910a28cf",
             "harness.body": "97c16a52e478664f33059d1628880473328cbabfc05cf32ad21fc70f9b45f3c9"
           }
         },
         ".claude/agents/factory-planner.md": {
           "kind": "generated",
           "blocks": {
-            "harness.frontmatter": "42ac046b22fc49259e84de597c15093ed00322183fbb8e3fe960ab9ea1dc1c47",
+            "harness.frontmatter": "0cbe611bd68c933984827f2f440365ee1d3e00a1426063e208f1ada0740da912",
             "harness.body": "d3cfcfebd5d7de2ca4e18dbda48b6bd1f3c091d77ad0a9f0cc3497a9dff7b622"
           }
         },
         ".claude/agents/factory-verifier.md": {
           "kind": "generated",
           "blocks": {
-            "harness.frontmatter": "dc7e4481b2319ac9e06e3281a0339d8f033c5a1a194fc7f993f0ee9754752806",
+            "harness.frontmatter": "e969f88e3d4ad5ebf7c39c136359c209665159f3404ce18f682aadcea95baea8",
             "harness.body": "333f65b3a95c3f42d798352c201443e2077a1a7beff863e23636ad000d58e4af"
           }
         },
@@ -58,7 +58,7 @@
           "kind": "generated",
           "blocks": {
             "harness.frontmatter": "cd4e9561b47ff6e20a603c8981c7bf9c8c8a3859b82fe21ef3eb7a063f107100",
-            "harness.profile.software": "6ae509eccb7219ffe8ec4ed6f06aed4c9747dd1963fc976448df3e07ee8409b4"
+            "harness.profile.software": "73ae8240b3a722627af4257c05f6b63321c894c7698c2fdab9ff27ecac1f1a16"
           }
         },
         ".gitignore": {
