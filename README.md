@@ -33,4 +33,4 @@ Everyone from the enthusiast to the sysadmin. Users don't need to be expert sysa
 
 ## Licence
 
-AGPL-3.0 (ADR 0001). The licence text is not in the repository yet.
+[AGPL-3.0](LICENSE) (ADR 0001).
