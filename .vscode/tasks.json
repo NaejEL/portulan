@@ -1,0 +1,36 @@
+{
+  "version": "2.0.0",
+  "inputs": [
+    {
+      "id": "factorySpec",
+      "type": "promptString",
+      "description": "Path of the approved spec (specs/SPEC-*.md)"
+    }
+  ],
+  "tasks": [
+    {
+      "label": "Factory: CI run",
+      "type": "shell",
+      "command": "./ci/factory.sh ${input:factorySpec}",
+      "windows": {
+        "command": "pwsh -File ci/factory.ps1 ${input:factorySpec}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Factory: CI run (YOLO)",
+      "type": "shell",
+      "command": "./ci/factory.sh ${input:factorySpec} --yolo",
+      "windows": {
+        "command": "pwsh -File ci/factory.ps1 ${input:factorySpec} -Yolo"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Factory: new spec (session)",
+      "type": "shell",
+      "command": "echo 'Open Claude Code and type: /factory-run \"<your need>\"'",
+      "problemMatcher": []
+    }
+  ]
+}

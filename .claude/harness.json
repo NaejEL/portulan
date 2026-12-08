@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "autonomy": "gate",
+  "profiles": [
+    {
+      "name": "software",
+      "added": "2026-12-08",
+      "by": "fallback"
+    }
+  ],
+  "skills": {
+    "software-factory": {
+      "repo_commit": "0d92ba9f4186663230443e8d04e92eb1b1e1cb11",
+      "repo_describe": "3.0.5",
+      "repo_dirty": false,
+      "core_version": "4.1.4",
+      "installed_at": "2026-12-08T23:23:09+01:00",
+      "updated_at": "2026-12-08T23:23:09+01:00",
+      "options": {
+        "stacks": [],
+        "interpreter": "python",
+        "ci": [
+          "ci/factory.ps1",
+          "ci/factory.sh"
+        ],
+        "code_index_offered": false
+      },
+      "params": {},
+      "files": {
+        ".claude/agents/factory-builder.md": {
+          "kind": "generated",
+          "blocks": {
+            "harness.frontmatter": "dc261bad17088746c4a6d165887a26ea0530177818402dfdc0436c7b562417a9",
+            "harness.body": "97c16a52e478664f33059d1628880473328cbabfc05cf32ad21fc70f9b45f3c9"
+          }
+        },
+        ".claude/agents/factory-planner.md": {
+          "kind": "generated",
+          "blocks": {
+            "harness.frontmatter": "42ac046b22fc49259e84de597c15093ed00322183fbb8e3fe960ab9ea1dc1c47",
+            "harness.body": "d3cfcfebd5d7de2ca4e18dbda48b6bd1f3c091d77ad0a9f0cc3497a9dff7b622"
+          }
+        },
+        ".claude/agents/factory-verifier.md": {
+          "kind": "generated",
+          "blocks": {
+            "harness.frontmatter": "dc7e4481b2319ac9e06e3281a0339d8f033c5a1a194fc7f993f0ee9754752806",
+            "harness.body": "333f65b3a95c3f42d798352c201443e2077a1a7beff863e23636ad000d58e4af"
+          }
+        },
+        ".claude/harness/MANIFEST.json": {
+          "kind": "copied"
+        },
+        ".claude/settings.json": {
+          "kind": "merged"
+        },
+        ".claude/skills/factory-run/SKILL.md": {
+          "kind": "generated",
+          "blocks": {
+            "harness.frontmatter": "cd4e9561b47ff6e20a603c8981c7bf9c8c8a3859b82fe21ef3eb7a063f107100",
+            "harness.profile.software": "6ae509eccb7219ffe8ec4ed6f06aed4c9747dd1963fc976448df3e07ee8409b4"
+          }
+        },
+        ".gitignore": {
+          "kind": "merged"
+        },
+        ".vscode/tasks.json": {
+          "kind": "merged"
+        },
+        "ci/factory.ps1": {
+          "kind": "generated",
+          "blocks": {
+            "harness.ci": "01e3532c812e797a82c3d05d26b2b743406919165655a1b9da81f2778b789f6e"
+          }
+        },
+        "ci/factory.sh": {
+          "kind": "generated",
+          "blocks": {
+            "harness.ci": "ffbf7eb8fd9470e99ab9688f24c9e2286ffd090a223c6561c43351cb58fd7d7c"
+          }
+        }
+      }
+    }
+  }
+}
