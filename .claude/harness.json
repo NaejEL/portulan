@@ -81,5 +81,18 @@
         }
       }
     }
+  },
+  "chain": {
+    "allowed_tools": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Write",
+      "Edit",
+      "Bash(git *)",
+      "Bash(python *)",
+      "Bash(docker *)",
+      "Bash(tools/supply-chain/*)"
+    ]
   }
 }
