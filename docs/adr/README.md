@@ -1,0 +1,26 @@
+# Architecture decision records
+
+Each record states its context, the decision and its consequences.
+
+- `Status: Accepted`: decided by the maintainer. Only he accepts a record.
+- `Status: Superseded by NNNN`: replaced by a later record. Never edit an accepted decision in place.
+
+Anything not yet decided goes in [`../open-questions.md`](../open-questions.md).
+
+| # | Title |
+|---|---|
+| [0001](0001-identity-and-scope.md) | Identity and scope |
+| [0002](0002-contract-and-service-agnostic-core.md) | A contract and a core that knows no service |
+| [0003](0003-software-freshness.md) | Software freshness |
+| [0004](0004-modules.md) | Modules |
+| [0005](0005-fixed-api-enriched-by-manifests.md) | A fixed API whose content modules enrich |
+| [0006](0006-entity-model.md) | Entity model: entities, links, roles |
+| [0007](0007-acting-on-the-infrastructure.md) | Acting on the infrastructure |
+| [0008](0008-security-and-trust.md) | Security and trust |
+| [0009](0009-mcp-and-ai-access.md) | MCP and AI access |
+| [0010](0010-vocabulary.md) | Vocabulary |
+| [0011](0011-executors-protocol-transport.md) | Executors, protocol and transport |
+| [0012](0012-front-end.md) | Front end |
+| [0013](0013-stack-and-supply-chain.md) | Stack and supply chain |
+| [0014](0014-first-usable-version.md) | First usable version |
+| [0015](0015-working-method.md) | Working method |
