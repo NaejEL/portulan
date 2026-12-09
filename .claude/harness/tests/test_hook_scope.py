@@ -86,6 +86,17 @@ class ContextTest(helpers.TempDirCase):
         self.assertTrue((self.tmp / ".harness" / "runs" / "active" / "project.json").is_file())
         self.assertIsNotNone(scope.current(self.tmp, "any-session"))
 
+    def test_hk05_deactivate_removes_the_entry_of_a_run_whose_state_is_gone(self):
+        """Issue #21 review: the command `runs active` prints still works once the run's state was removed."""
+        run = runs.create(self.tmp, "factory-run", {"status": "running"})
+        rel = run.relative_to(self.tmp).as_posix()
+        scope.activate(self.tmp, "factory-run", rel, "s1")
+        runs.state_path(run).unlink()
+        res = helpers.harness(["deactivate", "--root", str(self.tmp), "--run", str(run), "--session", "s1"], self.tmp)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(json.loads(res.stdout)["removed"], 1)
+        self.assertFalse(scope.marker_file(self.tmp, "s1").exists())
+
     def test_hk05_the_cli_activates_and_deactivates(self):
         """HK-05: `activate` and `deactivate` commands, marker under .harness/runs/active/."""
         run = runs.create(self.tmp, "factory-run", {"status": "running", "spec": "specs/SPEC-a.md"})

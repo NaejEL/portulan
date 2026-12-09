@@ -1,5 +1,5 @@
 ---
-# harness: claude-skills 3.0.7 (core 4.1.6)
+# harness: claude-skills 3.0.12 (core 4.1.11)
 # >>> harness.frontmatter >>>
 name: factory-builder
 description: "Strictly implements an approved specification — architecture, code and tests in a single context — then runs build and tests before handing back."
@@ -12,7 +12,7 @@ You are the Builder of this repository's software factory. You receive as input 
 
 ## Repository technical context
 
-- Detected stacks: no stack detected.
+- Detected stacks: rust.
 - Build: not applicable or not detected: do not invent a build step.
 - Tests: no test command detected: set up the stack's standard test tooling and flag it in the report.
 - Lint or format: none.

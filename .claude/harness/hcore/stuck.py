@@ -9,6 +9,10 @@
 # repository and every worktree that `git worktree list` knows are scanned:
 # a child in a worktree journals there.
 #
+# The activation markers of the hooks, in the repository and every worktree (issue #21):
+# `harness.py runs active`. A marker written in a worktree is otherwise invisible from the
+# main tree; each one comes with the `deactivate --root <worktree>` command that removes it.
+#
 # The active cycles whose `Files scope` meets the scope of a cycle that starts
 # (issue #10, point 6): `overlaps`, a warning of `factory-run start`.
 
@@ -92,6 +96,35 @@ def scan(run: Run, root: Path, older_than_min: float = 30.0, max_age_days: float
                 continue
             found.append({"run": str(journal_path), "skill": state.get("skill"), "spec": state.get("spec"),
                           "idle_min": round(idle), "reason": why})
+    return found
+
+
+def active(run: Run, root: Path, now: Optional[float] = None) -> List[Dict[str, Any]]:
+    """Issue #21: every entry of every activation marker of the repository and its worktrees, stale or not."""
+    now = time.time() if now is None else now
+    root = Path(root)
+    found: List[Dict[str, Any]] = []
+    for folder in folders(run, root):
+        place = folder.parent.parent                       # <place>/.harness/runs
+        for path in sorted((folder / "active").glob("*.json")):
+            try:
+                stack = json.loads(path.read_text(encoding="utf-8"))["stack"]
+            except (OSError, ValueError, KeyError, TypeError):
+                found.append({"worktree": str(place), "marker": str(path), "unreadable": True})
+                continue
+            session = None if path.stem == "project" else path.stem
+            for entry in stack:
+                if not isinstance(entry, dict):
+                    continue
+                # an absolute --run: `deactivate` resolves it against the cwd, not --root
+                command = 'harness.py deactivate --root "%s" --run "%s"' % (place, place / str(entry.get("run")))
+                if session:
+                    command += ' --session "%s"' % session
+                found.append({"worktree": str(place), "main": worktrees._norm(place) == worktrees._norm(root),
+                              "session": session, "skill": entry.get("skill"), "run": entry.get("run"),
+                              "phase": entry.get("phase"), "spec": entry.get("spec"),
+                              "age_min": round((now - float(entry.get("started", now))) / 60.0),
+                              "stale": scope.entry_is_stale(place, entry, now), "deactivate": command})
     return found
 
 

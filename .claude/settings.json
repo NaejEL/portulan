@@ -2,7 +2,8 @@
   "permissions": {
     "deny": [
       "Read(./factory-logs/**)",
-      "Read(./.git/objects/**)"
+      "Read(./.git/objects/**)",
+      "Read(./target/**)"
     ]
   },
   "hooks": {

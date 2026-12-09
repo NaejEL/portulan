@@ -2,13 +2,14 @@
 
 import json
 import os
+import shlex
 import subprocess
 import time
 import unittest
 
 import helpers
 import phase4
-from hcore import factory, journal, runs, stuck
+from hcore import factory, journal, runs, scope, stuck
 from hcore.proc import Runner
 
 
@@ -82,6 +83,42 @@ class ScanTest(helpers.TempDirCase):
         data = json.loads(res.stdout)
         self.assertEqual(data["count"], 1)
         self.assertIn("never opened", data["stuck"][0]["reason"])
+
+
+class ActiveTest(helpers.TempDirCase):
+    def test_markers_of_the_repository_and_its_worktrees_are_listed_with_their_command(self):
+        """Issue #21: a marker written in a worktree is listed from the main tree, stale ones flagged."""
+        repo = self.tmp / "repo"
+        repo.mkdir()
+        helpers.init_repo(repo)
+        wt = self.tmp / "wt"
+        res = subprocess.run(["git", "worktree", "add", "-q", "-b", "feature", str(wt)], cwd=str(repo),
+                             capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        live = runs.create(wt, "factory-run", dict(factory.new_state(), spec="specs/SPEC-a.md"))
+        scope.activate(wt, "factory-run", live.relative_to(wt).as_posix(), "sess-1", spec="specs/SPEC-a.md")
+        done = runs.create(repo, "ship-pr", {"pr": 3})
+        runs.save_state(done, dict(runs.load_state(done), status="success"))
+        scope.activate(repo, "ship-pr", done.relative_to(repo).as_posix(), None)
+        found = stuck.active(Runner(cwd=str(repo)), repo)
+        by_skill = {f["skill"]: f for f in found}
+        self.assertEqual(sorted(by_skill), ["factory-run", "ship-pr"])
+        wt_entry = by_skill["factory-run"]
+        self.assertEqual((wt_entry["session"], wt_entry["spec"], wt_entry["stale"], wt_entry["main"]),
+                         ("sess-1", "specs/SPEC-a.md", False, False))
+        self.assertIn('--root "%s"' % wt_entry["worktree"], wt_entry["deactivate"])
+        self.assertIn('--session "sess-1"', wt_entry["deactivate"])
+        self.assertEqual((by_skill["ship-pr"]["stale"], by_skill["ship-pr"]["main"], by_skill["ship-pr"]["session"]),
+                         (True, True, None))
+        res = helpers.harness(["runs", "active"], repo)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual((data["live"], data["stale"]), (1, 1))
+        args = shlex.split(wt_entry["deactivate"])[1:]                      # the listed command, run from the main tree
+        res = helpers.harness(args, repo)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(json.loads(res.stdout)["removed"], 1)
+        self.assertEqual([f["skill"] for f in stuck.active(Runner(cwd=str(repo)), repo)], ["ship-pr"])
 
 
 class OverlapTest(helpers.TempDirCase):
