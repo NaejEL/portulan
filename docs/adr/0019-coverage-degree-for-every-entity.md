@@ -14,4 +14,4 @@ ADR 0006 gives a coverage degree to equipment only. While reviewing the front-en
 
 ## Consequences
 
-- What each of the four degrees of ADR 0006 means for a guest and for a service is not decided yet.
+- Guests and services use the same four degrees as equipment, applied to the entity itself. For example, a service seen only through its open port is "seen from outside", and a service whose API a module reads is "module in read" (the maintainer, 9 December 2026).
