@@ -27,3 +27,5 @@ Anything not yet decided goes in [`../open-questions.md`](../open-questions.md).
 | [0016](0016-rust-supply-chain-tooling.md) | Rust supply-chain tooling |
 | [0017](0017-named-collections.md) | The core names a collection; the target holds the command |
 | [0018](0018-first-version-covers-the-four-drifts.md) | The first version covers the four acceptance drifts |
+| [0019](0019-coverage-degree-for-every-entity.md) | Every entity has a coverage degree |
+| [0020](0020-front-end-first-choices.md) | Front end: first interface choices |
