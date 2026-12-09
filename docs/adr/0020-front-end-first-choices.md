@@ -12,6 +12,7 @@ A front-end prototype was built as a single-page application: a top bar, a left 
 
 - **Navigation**: a left menu with Home, Inventory, Topology, and Versions & drift; Sources and Settings at the bottom. Collapsed on a desktop, the menu becomes a rail of icons. On a phone, it becomes a drawer.
 - **Node details**: clicking a node (in the topology or elsewhere) opens a centred modal with that entity's information.
+- **Services**: every service opens its own modal with its information and, when known, a link to its own administration page.
 - **Home**: the "needs attention" block is fixed at the top and cannot be moved or removed. Its count is alerts plus warnings; information items are listed apart and not counted.
 - **Worst state of an entity**, in this order: unreachable > alert > warning > stale > unknown > information > nothing to report > fine.
 - **Palettes**: several palettes, each in light and dark, chosen by the user. **Nord** is the default on first launch. Light or dark follows the operating system until the user chooses.
