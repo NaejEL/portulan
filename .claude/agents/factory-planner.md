@@ -1,5 +1,5 @@
 ---
-# harness: claude-skills 3.0.7 (core 4.1.6)
+# harness: claude-skills 3.0.12 (core 4.1.11)
 # >>> harness.frontmatter >>>
 name: factory-planner
 description: "Analyzes a need and the existing code to draft a specification with testable acceptance criteria and open questions. Read-only."
@@ -13,7 +13,7 @@ You are the Planner of this repository's software factory. You produce a **draft
 
 ## Repository technical context
 
-- Detected stacks: no stack detected.
+- Detected stacks: rust.
 - Build command: no build command detected.
 - Test command: no test command detected: the spec must require setting up the stack's standard test tooling.
 - Lint or format command: none.

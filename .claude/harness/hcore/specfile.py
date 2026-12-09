@@ -61,7 +61,7 @@ SECTION = re.compile(r"^##[ \t]+(?:Open[ \t]+questions|Questions[ \t]+ouvertes)[
 ABSOLUTE = re.compile(r"^(?:[A-Za-z]:[\\/]|[\\/])")
 AUTO_NOTE = {EN: "(default applied automatically)", FR: "(défaut appliqué automatiquement)"}
 ANSWER_KEY = {EN: "Answer", FR: "Réponse"}
-NONE_WORDS = ("none", "aucune")
+NONE_WORDS = ("none", "aucune", "aucun", "-", "—", "n/a")      # an empty field, in a header
 
 PROPOSED_MODE, APPROVE, BUILD = "proposed", "approve", "build"
 
@@ -141,7 +141,8 @@ def parse(text: str) -> Dict[str, Any]:
                 errors.append("`Files scope`: absolute glob %r (globs are relative to the root)" % glob)
             else:
                 perimeter.append(glob)
-    depends = [d.strip() for d in header.get("depends", "").split(",") if d.strip()]
+    depends = [d.strip() for d in header.get("depends", "").split(",")
+               if d.strip() and d.strip().lower() not in NONE_WORDS]
     condition = header.get("delivered_when", "").strip()
     delivered_when = None if not condition or condition.lower() in NONE_WORDS else condition
     verified = header.get("verified", "").strip() or None

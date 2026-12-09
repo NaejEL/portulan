@@ -29,7 +29,7 @@ if str(HERE) not in sys.path:
 from hcore import CORE_VERSION  # noqa: E402
 from hcore import (aliases, audit, autoupgrade, automerge, batch, blocks, bs, budgets, chain, counters, cx,  # noqa: E402
                    doctor, factory, findings, fusion, gates, ghflow, history, hooks_install, interp, journal, lab,
-                   labrun, loop, models, plugin, prioritize, profiles, quiet, registry, runs, scan, scope, scout, shippr, specfile,
+                   labrun, loop, models, perms, plugin, prioritize, profiles, quiet, registry, runs, scan, scope, scout, shippr, specfile,
                    stack, stamp, stops, stuck, tshirt, unified, upgrade, verdicts, version, worktrees)
 from hcore import proc  # noqa: E402
 from hcore import queue as queue_mod  # noqa: E402
@@ -828,6 +828,13 @@ def cmd_fr_start(args: argparse.Namespace) -> int:
         result["need"] = rest
     if resolved["warnings"]:
         result["model_warnings"] = resolved["warnings"]
+    try:
+        gap = perms.missing(root)
+    except Exception:          # noqa: BLE001 - a check that never blocks a cycle
+        gap = []
+    if gap and choice["mode"] != "stop":
+        # Issue #23: Bash rules the cycle's agents need that no permissions.allow rule covers.
+        result["permissions_missing"] = {"rules": gap, "grant": "harness.py permissions grant --root ."}
     if choice.get("spec") and choice["mode"] != "stop":
         shared = _scope_overlaps(root, run, choice["spec"])
         if shared:
@@ -1869,7 +1876,15 @@ def cmd_activate(args: argparse.Namespace) -> int:
 
 
 def cmd_deactivate(args: argparse.Namespace) -> int:
-    run = _run_path(args.run)
+    try:
+        run = _run_path(args.run)
+    except Usage:
+        # A run whose state is gone (removed folder, cleaned runs) still leaves its marker entry: the
+        # journal path given is enough to remove it. An id alone cannot be resolved without the state.
+        given = Path(args.run.strip())
+        if given.suffix not in (".jsonl", ".json"):
+            raise
+        run = given.with_name(given.name[: -len(".state.json")] + ".jsonl") if given.name.endswith(".state.json") else given
     emit(scope.deactivate(Path(args.root), stops.rel(Path(args.root), run), args.session))
     return 0
 
@@ -1991,6 +2006,22 @@ def cmd_runs_stuck(args: argparse.Namespace) -> int:
     root = Path(args.root).resolve()
     found = stuck.scan(Runner(cwd=str(root)), root, args.older_than_min, args.max_age_days)
     emit({"stuck": found, "count": len(found)})
+    return 0
+
+
+def cmd_runs_active(args: argparse.Namespace) -> int:
+    """Issue #21: the activation markers of the repository and its worktrees, with the command removing each."""
+    root = Path(args.root).resolve()
+    found = stuck.active(Runner(cwd=str(root)), root)
+    emit({"active": found, "live": len([f for f in found if not f.get("stale") and not f.get("unreadable")]),
+          "stale": len([f for f in found if f.get("stale")])})
+    return 0
+
+
+def cmd_permissions(args: argparse.Namespace) -> int:
+    """Issue #23: `check` lists the cycle's Bash rules not allowed; `grant` adds them to .claude/settings.local.json."""
+    root = Path(args.root).resolve()
+    emit(perms.grant(root) if args.permissions_cmd == "grant" else perms.check(root))
     return 0
 
 
@@ -2151,6 +2182,16 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--older-than-min", type=float, default=30.0)
     q.add_argument("--max-age-days", type=float, default=14.0)
     q.set_defaults(func=cmd_runs_stuck)
+    q = rnsub.add_parser("active", help="activation markers of the hooks, in the repository and its worktrees (issue #21)")
+    q.add_argument("--root", default=".")
+    q.set_defaults(func=cmd_runs_active)
+    p = sub.add_parser("permissions", help="Bash rules a cycle's agents need (issue #23)")
+    pmsub = p.add_subparsers(dest="permissions_cmd", required=True)
+    for name, text in (("check", "the cycle's Bash rules that no permissions.allow rule covers"),
+                       ("grant", "adds them to .claude/settings.local.json (personal, not versioned)")):
+        q = pmsub.add_parser(name, help=text)
+        q.add_argument("--root", default=".")
+        q.set_defaults(func=cmd_permissions)
     p = sub.add_parser("interp", help="interpreter detection (D5)")
     p.add_argument("--timeout", type=float, default=interp.TIMEOUT)
     p.set_defaults(func=cmd_interp)

@@ -34,6 +34,12 @@ class ParseTest(unittest.TestCase):
                          (["Q2", "Q3"], ["Q3"], ["src/**", "tests/**"], ["SPEC-leg-01", "SPEC-b.md"], 3))
         self.assertEqual([q["default"] for q in p["questions"]], ["x", "", ""])
 
+    def test_bq01_a_dependency_field_saying_none_is_empty(self):
+        """`Depends on: none` (portulan) was read as a dependency on a spec named "none"."""
+        for word in ("none", "None", "aucune", "-", "n/a"):
+            p = specfile.parse(phase4.spec_text("APPROVED", header=["Depends on: %s" % word]))
+            self.assertEqual(p["depends_on"], [], word)
+
     def test_bq01_a_header_line_after_a_blank_line_is_not_header(self):
         """BQ-01: the header must follow the status line without a gap."""
         p = specfile.parse("Statut : PROPOSEE\n\nPriorité : 2\n")
