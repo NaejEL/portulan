@@ -16,7 +16,7 @@ A front-end prototype was built as a single-page application: a top bar, a left 
 - **Worst state of an entity**, in this order: unreachable > alert > warning > stale > unknown > information > nothing to report > fine.
 - **Palettes**: several palettes, each in light and dark, chosen by the user. **Nord** is the default on first launch. Light or dark follows the operating system until the user chooses.
 - **Topology on a phone**: opens as a list; the map is one tap away.
-- **Hardware tile**: each user chooses what it shows.
+- **Every widget is configurable**: each user chooses what each widget shows (for example which measures a hardware tile displays), not only where it sits and how large it is.
 
 ## Consequences
 
