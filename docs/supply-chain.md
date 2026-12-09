@@ -51,7 +51,7 @@ Runs `cargo-deny` on advisories, licences and sources with the policy in `deny.t
 
 - **Advisories**: the RustSec database from the cache. Yanked crates are not checked: `yanked = "allow"` in `deny.toml` is a provisional setting, **pending a decision by the maintainer** (see Limits).
 - **Licences**: the allow-list of ADR 0016. An `A OR B` expression passes if one branch is allowed. A package with no declared licence is refused. Any other licence needs a written, justified exception in `deny.toml`.
-- **Sources**: crates.io only. Git dependencies are forbidden. Any other source needs a written, justified exception in `deny.toml`.
+- **Sources**: crates.io only. Git dependencies are forbidden. Any other source needs a written, justified exception in `deny.toml`. Path dependencies and `[patch]` entries are not covered: `cargo-deny` ignores path packages, so such an override is not reported by the audit. It is visible in `Cargo.toml` and `Cargo.lock` (no source, no checksum) and falls to review (see Limits).
 
 The audit also runs first in every build. To audit another directory: `bash tools/supply-chain/audit.sh PATH`. The audit database is as fresh as the last fetch: run `fetch.sh` again to refresh it.
 
@@ -144,6 +144,7 @@ Updating `cargo-deny` is the same, through `CARGO_DENY_VERSION` in the Dockerfil
 - The tag-to-digest lookup trusts Docker Hub's answer at the moment it is made. Pinning the digest protects later pulls, not this first one.
 - `cargo-deny` is built from crates.io at fetch time with `cargo install --locked`: the supply chain of the audit tool is the same as that of any crate, and is not itself audited.
 - Yanked crates are not detected: that check needs the registry index, which the offline audit does not have. `deny.toml` sets `yanked = "allow"` only as a provisional setting: whether to accept this, or to fetch the index to check yanked crates, is **a decision the maintainer has not made yet**. The lockfile, which pins each crate by hash, is the protection against a changed crate, provided the crate comes from crates.io: that is why any `.cargo` entry in the tree is refused (including a symbolic link, which a plain file search would miss) and the source-replacement keys are pinned on the command line (see Audit).
+- The sources check does not cover path dependencies or `[patch]` entries: `cargo-deny` ignores path packages. A `[patch.crates-io]` entry or a `path` dependency can therefore swap in local code, and the audit still reports the sources as acceptable. Such an override is visible in `Cargo.toml` and in `Cargo.lock` (a package with no source and no checksum), so it falls to review.
 - Licence checks rely on the licence declared in each manifest, not on the source files.
 - A container confines the build, it does not isolate it like a virtual machine.
 - npm and the front end are not covered yet (`docs/open-questions.md`, O16).

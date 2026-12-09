@@ -57,9 +57,12 @@ ac3() {
   mv "$(sc_stage "$REPO")" "$scratch" || return 1
   cp "$scratch/Cargo.lock" "$before"
   printf '\n[dependencies]\ncfg-if = "1"\n' >>"$scratch/core/Cargo.toml"
-  if bash "$SC_DIR/build.sh" "$scratch"; then
+  local log="$LOGS/ac3-build.log"
+  if bash "$SC_DIR/build.sh" "$scratch" >"$log" 2>&1; then
     echo "build succeeded although the lockfile needed an update"; rc=1
   else
+    grep -qE -- '--locked was passed|cannot update the lock file' "$log" \
+      || { echo "build failed, but not because of lockfile enforcement (see $log)"; rc=1; }
     cmp "$before" "$scratch/Cargo.lock" || rc=1
   fi
   docker volume rm -f "$(sc_target_volume "$scratch")" >/dev/null
@@ -206,7 +209,8 @@ ac13() {
 }
 # A tree-level cargo configuration that redirects crates.io to a local directory
 # source (keeping the genuine checksum of Cargo.lock) must be refused before any
-# compilation: the crates.io-only source policy cannot be bypassed from the tree.
+# compilation. This only proves that tree-level `.cargo` configuration is refused;
+# path dependencies and [patch] entries are not covered by this check.
 ac14_config_bypass() {
   local rc=0 variant
   # Variants: a plain .cargo directory with a source replacement, a symlinked .cargo
