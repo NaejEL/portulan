@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Decided by: the maintainer, 8 December 2026
+- Clarified by: ADR 0017 (the base level runs the command the local policy maps to a named collection)
 
 ## Context
 
