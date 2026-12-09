@@ -1,0 +1,8 @@
+# Installed as .cargo/config.toml by container/run.sh. Stands in for crates.io with a
+# local directory (run.sh also adds the .cargo-checksum.json files that cargo requires
+# there, so that no such file is committed).
+[source.crates-io]
+replace-with = "fixture-local-source"
+
+[source.fixture-local-source]
+directory = "local-source"

@@ -1,0 +1,15 @@
+# Fixture: a dependency covered by a synthetic advisory (advisory-db/). The audit
+# must reject it. The dependency is served by a local directory source that stands
+# in for crates.io (fixture-cargo-config.toml), because cargo-deny only matches advisories
+# against registry packages, not against path packages. Not a member of the root workspace.
+[package]
+name = "fixture-advisory-synthetic"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[dependencies]
+fixture-vulnerable = "0.1.0"
+
+[workspace]

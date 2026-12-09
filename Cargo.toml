@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+members = ["core"]
+# The test fixtures under tools/ are separate projects: never workspace members.
+exclude = ["tools"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100.1"
+license = "AGPL-3.0-or-later"
+publish = false
+
+# `unsafe` is denied by default (ADR 0013, ADR 0016). A site may allow it with
+# `#[allow(unsafe_code)]` and a mandatory `// SAFETY:` comment; see docs/supply-chain.md.
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"

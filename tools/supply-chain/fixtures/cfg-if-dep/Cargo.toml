@@ -1,0 +1,14 @@
+# Fixture: the one project with a real dependency (cfg-if, from crates.io). It proves
+# fetch -> cache -> offline build, and the hash in Cargo.lock. Not a member of the
+# root workspace; `build.sh` only compiles it when given this directory.
+[package]
+name = "fixture-cfg-if"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[dependencies]
+cfg-if = "1"
+
+[workspace]
