@@ -25,3 +25,5 @@ Anything not yet decided goes in [`../open-questions.md`](../open-questions.md).
 | [0014](0014-first-usable-version.md) | First usable version |
 | [0015](0015-working-method.md) | Working method |
 | [0016](0016-rust-supply-chain-tooling.md) | Rust supply-chain tooling |
+| [0017](0017-named-collections.md) | The core names a collection; the target holds the command |
+| [0018](0018-first-version-covers-the-four-drifts.md) | The first version covers the four acceptance drifts |

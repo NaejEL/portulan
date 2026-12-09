@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Decided by: the maintainer, 8 December 2026
+- Amended by: ADR 0018 (backup-server and NAS / NFS collectors added)
 
 ## Context
 
