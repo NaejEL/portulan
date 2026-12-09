@@ -7,8 +7,9 @@ This policy reduces and confines the risk. It does not remove it. In particular,
 ## Prerequisites
 
 - **Docker**, installed in rootful mode, with a reachable daemon. Nothing else is needed on the host: no Rust toolchain, no `cargo-deny`. The Rust toolchain and `cargo-deny` live in the image.
-- **bash**, `tar`, `awk`, `sed`, `grep` and `git` on the host, for the scripts in `tools/supply-chain/`.
-- A default route on the host. The isolation probe reads the host's default gateway at run time and proves that the container cannot reach it.
+- **bash**, `tar`, `awk`, `sed`, `grep`, `git` and the coreutils (`sha256sum`, `mktemp`, `cut`) on the host, for the scripts in `tools/supply-chain/`.
+- **python3** on the host, for `check-all.sh` only: it creates the Unix socket used by the socket-mount negative test.
+- A default route with a gateway on the host (a default route through a point-to-point interface alone, such as a VPN tunnel, is not enough). The isolation probe reads the host's default gateway at run time and proves that the container cannot reach it.
 
 All commands are run from the repository root.
 

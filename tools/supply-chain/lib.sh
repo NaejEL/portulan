@@ -99,10 +99,12 @@ sc_stage() {
 }
 
 # The host's default gateway, read from the host routing table (never hard-coded).
+# A default route without a gateway (point-to-point interface such as a VPN tunnel)
+# shows 00000000: it is skipped, since 0.0.0.0 would make the probe test loopback.
 sc_host_gateway() {
   local hex
-  hex="$(awk 'NR>1 && $2=="00000000" {print $3; exit}' /proc/net/route)"
-  [ -n "$hex" ] || sc_die "no default route on the host: cannot read the gateway for the isolation probe"
+  hex="$(awk 'NR>1 && $2=="00000000" && $3!="00000000" {print $3; exit}' /proc/net/route)"
+  [ -n "$hex" ] || sc_die "no default route with a gateway on the host: cannot read the gateway for the isolation probe"
   printf '%d.%d.%d.%d\n' "0x${hex:6:2}" "0x${hex:4:2}" "0x${hex:2:2}" "0x${hex:0:2}"
 }
 
