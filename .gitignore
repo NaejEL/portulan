@@ -1,3 +1,7 @@
 factory-logs/
 .harness/runs/
 .harness/tmp/
+# Supply-chain cache (ADR 0013, ADR 0016): fetched dependencies, advisory database,
+# staged sources and build output. Never committed.
+/.cache/
+target/

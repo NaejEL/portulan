@@ -1,0 +1,13 @@
+# Fixture: a dependency declaring a licence that is not on the allow-list (deny.toml).
+# The audit must reject it. Not a member of the root workspace.
+[package]
+name = "fixture-licence-forbidden"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[dependencies]
+fixture-gpl2-dep = { path = "dep" }
+
+[workspace]

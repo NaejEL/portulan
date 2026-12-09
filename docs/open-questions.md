@@ -16,6 +16,8 @@ Rule: nothing here may be built on as if it were decided or true (see `CLAUDE.md
 | O11 | Where does OPNsense's latest available version come from? No read-only source is known: `/api/core/firmware/info` triggers a package catalogue update on the firewall, which is an action. | ADR 0003, readings | Find a read-only endpoint or upstream source, or accept the action under the target's policy. |
 | O14 | How is untrusted text read from equipment handed to an AI so that it cannot steer it? | ADR 0009 | A design reviewed by the maintainer. |
 | O15 | Where does temperature come from on a hypervisor node without `lm-sensors`? `lm-sensors` was absent on the Proxmox node read on 8 December 2026. | Readings | Check other sources on the node (e.g. `/sys/class/thermal`, `/sys/class/hwmon`, IPMI/Redfish). |
+| O16 | The ADR 0013 supply-chain safeguards for npm and the front end are still to be done: versions pinned by hash through the lockfile, automatic dependency audit, offline build in a container with no access to the maintainer's machines or secrets, and "npm install scripts are disabled". Only the Rust side exists (`docs/supply-chain.md`). | ADR 0013 | A design for the npm side that applies the same safeguards, accepted by the maintainer. |
+| O17 | What is the policy for yanked crates? `deny.toml` sets `yanked = "allow"` only as a provisional setting, because the offline audit has no registry index and cannot detect a yanked crate. Either accept this, or fetch the index in the fetch step to check yanked crates. | ADR 0013, ADR 0016, `docs/supply-chain.md` | A decision by the maintainer, recorded as an ADR. |
 
 ## Unverified
 

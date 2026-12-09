@@ -1,0 +1,14 @@
+# Fixture: a dependency from a git source, which is forbidden (deny.toml). The
+# repository is created at run time inside the container from git-dep-src/ at
+# the path below. Not a member of the root workspace.
+[package]
+name = "fixture-source-disallowed"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[dependencies]
+fixture-git-dep = { git = "file:///tmp/portulan-fixture-git-dep" }
+
+[workspace]

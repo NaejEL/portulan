@@ -1,0 +1,51 @@
+# cargo-deny policy (ADR 0013, ADR 0016). Run by tools/supply-chain/audit.sh and,
+# first, by tools/supply-chain/build.sh. Only the advisories, licences and sources
+# checks are used.
+#
+# The paths below are paths inside the containers, where the cache is mounted at
+# /cache (read-only for the build, writable for the fetch).
+
+[graph]
+all-features = true
+
+[advisories]
+# The RustSec database is fetched by tools/supply-chain/fetch.sh; the audit
+# itself runs offline.
+db-path = "/cache/advisory-dbs"
+db-urls = ["https://github.com/rustsec/advisory-db"]
+# Yanked crates are not checked: that needs the registry index, which the offline
+# audit does not have (see docs/supply-chain.md, Limits). Provisional: the
+# maintainer has not decided this yet.
+yanked = "allow"
+
+[licenses]
+# The allow-list is longer than what the current dependencies use: that is expected.
+unused-allowed-license = "allow"
+# Allow-list decided by the maintainer (ADR 0016). An `A OR B` expression passes if
+# one branch is allowed. A package with no declared licence is refused. Any other
+# licence needs a written, justified exception.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "MPL-2.0",
+    "GPL-3.0-or-later",
+    "LGPL-3.0-or-later",
+    "AGPL-3.0-only",
+    "AGPL-3.0-or-later",
+]
+
+[sources]
+# crates.io only. Git dependencies are forbidden. Any other source needs a written,
+# justified exception.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
