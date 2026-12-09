@@ -138,10 +138,10 @@ class VerdictTest(helpers.TempDirCase):
 
     def test_sc04_ca25_the_scout_model_defaults_to_haiku(self):
         """SC-04, CA-25: models.json absent -> harness.scout is haiku with pass_param; --models inherit
-        replaces it; the other roles stay inherit (MD-02)."""
+        replaces it; the other roles take their own DEFAULTS (MD-02)."""
         res = models.resolve_root(self.tmp, ("harness.scout", "factory.planner"))
         self.assertEqual(res["roles"]["harness.scout"], {"model": "haiku", "pass_param": True})
-        self.assertEqual(res["roles"]["factory.planner"], {"model": "inherit", "pass_param": False})
+        self.assertEqual(res["roles"]["factory.planner"], {"model": "opus", "pass_param": True})
         res = models.resolve_root(self.tmp, ("harness.scout",), "harness.scout=inherit")
         self.assertEqual(res["roles"]["harness.scout"]["pass_param"], False)
         out = json.loads(h(self.tmp, "models", "resolve", "--root", str(self.tmp), "--roles", "harness.scout").stdout)
