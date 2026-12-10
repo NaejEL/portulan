@@ -2,7 +2,7 @@
 Status: PROPOSED
 Blocking questions: none
 Files scope: Cargo.toml, Cargo.lock, executors/http/**, docs/protocol/executor-http.md, tools/supply-chain/check-all.sh, docs/supply-chain.md, README.md
-Depends on: specs/SPEC-core-model-and-collector-output.md, specs/SPEC-shell-executor.md
+Depends on: SPEC-core-model-and-collector-output, SPEC-shell-executor
 Priority: 4
 
 ## Context

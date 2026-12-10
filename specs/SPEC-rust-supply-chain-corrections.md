@@ -3,7 +3,7 @@
 Status: PROPOSED
 Blocking questions: none
 Files scope: tools/supply-chain/**, deny.toml, docs/supply-chain.md
-Depends on: specs/SPEC-rust-supply-chain-safeguards.md, specs/SPEC-rust-supply-chain-patch-and-yanked.md
+Depends on: SPEC-rust-supply-chain-safeguards, SPEC-rust-supply-chain-patch-and-yanked
 Priority: 1
 
 ## Context

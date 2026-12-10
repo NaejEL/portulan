@@ -2,7 +2,7 @@
 Status: PROPOSED
 Blocking questions: none
 Files scope: modules/opnsense/**, modules/proxmox_ve/**, modules/proxmox_backup/**
-Depends on: specs/SPEC-module-runtime.md, specs/SPEC-http-executor.md
+Depends on: SPEC-module-runtime, SPEC-http-executor
 Priority: 6
 
 ## Context

@@ -3,7 +3,7 @@
 Status: DELIVERED
 Blocking questions: none
 Files scope: tools/supply-chain/**, deny.toml, docs/supply-chain.md, docs/open-questions.md
-Depends on: specs/SPEC-rust-supply-chain-safeguards.md
+Depends on: SPEC-rust-supply-chain-safeguards
 Priority: 1
 
 ## Context

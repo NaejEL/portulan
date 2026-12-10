@@ -3,7 +3,7 @@
 Status: PROPOSED
 Blocking questions: Q1 (the API facts must be verified against the documentation and by a real read on the maintainer's instance before anything is built: ADR 0038)
 Files scope: modules/lidarr/**, modules/navidrome/**, modules/slskd/**
-Depends on: specs/SPEC-module-runtime.md, specs/SPEC-http-executor.md
+Depends on: SPEC-module-runtime, SPEC-http-executor
 Priority: 8
 
 ## Context

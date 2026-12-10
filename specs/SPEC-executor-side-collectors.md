@@ -2,7 +2,7 @@
 Status: PROPOSED
 Blocking questions: none
 Files scope: modules/linux_host/**, modules/nfs_server/**, modules/openmediavault/**, modules/openwrt/**, tools/modules/**
-Depends on: specs/SPEC-module-runtime.md, specs/SPEC-shell-executor.md
+Depends on: SPEC-module-runtime, SPEC-shell-executor
 Priority: 7
 
 ## Context
