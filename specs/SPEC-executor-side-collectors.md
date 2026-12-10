@@ -1,7 +1,7 @@
 # SPEC — First executor-side collector modules (generic Linux host, NFS server, OpenMediaVault with SnapRAID, OpenWrt) run by the shell executor
 Status: PROPOSED
 Blocking questions: none
-Files scope: modules/linux_host/**, modules/nfs_server/**, modules/openmediavault/**, modules/openwrt/**, tools/modules/**
+Files scope: modules/linux_host/**, modules/nfs_server/**, modules/openmediavault/**, modules/openwrt/**, tools/supply-chain/modules/**
 Depends on: SPEC-module-runtime, SPEC-shell-executor
 Priority: 7
 
@@ -94,7 +94,7 @@ Priority: 7
   - `timeout(1)` is absent from the OpenWrt image;
   - no image contains `sudo`.
 - **Current repository state, from reading it:**
-  - there is no `modules/`, no `executors/` and no `tools/modules/`;
+  - there is no `modules/`, no `executors/` and no `tools/supply-chain/modules/`;
   - `tools/supply-chain/container/run.sh` (build mode) runs the probe, the audit, clippy, build and `cargo test` on a read-only `/src`;
   - `docs/open-questions.md` keeps U3, U4 and U9 as Unverified, and O15 (temperature sources) as Open;
   - `tools/supply-chain/check-all.sh` function `ac15` fails if the root build log contains the string `fixture`. Recorded answers live under `testdata/`, and no path or test name of this spec contains that word.
@@ -147,7 +147,7 @@ Priority: 7
    - When the stamp cannot be read, or when the upgradable list cannot be read, `latest.version` is absent and listed in `not_provided` on every software item, and the state is listed there too. An installed version is never copied into `latest` in that case.
    - `latest.version_published` is not known to a package manager: always not provided.
 4. **Inputs for the drifts, and no rule.** These modules deliver what ADR 0027's drifts read: the exports and their allowed clients (drift 2), the usage of `/` (drift 4), and the "parity only" protection of a SnapRAID array (drift 3 at pool level). The rules, their thresholds and their evaluation belong to a drift-evaluation specification that is not written yet (`docs/open-questions.md`, O22).
-5. One executor-matrix test under `tools/modules/`. It runs the unmodified shell executor against each module's fragment in the pinned busybox, dash and OpenWrt images, with `--network none`. It touches no live device.
+5. One executor-matrix test under `tools/supply-chain/modules/`. It runs the unmodified shell executor against each module's fragment in the pinned busybox, dash and OpenWrt images, with `--network none`. It touches no live device.
 
 ## Acceptance criteria
 
@@ -159,8 +159,9 @@ Priority: 7
   - it reports no failed test for that module;
   - it reports no skipped test for that module.
 - "The repository test covers `<name>`" means that SPEC-module-runtime's test `every_module_passes_static_checks` (function `static_check`, its AC33 and AC34) runs in the offline build and returns no finding for `modules/<name>/`.
-- `<fragment-check>` is `tools/modules/check-fragments.sh`, run offline. It prints one `PASS` or `FAIL` line per named check and per module, and exits 0 only if all pass (Q25).
-- `<matrix>` is the executor-matrix command (Q19).
+- `<fragment-check>` is `tools/supply-chain/modules/check-fragments.sh`, run offline. It prints one `PASS` or `FAIL` line per named check and per module, and exits 0 only if all pass (Q25).
+- `<matrix>` is the executor-matrix command, `bash tools/supply-chain/modules/test-executor-matrix.sh` (Q19).
+- **Where the scripts are.** Both scripts are under `tools/supply-chain/`, because a Builder that runs unattended is allowed to run only `bash tools/supply-chain/*`, `docker` and `git`. Each is run as `bash tools/supply-chain/modules/<script>`.
 - Every check below runs with no network and no live device.
 
 **Layout and module format**
@@ -185,7 +186,7 @@ Priority: 7
   - no `http` request, so the listing's `opt_in_methods` is empty (ADR 0037);
   - the coverage degree the module brings (Q22).
 - [ ] AC4 — **Manifest and fragment agree.** Check `manifest_and_fragment_agree` of `<fragment-check>` passes for each `<name>`. The fragment is a second file of the module, which neither `static_check` nor `t.manifest()` reads, so this check is not a JavaScript test. It checks three things:
-  - the set of collection names in the manifest equals the set of capability names in the fragment;
+  - the set of capability names in the fragment equals the set of `<module>/<collection>` names built from the manifest: the module's name, a slash, the collection's name. That is the name the core sends on the wire (SPEC-module-runtime Q27), because two modules on one target may declare the same collection name;
   - every `read_file` path or glob and every `run` argv in the fragment appears in the manifest's `touches`;
   - every grant in the fragment equals, byte for byte, the `content` of one `touches.installs` entry of the manifest, and every such entry is a grant of the fragment (Q28).
 
@@ -297,26 +298,26 @@ Priority: 7
   - In the dash (Debian 12) image, the `linux_host` package-version collection answers `collected`, with `exit_code` 0, `truncated` `false`, and at least one line.
   - `<matrix>` saves that answer outside the repository tree.
   - Given that saved answer, the runtime's test subcommand (or its role for mapping one recorded result) yields at least one package version through the `linux_host` mapping.
-- [ ] AC21 — **Isolation of the matrix.** Every `docker run` under `tools/modules/` carries:
+- [ ] AC21 — **Isolation of the matrix.** Every `docker run` under `tools/supply-chain/modules/` carries:
   - `--network none` and `--pull never`;
   - an image referenced as `@sha256:` followed by 64 hex characters;
   - `--user 1000:1000 --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges --memory 512m --pids-limit 256`;
   - only read-only mounts.
 
-  No script under `tools/modules/` contains `docker pull`, `docker build`, `curl`, `wget`, `ssh`, `scp` or a host name. A `grep` over `tools/modules/` shows each of these points.
+  No script under `tools/supply-chain/modules/` contains `docker pull`, `docker build`, `curl`, `wget`, `ssh`, `scp` or a host name. A `grep` over `tools/supply-chain/modules/` shows each of these points.
 
 **Hygiene**
 
 - [ ] AC22 — **Scope and decisions untouched.**
   - `git diff --name-only <base>` lists only paths that match the Files scope.
-  - Nothing changes in any of these: `CLAUDE.md`, `docs/adr/`, `docs/open-questions.md`, `docs/drafts/`, `Cargo.toml`, `Cargo.lock`, `core/`, `executors/`, `tools/supply-chain/`.
+  - Nothing changes in any of these: `CLAUDE.md`, `docs/adr/`, `docs/open-questions.md`, `docs/drafts/`, `Cargo.toml`, `Cargo.lock`, `core/`, `executors/`, and `tools/supply-chain/` outside `tools/supply-chain/modules/`.
   - No file under `core/` contains a module name of this spec.
 - [ ] AC23 — **Committed.** At hand-back, `git status --porcelain` in the Builder's worktree is empty, and the HEAD of its `factory/<slug>` branch contains every change.
 
 ## Out of scope
 
 - The module runtime itself: the loader, the engine and its bounds, the declarative mapping forms, the host API, and the test subcommand (SPEC-module-runtime). Any Rust code or Cargo change.
-- Drift rules and their evaluation (ADR 0027; `docs/open-questions.md`, O22). No specification covers them yet. These modules supply inputs only: exports, allowed clients, root filesystem usage, "parity only". No rule, no threshold and no shared "common" name is delivered here.
+- Drift rules and their evaluation (ADR 0027; `docs/open-questions.md`, O22). SPEC-drift-evaluation proposes them. These modules supply inputs only: exports, allowed clients, root filesystem usage, "parity only". No rule, no threshold and no shared "common" name is delivered here.
 - Application modules for applications installed outside packages (ADR 0026, ADR 0035): see SPEC-application-modules.
 - Refreshing a package index, or fetching a latest version from the internet (ADR 0038). The latest version of SnapRAID and of the OpenWrt firmware release, which no package manager knows, is not provided here; a source for them is a later question.
 - The enrolment command itself: account creation, executor installation, printing the host key (ADR 0029 pinning). This spec delivers only the fragment that the command installs.
@@ -388,6 +389,7 @@ Priority: 7
 
   Default: the fragment is `policy-fragment.json`, in SPEC-shell-executor's capability format, plus a `grants` list as in contract §5.6 (PROPOSED). What reaches the target is JSON (ADR 0025). Any field invented here is listed in the delivery report as an invention. If a later specification generates the policy from the manifest, the hand-written fragment goes away and AC4 becomes its test.
 - Q4 — How are values that are neither measures nor software items carried? *(Answered by the revised SPEC-core-model-and-collector-output, scope 3a to 3c; no longer blocking.)* They are states, records and links whose names each module declares in its manifest:
+  Answer: given by the revised SPEC-core-model-and-collector-output, scope 3a to 3c; no longer blocking.
   - exports and their clients: records (AC10);
   - configured versus effective exports: two datasets;
   - a disk's SMART health: a `word` field of a disk record;
@@ -397,7 +399,7 @@ Priority: 7
   The names are the module's own. Which names several modules must share for a drift rule is for the drift-evaluation specification (O22).
 - Q5 — The executor account and the sudoers file.
 
-  Default:
+  Default: every point of the list below.
   - the account is `portulan`;
   - the file is `/etc/sudoers.d/portulan-openmediavault`, mode 0440;
   - each line has the form `portulan ALL=(root) NOPASSWD: <absolute path> <fixed arguments>`;
@@ -407,7 +409,7 @@ Priority: 7
   Default: `/usr/sbin/smartctl --json -H -A -n standby /dev/<disk>`, with the disk pattern `^/dev/(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)$` (`collectors-v1-targets.md` §3.2). The path is UNVERIFIED on OMV.
 - Q7 — The exact `snapraid` commands.
 
-  Default:
+  Default: every point of the list below.
   - status: `/usr/bin/snapraid --conf <conf> --log >&1 status`, through sudo, with the configuration pattern `^/etc/snapraid/omv-snapraid-[0-9a-f-]{36}\.conf$`;
   - version: `/usr/bin/snapraid --version`, run without sudo. If it fails unprivileged, the version is unknown, and so is the status.
 - Q8 — Which SnapRAID tags are mapped for version 14 and later?
@@ -424,29 +426,30 @@ Priority: 7
 
   Default: (a). OMV and the targets named so far are Debian-based. On other hosts, the collection ends in the runtime's failure outcome, never in an empty list. The channel of each package (ADR 0028: the repository it comes from) is not given by `dpkg-query`; it comes from the upgradable list for the packages that list names (scope 3b) and is not provided for the others.
 - Q11 — The latest version (ADR 0028). *(Answered by ADR 0038: "The collector reads what the target's package manager already knows. It does not refresh the package indexes.")* Scope 3b and AC25 say how. The commands are UNVERIFIED until the matrix runs them. Still not covered: SnapRAID installed outside packages and the OpenWrt firmware release.
+  Answer: given by ADR 0038: "The collector reads what the target's package manager already knows. It does not refresh the package indexes.".
 - Q12 — The CPU measure, given that a script keeps no state between calls (SPEC-module-runtime AC16; ADR 0030 does not say it).
 
-  Default:
+  Default: every point of the list below.
   - `/proc/loadavg` gives `cpu.load_1m`, `cpu.load_5m` and `cpu.load_15m`, in unit `1`;
   - `measures.cpu.utilisation` is listed in `not_provided`.
 
   Computing utilisation from successive `/proc/stat` counters is a follow-up, and needs a runtime or core role for rates.
 - Q13 — What "disks and root filesystem" covers.
 
-  Default:
+  Default: every point of the list below.
   - block devices come from `/sys/block/*/size` (512-byte sectors, emitted as `disk.size` in `By`), with `queue/rotational` and `removable`;
   - filesystem usage comes from `df -P -k`, which is POSIX and present in BusyBox;
   - every mount point is emitted, and `/` is the drift-4 component;
   - pseudo-filesystems are filtered by rules in the core, not by the module.
 - Q14 — How is a millivolt hwmon channel identified (ADR 0028, contract C2.48)?
 
-  Default:
+  Default: every point of the list below.
   - the module holds a list of hwmon chip `name` values that report `temp*_input` in millivolts, each entry citing the kernel source it comes from;
   - if the Builder finds no citable entry, the list is empty, and a test-only chip name proves the mechanism;
   - `/sys/class/thermal` zones are always read as millidegrees.
 - Q15 — Which NFS sources are read?
 
-  Default:
+  Default: every point of the list below.
   - only `/etc/exports`, `/etc/exports.d/*.exports` and `/var/lib/nfs/etab`;
   - no `exportfs` run, and no read under `/proc/fs/nfsd`;
   - if `etab` cannot be read, the effective exports are unknown, and the configured exports are still reported.
@@ -463,8 +466,8 @@ Priority: 7
   Default: the fragment lists the paths that the enrolment command appends to `/etc/sysupgrade.conf`: the account's `.ssh/authorized_keys`, the policy and the ACL file. UNVERIFIED pending the ADR 0029 live test.
 - Q19 — Location and form of `<matrix>`, and how `run` steps are exercised where commands are absent.
 
-  Default:
-  - `tools/modules/test-executor-matrix.sh`, in bash like `tools/supply-chain/`;
+  Default: every point of the list below.
+  - `tools/supply-chain/modules/test-executor-matrix.sh`, in bash like `tools/supply-chain/`;
   - it reuses `executors/shell/tests/images.env` and SPEC-shell-executor's strict verifier, and adds no image;
   - an absent command must give `exit_code` 127 (AC19 (c));
   - `read_file` steps use recorded content bind-mounted read-only at the absolute path;
@@ -474,7 +477,7 @@ Priority: 7
   Default: each recorded answer carries `about.collection`, `about.synthesised` and `about.source` (SPEC-module-runtime Q14); there is no separate index file, since `static_check` reads `about` (Q25). A capture from a container image counts as synthesised and records the image digest. In this cycle every recorded answer is synthesised.
 - Q21 — Output beyond the executor's output cap, for example large package lists.
 
-  Default:
+  Default: every point of the list below.
   - if SPEC-shell-executor allows a per-capability `max_output_bytes`, the package collections raise it;
   - otherwise a result with `truncated: true` ends in the runtime's outcome `answer_truncated` for package versions (SPEC-module-runtime AC36), and is never presented as a complete list.
 - Q22 — Which coverage degree do the modules declare (ADR 0019, ADR 0028)?
@@ -482,7 +485,7 @@ Priority: 7
   Default: `module_in_read` for the equipment each module runs on. NFS export clients are emitted as untrusted strings with their kind, and no entity is created for them in this spec.
 - Q23 — Which identifiers does each module emit for its equipment entity?
 
-  Default:
+  Default: every point of the list below.
   - `linux_host`, `nfs_server` and `openmediavault`: `machine_id` from `/etc/machine-id` and `hostname` from `/proc/sys/kernel/hostname`, both read without privilege and both enveloped, so that the core can merge the entities of modules running on the same host without any module naming another. These are two collections that each script requests next to its own (Scope 3);
   - `openwrt`: `hostname` from `ubus call system board`, with `machine_id` listed as absent where the file does not exist (UNVERIFIED on OpenWrt).
 - Q24 — The software level of the OMV version and of the OpenWrt release (ADR 0003 levels). Options:
@@ -491,14 +494,17 @@ Priority: 7
 
   Default: (a). OMV is installed as the `openmediavault` package on a Debian base (`collectors-v1-targets.md` §3), whereas the OpenWrt release is the router's firmware.
 - Q25 — Where do the static checks run? *(Resolved by SPEC-module-runtime Q25.)*
+  Answer: Resolved by SPEC-module-runtime Q25.
   - Common to every module, in the repository test `every_module_passes_static_checks` (`static_check`): a recorded answer for every collection, origin, generic values, anchored patterns that refuse traversal (AC6, AC16, AC17).
   - Specific to a module and readable from its manifest, in its JavaScript tests through `t.manifest()`: `manifest_is_complete`, `params_are_anchored`, `omv_sudoers_lines_are_exact`, `omv_policy_argv_matches_sudoers` (AC3, AC6, AC7).
-  - Needing the fragment file, which neither reads: `manifest_and_fragment_agree`, `fragment_is_base_level`, `grants_are_minimal`, in `tools/modules/check-fragments.sh` (AC4, AC5, AC8). If SPEC-module-runtime later reads the fragment in `static_check`, these move there.
+  - Needing the fragment file, which neither reads: `manifest_and_fragment_agree`, `fragment_is_base_level`, `grants_are_minimal`, in `tools/supply-chain/modules/check-fragments.sh` (AC4, AC5, AC8). If SPEC-module-runtime later reads the fragment in `static_check`, these move there.
   - The former index of recorded answers is dropped: `about` in each file replaces it.
 - Q26 — The entry point of `<module-tests>`. Options:
   - (a) the one SPEC-module-runtime wires into the offline build (`tools/supply-chain/build.sh`);
-  - (b) `tools/modules/test-modules.sh`, which runs the built binary's test subcommand in the same offline container with `--network none`.
+  - (b) `tools/supply-chain/modules/test-modules.sh`, which runs the built binary's test subcommand in the same offline container with `--network none`.
 
-  Default: (a) if SPEC-module-runtime delivers it, otherwise (b). `tools/supply-chain/` is outside this spec's Files scope.
+  Default: (a) if SPEC-module-runtime delivers it, otherwise (b). Of `tools/supply-chain/`, only `tools/supply-chain/modules/` is in this spec's Files scope.
 - Q27 — Readings that need a value from an earlier answer, or several results for one output. *(Answered by ADR 0032: a script may request the collections its manifest declares, through the host.)* Scope 3 gives, per module, the collection the core runs and the collections its script requests with `host.collect`, with their typed parameters. Sudoers lines expanded at enrolment (Q5) still fix which values root will run; the script only decides which values it asks for.
+  Answer: given by ADR 0032: a script may request the collections its manifest declares, through the host.
 - Q28 — **Where does the manifest declare a privilege grant?** *(Aligned with SPEC-module-runtime Q23, a default of that spec.)* ADR 0004 requires the manifest to declare everything the module touches, and the user to see it before activating. Each sudoers line, the ubusd ACL file (Q17) and the lines added to `/etc/sysupgrade.conf` (Q18) are entries of `touches.installs` (`{path, content}`); the `run` requests that use them stay in `commands_run`. AC3, AC4 and AC7 check it.
+  Answer: Aligned with SPEC-module-runtime Q23, a default of that spec.

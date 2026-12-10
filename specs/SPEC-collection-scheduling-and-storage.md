@@ -101,7 +101,7 @@ Priority: 9
     - make a PostgreSQL server available to the offline tests as Q1's answer says.
 12. **Documentation.**
     - `docs/collection-and-storage.md`;
-    - the `interval`, `stale_after` and `data_time` sections of `docs/modules.md`;
+    - the `data_time` section of `docs/modules.md`, and what the scheduler does with `interval` and `stale_after`;
     - one sentence in `README.md`.
 
 ## Acceptance criteria

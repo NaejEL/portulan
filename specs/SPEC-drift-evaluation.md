@@ -7,7 +7,7 @@ Priority: 11
 
 ## Context
 
-- **What this spec answers.** `docs/open-questions.md` O22: "Which specification evaluates the drift rules of ADR 0027 and produces findings? ADR 0018 requires the first version to detect the four drifts, and no specification drafted so far covers evaluation." The ADR 0027 decisions were the maintainer's answers of 10 December 2026: "Combinée", "Déclaré sinon déduit", "Stockage PVE puis ID" and "Opérateurs fixes". This spec applies them. Closing O22 remains the maintainer's act.
+- **What this spec answers.** `docs/open-questions.md` O22: "Which specification evaluates the drift rules of ADR 0027 and produces findings? ADR 0018 requires the first version to detect the four drifts". The ADR 0027 decisions were the maintainer's answers of 10 December 2026: "Combinée", "Déclaré sinon déduit", "Stockage PVE puis ID" and "Opérateurs fixes". This spec applies them. Closing O22 remains the maintainer's act.
 - **Accepted decisions this spec builds on. None is contradicted here.**
   - **ADR 0002.** "Drift detection (declared vs observed) is part of the product's value." "A source that cannot be reached is never confused with 'nothing to report'." The four acceptance drifts are: (1) GC never configured on a backup server whose storage fills up; (2) an NFS export still open to a machine that no longer needs it; (3) a storage pool that no backup covers; (4) the root filesystem of a remote server filling up. "These four cases are a floor, not the scope." The core "contains no code specific to any service". An installation without a hypervisor must work.
   - **ADR 0018.** "The first usable version … detects all four drifts of ADR 0002."

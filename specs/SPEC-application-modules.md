@@ -1,7 +1,7 @@
 # SPEC — First application modules: Lidarr, Navidrome, slskd
 
-Status: PROPOSED
-Blocking questions: Q1 (the API facts must be verified against the documentation and by a real read on the maintainer's instance before anything is built: ADR 0038)
+Status: BLOCKED
+Blocking questions: Q1
 Files scope: modules/lidarr/**, modules/navidrome/**, modules/slskd/**
 Depends on: SPEC-module-runtime, SPEC-http-executor
 Priority: 8
@@ -127,13 +127,20 @@ The criteria are written for the module shape. Each mention of a request or a fi
 
   **What unblocks:** the table of the Context holds no UNVERIFIED cell for an application, and the maintainer has confirmed it. `lidarr` and `slskd` do not wait for `navidrome`. An application whose real read contradicts its documentation stays blocked until the maintainer says which one the module follows.
 - Q2 — **Navidrome: a credential that is not a fixed header.** *(Answered by ADR 0038: Navidrome is postponed if its authentication does not fit the generic header of ADR 0034.)* Q1 gives the fact. If it does not fit, widening the credential shape or reading Navidrome another way is a later decision of the maintainer, outside this spec.
+  Answer: given by ADR 0038: Navidrome is postponed if its authentication does not fit the generic header of ADR 0034.
 - Q3 — **Source of the latest version, per application.** ADR 0028 says the collector fetches it and shows the access. Which source is not decided for any of the three. Options: (a) the release listing of each project's public source repository; (b) a version endpoint the application or its publisher offers, if one exists (UNVERIFIED for each); (c) a third-party version-tracking site, if it covers the application (UNVERIFIED: whether the site retained for OPNsense by ADR 0035 covers any of the three has not been checked).
   Default: (b) where it exists, otherwise (a). The publisher's own answer follows the application's channels; a third party adds one more site to trust. The choice is recorded per application in its README.
 - Q4 — **An application with no read-only key.** *(Answered by ADR 0038: it is still delivered, with a visible warning.)* Scope 4 and AC20 say where the warning appears.
-- Q5 — **Identifiers of a service.** ADR 0006's identifier kinds describe machines. Default: the module emits the IP address or host name and the port as weak identifiers, and an instance identifier under a scheme of its own when the API gives a stable one; schemes beyond ADR 0006's are accepted and weak (SPEC-core-model-and-collector-output, Q10). No strong identifier is claimed.
-- Q6 — **Run state.** Default: a module declares a run state only if the API gives one beyond the fact of answering. A service that does not answer is not reported "stopped" by its own module: the collection fails and the core's source-availability handling says so. Which applications give one is part of Q1.
-- Q7 — **Administration page address.** Default: the base address the collection was sent to, since for these three applications the API and the web interface are remembered as served together (UNVERIFIED, part of Q1). A base path configured in the application, if the API reports it, is appended. The user's declared address wins (ADR 0020).
+  Answer: given by ADR 0038: it is still delivered, with a visible warning.
+- Q5 — **Identifiers of a service.** ADR 0006's identifier kinds describe machines.
+  Default: the module emits the IP address or host name and the port as weak identifiers, and an instance identifier under a scheme of its own when the API gives a stable one; schemes beyond ADR 0006's are accepted and weak (SPEC-core-model-and-collector-output, Q10). No strong identifier is claimed.
+- Q6 — **Run state.**
+  Default: a module declares a run state only if the API gives one beyond the fact of answering. A service that does not answer is not reported "stopped" by its own module: the collection fails and the core's source-availability handling says so. Which applications give one is part of Q1.
+- Q7 — **Administration page address.**
+  Default: the base address the collection was sent to, since for these three applications the API and the web interface are remembered as served together (UNVERIFIED, part of Q1). A base path configured in the application, if the API reports it, is appended. The user's declared address wins (ADR 0020).
 - Q8 — **Application reached in clear text.** ADR 0035 has the user paste the key "together with the TLS fingerprint". Options when the application has no TLS: (a) it is out of the first version until it is put behind TLS; (b) it is read in clear and shown as such (ADR 0011), which SPEC-http-executor would have to allow.
   Default: none here. The answer belongs to SPEC-http-executor and to the maintainer; this spec's modules do not depend on it.
-- Q9 — **Module names.** Default: `lidarr`, `navidrome`, `slskd`, the applications' own names in lower case, in the form SPEC-module-runtime accepts.
-- Q10 — **One spec or three.** Default: one spec, three modules, each delivered as its own commit, so that `navidrome` can be postponed (ADR 0038) without holding the other two.
+- Q9 — **Module names.**
+  Default: `lidarr`, `navidrome`, `slskd`, the applications' own names in lower case, in the form SPEC-module-runtime accepts.
+- Q10 — **One spec or three.**
+  Default: one spec, three modules, each delivered as its own commit, so that `navidrome` can be postponed (ADR 0038) without holding the other two.

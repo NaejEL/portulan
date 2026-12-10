@@ -1,7 +1,7 @@
 # SPEC — Reference minimal shell executor (base level) and its protocol text
 Status: PROPOSED
 Blocking questions: none
-Files scope: executors/shell/**, docs/protocol/executor-base.md
+Files scope: executors/shell/**, docs/protocol/executor-base.md, tools/supply-chain/executor-shell-fetch.sh, tools/supply-chain/executor-shell-bench.sh
 Depends on: none
 Priority: 3
 
@@ -59,12 +59,13 @@ Priority: 3
 4. **The test bench** in `executors/shell/tests/`. It mirrors the prototype's matrix (busybox, openwrt, dash, dash-jq, ash-jq), with images pinned by digest, run through Docker with `--network none`. It has:
    - a separate network fetch step, `executors/shell/tests/fetch.sh`;
    - one offline entry point, `executors/shell/tests/run.sh`;
-   - a host-side strict verifier.
+   - a host-side strict verifier;
+   - two wrappers, `tools/supply-chain/executor-shell-fetch.sh` and `tools/supply-chain/executor-shell-bench.sh`. Each only changes to the repository root and runs the script it is named after, passing its arguments and its exit code.
 5. **`docs/protocol/executor-base.md`**: the written protocol for the base level that the executor implements, with numbered rules that the bench covers.
 
 ## Acceptance criteria
 
-**Commands.** Fetch (network, once): `executors/shell/tests/fetch.sh`. Acceptance (offline): `executors/shell/tests/run.sh`. Unless stated otherwise:
+**Commands.** Fetch (network, once): `bash tools/supply-chain/executor-shell-fetch.sh`, which runs `executors/shell/tests/fetch.sh`. Acceptance (offline): `bash tools/supply-chain/executor-shell-bench.sh`, which runs `executors/shell/tests/run.sh`. The wrappers exist because a Builder that runs unattended is allowed to run only `bash tools/supply-chain/*`, `docker` and `git`: it cannot start a script under `executors/` directly. Unless stated otherwise:
 
 - each criterion tagged **[bench]** has at least one check in the suite whose name starts with `SH-AC<n>`;
 - that check must print `PASS` on **every** label: busybox, openwrt, dash, dash-jq and ash-jq;
@@ -328,10 +329,12 @@ Priority: 3
 
   Default: (a). It mirrors the prototype. A core that wants the `hello` sends `hello` as the single request.
 - Q6 — How do the wire-profile rules that no ADR recorded become decisions? *(Answered: the maintainer asked for an ADR first, then accepted ADR 0036 with all seven of its choices on 10 December 2026.)* Consequences kept in this spec:
+  Answer: the maintainer asked for an ADR first, then accepted ADR 0036 with all seven of its choices on 10 December 2026.
   - `docs/protocol/executor-base.md` cites ADR 0036 for the rules it backs: the framing, the frame, the strict profile, the two answer types and their codes, the `hello` and `collected` bodies, the text rules, the deadlines and the 64 KiB floor.
   - A rule that neither ADR 0036 nor another Accepted ADR backs is marked as a choice of this specification (AC31).
   - The Builder never touches `docs/adr/`.
 - Q7 — *(Answered by SPEC-core-model-and-collector-output and SPEC-module-runtime: the executor does not emit the ADR 0028 envelope. The protocol text states that every `value` and `path` is untrusted text, and the module runtime in the core wraps it.)*
+  Answer: given by SPEC-core-model-and-collector-output and SPEC-module-runtime: the executor does not emit the ADR 0028 envelope. The protocol text states that every `value` and `path` is untrusted text, and the module runtime in the core wraps it.
 - Q8 — The names the prototype invented: `limits.max_output_bytes`, `limits.timeout_s`, `log.path` / `max_bytes` / `keep`, `policy.state`, `executor.policy_unavailable`, `executor.policy_invalid`. Options: (a) keep them, flag them as Portulan terms in the document, and leave the glossary to the main session; (b) rename them now. (`levels` is renamed `capabilities`: ADR 0025 already gives the word.)
 
   Default: (a). Renaming without a source would only invent other names. The prototype README (l. 105) says they are not contract text yet. ADR 0010 requires them to be flagged, which the document does.

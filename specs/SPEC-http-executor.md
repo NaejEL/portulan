@@ -243,6 +243,7 @@ Priority: 4
 
   Default: (a). It is a scope deferral, not a product rule. It is recorded so that the follow-up keeps ADR 0011's "show, not forbid".
 - Q9 — *(Answered by ADR 0034: the credential header is generic. The policy describes its name and prefix, and the executor knows no product. Scope 5 and AC12 implement it. An earlier version of this spec left such tokens out; that was an error.)*
+  Answer: given by ADR 0034: the credential header is generic. The policy describes its name and prefix, and the executor knows no product. Scope 5 and AC12 implement it. An earlier version of this spec left such tokens out; that was an error.
 - Q10 — **Credential field names.** Options:
   - (a) `body.credential` = `{"value":…}` for form `value`, or `{"user_id":…,"password":…}` (RFC 7617 terms) for form `basic`; each value at most 4096 bytes with no control characters;
   - (b) `key` / `secret` (the OPNsense wording).
@@ -254,8 +255,10 @@ Priority: 4
   - (c) the prototype's 64 KiB default.
 
   Default: (a). Partial JSON is useless to the core, and PBS snapshot lists can exceed 64 KiB (inference, UNVERIFIED).
-- Q12 — **Timeouts.** Default: `connect_timeout_s` 5 and `timeout_s` 30 per capability, executor ceiling 120 s. The total deadline covers the TLS handshake and the body. The core still enforces its own deadline (contract C5.34 (b), proposed).
-- Q13 — **New codes and fields.** Default:
+- Q12 — **Timeouts.**
+  Default: `connect_timeout_s` 5 and `timeout_s` 30 per capability, executor ceiling 120 s. The total deadline covers the TLS handshake and the body. The core still enforces its own deadline (contract C5.34 (b), proposed).
+- Q13 — **New codes and fields.**
+  Default: every point of the list below.
   - `error` messages (not `refused`) with codes `http.pin_mismatch`, `http.connect_failed` and `http.tls_failed`, because the policy did not refuse anything and the executor could not apply it;
   - `collected` fields `http_status`, `truncated` and `timed_out`.
 
@@ -280,11 +283,16 @@ Priority: 4
   - (b) leave them failing and ask the maintainer.
 
   Default: (a). Changing any other function of `check-all.sh` is out of scope.
-- Q18 — **Crate and binary name.** Default: package and binary `portulan-executor-http`, in `executors/http/`, following ADR 0016's `core/` + `portulan-core` pattern.
+- Q18 — **Crate and binary name.**
+  Default: package and binary `portulan-executor-http`, in `executors/http/`, following ADR 0016's `core/` + `portulan-core` pattern.
 - Q19 — **Source of the base wire profile.** *(Answered by ADR 0036 for the profile itself.)* Its full text is `docs/protocol/executor-base.md`, written by SPEC-shell-executor, on which this spec depends. This crate implements that document and passes the cases of its bench that do not depend on a shell. An earlier version of this spec restated the profile from the proposed contract draft, which would have given two texts for one protocol.
-- Q20 — **Several requests per collection** (the PBS draft lists up to four requests for one collection). Default: one request per capability. A module that needs several declares several capabilities.
+  Answer: given by ADR 0036 for the profile itself.
+- Q20 — **Several requests per collection** (the PBS draft lists up to four requests for one collection).
+  Default: one request per capability. A module that needs several declares several capabilities.
 - Q21 — *(Answered by SPEC-core-model-and-collector-output and SPEC-module-runtime: the ADR 0028 envelope is applied in the core. This executor returns plain values.)*
-- Q22 — **Transport between the core and this executor.** Default: newline-delimited JSON on stdin/stdout, as for any executor (ADR 0011: messages are independent of the transport). How the core starts the process and under which account is out of scope.
+  Answer: given by SPEC-core-model-and-collector-output and SPEC-module-runtime: the ADR 0028 envelope is applied in the core. This executor returns plain values.
+- Q22 — **Transport between the core and this executor.**
+  Default: newline-delimited JSON on stdin/stdout, as for any executor (ADR 0011: messages are independent of the transport). How the core starts the process and under which account is out of scope.
 - Q23 — **The closed list of method tokens.** ADR 0034 makes accepted methods a setting of each module; the maintainer's words name "GET/POST/UPDATE etc.". `UPDATE` is not an HTTP method, and the maintainer never said what it stood for (ADR 0037 records this and leaves the list to this spec). This question is only about which tokens the executor accepts in a policy. Options:
   - (a) `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` (RFC 9110, RFC 5789); never `CONNECT` or `TRACE`, which are not requests to a resource;
   - (b) `GET` and `POST` only, the list growing by a later spec.
@@ -301,11 +309,12 @@ Priority: 4
   - (c) a body template with typed parameters.
 
   Default: (a). No reading listed in the collector drafts needs a body (UNVERIFIED for the three applications of ADR 0035, whose spec must check it). (b) and (c) add an injection surface that deserves its own acceptance criteria.
-- Q26 — **Where the user reads the fingerprint to paste.** ADR 0035 says the user pastes the TLS fingerprint; it does not say how the user obtains it. This spec only documents, in the README, a command that prints the `sha256:` value for a certificate (AC22). Whether Portulan fetches the certificate and shows its fingerprint for confirmation is a question for the enrolment specification, not for this one.
-- Q27 — **Where the public roots come from** (ADR 0038 decides the validation, not the source of the roots). Options:
+- Q26 — **Where the user reads the fingerprint to paste.** ADR 0035 says the user pastes the TLS fingerprint; it does not say how the user obtains it. This spec only documents, in the README, a command that prints the `sha256:` value for a certificate (AC22). Whether Portulan fetches the certificate and shows its fingerprint for confirmation is a question for SPEC-policy-generation-and-enrolment, not for this one.
+  Default: this spec builds nothing for it beyond the README command of AC22.
+- Q27 — **Where the public roots come from.** ADR 0038, as amended on 10 December 2026 (« Celles du système »), decides the source: the certificate bundle installed on the core's host, read from a file. That is option (a). The options that were put to the maintainer:
   - (a) a PEM file on the core host, named by the policy's `public_roots_file` (typically the operating system's certificate bundle); no root data enters `Cargo.lock`, and tests replace the file by a test CA;
   - (b) the `webpki-roots` crate compiled in, with a test-only way to replace it; its licence is believed outside the allow-list (UNVERIFIED), so it needs the maintainer's exception;
   - (c) `rustls-native-certs`, which finds the system store itself (more packages, UNVERIFIED).
 
-  Default: (a). It adds no data dependency, it is replaceable in tests by construction, and the host's own updates keep it current. If (a) cannot be built from the locked crates within ADR 0016's rules, the Builder stops and reports.
+  Answer: (a), by ADR 0038's amendment. It adds no data dependency, it is replaceable in tests by construction, and the host's own updates keep it current. If (a) cannot be built from the locked crates within ADR 0016's rules, the Builder stops and reports.
   Answer: (a), decided by the maintainer on 10 December 2026 ("Celles du système"). Recorded in ADR 0038.

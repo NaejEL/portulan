@@ -352,7 +352,7 @@ Priority: 2
   A providable field must be either present or listed, never both and never neither. An entity may also list `measures.<measure name>` or `states.<state name>`, for a measure or a state the collector cannot provide for that entity (for example a millivolt sensor). That entry must not match a measure or a state that is present. A record field that is not provided for a row is absent from that row (decided, ADR 0038: "Absence means not provided"). It is not listed: the dataset's declaration already names every field, so the absent ones can be derived, and a row carries no list of its own. The declaration has no "required" marker. Whole records are not listed either: a dataset with no row for an entity is simply empty, and whether "empty" or "could not be read" is meant is carried by a state the module declares.
 - Q15 — Software item details. ADR 0003 and ADR 0028 do not fix the representation.
 
-  Default:
+  Default: every point of the list below.
   - `level` is one of `firmware_os`, `package`, `application`, `container_image`.
   - `channel` is one envelope, the channel as reported. The draft's `{vendor, stability}` object (§11 item 22) is left open.
   - `series` holds `name` and `maintenance`, with `maintenance` one of `maintained` and `end_of_life`. That is the binary of ADR 0003; the draft's `security_only` is not adopted.
@@ -364,7 +364,7 @@ Priority: 2
   Default: RFC 3339 in UTC with a `Z` suffix and optional fractional seconds, validated without a date crate (Q2).
 - Q17 — State-model details that ADR 0020 does not settle.
 
-  Default:
+  Default: every point of the list below.
   - The wire values are `unreachable`, `alert`, `warning`, `stale`, `unknown`, `information`, `nothing_to_report` and `fine`.
   - In a tie between warning and stale, the worst-of function returns `warning`, because a stale source "is a warning".
   - An empty input returns "none".

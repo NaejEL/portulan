@@ -172,13 +172,18 @@ Each criterion below has its own line in `check-all.sh` with the ID `SC-AC<n>`, 
 ## Open questions
 
 - Q1 — When the index cannot be reached, what happens to a cache that was valid? *(Answered by ADR 0039: the previous valid cache is kept.)* The cache is made unusable only when the index positively marks a locked version as yanked, or when the tree is refused (SC-AC15, SC-AC17). A failed fetch is then the same as a fetch that was not run.
+  Answer: given by ADR 0039: the previous valid cache is kept.
 - Q2 — If cargo-deny accepts a package that has no `license` field and ships a licence file (SC-AC11), what should the policy do? Options: (a) refuse it by configuration, if cargo-deny allows that; (b) accept it and correct the sentence in `docs/supply-chain.md`, with an ADR that amends ADR 0016's "A package with no declared licence is refused"; (c) add a check outside cargo-deny.
   Default: none. The Builder stops and reports; the maintainer chooses once the fact is known (ADR 0039, Consequences). This does not block the build of the rest.
 - Q3 — Does the fetch step refuse `[patch]`/`[replace]` before `cargo vendor`? *(Answered by ADR 0039: yes.)* The same scan as the audit's runs first in the fetch container (SC-AC17).
+  Answer: given by ADR 0039: yes.
 - Q4 — What does the staged copy contain? *(Answered by ADR 0039: tracked files, plus untracked files that are not ignored.)* That is the list of `git ls-files -co --exclude-standard` (SC-AC19).
+  Answer: given by ADR 0039: tracked files, plus untracked files that are not ignored.
 - Q5 — Is "The tool is cargo-deny alone" consistent with `overrides.py` and `yanked.py`? *(Answered by ADR 0039, which amends ADR 0016 and names the two scripts.)* The Builder edits no ADR; `docs/supply-chain.md` names the three tools (SC-AC31).
+  Answer: given by ADR 0039, which amends ADR 0016 and names the two scripts.
 - Q6 — `docs/supply-chain.md` says "Never add `#![allow(unsafe_code)]` at crate level … without the maintainer's decision". Nothing enforces it. Should the build refuse a crate-level allow?
   Default: no tool; it stays a review rule and is listed in Limits. A text search on Rust source is easy to defeat, and a real check needs a parser the image does not have.
 - Q7 — A host with no default route. *(Answered by ADR 0039: no build.)* The refusal is tested and its message is clear (SC-AC35).
+  Answer: given by ADR 0039: no build.
 - Q8 — IDs of the new check-all lines.
   Default: `SC-AC<n>`, matching this spec's numbers; the header comment of `check-all.sh` cites the three specifications.
