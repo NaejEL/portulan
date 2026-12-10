@@ -1,6 +1,6 @@
 # SPEC — Reference minimal shell executor (base level) and its protocol text
 Status: PROPOSED
-Blocking questions: Q6 (the maintainer asked for the ADR first: ADR 0036 must be settled before this spec is approved)
+Blocking questions: none
 Files scope: executors/shell/**, docs/protocol/executor-base.md
 Depends on: none
 Priority: 3
@@ -32,13 +32,13 @@ Priority: 3
     - the 64-file cap stops silently (l. 356);
     - `read_file` collections report `"exit_code":0` although no process ran (l. 341, 388).
 - **The prototype is not in git.** `prototypes/` is excluded through `.git/info/exclude`, so a fresh clone or worktree does not contain it (Q13).
-- **Wire profile status.** The wire-profile elements of this spec come from the PROPOSED `docs/drafts/contract.md`, §11 item 8 (a): newline-delimited JSON, one request per session allowed, a 64 KiB request floor, a strict JSON profile, an `error` type with `executor.policy_unavailable` / `executor.policy_invalid`, the fields `exit_code` / `truncated` / `timed_out`, and "the core enforces a deadline by closing the session". The text rules come from §11 item 7 (a), and C5.33 / C5.34 cover the codes, fields and deadlines. No Accepted ADR records any of them, and the maintainer was never asked about them: the request that produced this spec was written by the orchestrating session, not by him. They are this spec's proposals until an ADR exists (Q6).
+- **Wire profile status.** The base wire profile is decided by **ADR 0036 (Accepted, 10 December 2026)**: newline-delimited JSON; the message frame; the strict JSON profile; the 64 KiB request floor; `refused` and `error` as two answer types, with their codes; the `hello` body; the `collect` request and the `collected` fields `items`, `exit_code`, `truncated`, `timed_out`, `started_at`, `duration_ms`; the text rules (U+FFFD, U+0001 for NUL, lines split on LF only with CR kept, `whole` ending with exactly one LF); a mode with one request per session and no opening `hello`; the deadline enforced by the executor with the core as backstop. The ADR was drafted from this spec and put to the maintainer, who accepted all seven choices ("Oui, tout"). Where this spec and the ADR differ, the ADR wins. What the ADR does not fix stays a choice of this spec: the policy file format, the limit names and default values, `exit_code: null` for a file read, the 64-file bound of a glob (Q4, Q8).
 - The `docs/protocol/` and `executors/` directories do not exist yet. `docs/open-questions.md` keeps U3 (shell feasibility) and U4 (Dropbear options) as Unverified.
 - **One protocol text for every executor.** `docs/protocol/executor-base.md`, written by this spec, is the only statement of the base wire profile. SPEC-http-executor depends on this spec and refers to that document instead of restating it.
 - **ADR 0025 names what an executor declares "capabilities"** (a mandatory base, then independent capabilities). The prototype's `hello` calls that list `levels`. This spec renames it `capabilities`, and SPEC-module-runtime uses the same words (`base`, `http`) in a manifest.
 - **ADR 0028's untrusted-text envelope is not applied by an executor.** SPEC-core-model-and-collector-output and SPEC-module-runtime place it in the core, where the module runtime wraps every string. This spec calls the outer object of a protocol message the "message frame", so that "envelope" keeps one meaning.
 - **ADR 0032** lets a module script request further collections through the host. Nothing changes here: the executor still receives one `collect` request per collection, with a name and typed parameters. The same ADR keeps "no language is imposed" for executors and for the part of a module that runs on a target.
-- **ADR 0036 (Proposed, not decided)** is the draft decision on the base wire profile, written from this spec. It lists the genuine choices as questions for the maintainer. Until he settles it, every wire-profile rule here remains a proposal (Q6).
+- **ADR 0037 and ADR 0038 (Accepted)** change nothing here: they concern HTTP request methods, the certificate of internet destinations, and what collectors read.
 
 ## Scope
 
@@ -54,7 +54,7 @@ Priority: 3
    - a rotating target-side log;
    - stream mode, plus a one-request-per-session mode with bounded input;
    - a per-step deadline that does not depend on `timeout(1)`.
-2. **The wire profile** (proposed by this spec, Q6): newline-delimited JSON, strict JSON, an `error` message type distinct from `refused`, and the result fields `exit_code`, `truncated` and `timed_out`.
+2. **The wire profile** (ADR 0036): newline-delimited JSON, strict JSON, an `error` message type distinct from `refused`, and the result fields `exit_code`, `truncated` and `timed_out`.
 3. **`executors/shell/policy.example.json`** and **`executors/shell/README.md`**: usage, required tools, known limits.
 4. **The test bench** in `executors/shell/tests/`. It mirrors the prototype's matrix (busybox, openwrt, dash, dash-jq, ash-jq), with images pinned by digest, run through Docker with `--network none`. It has:
    - a separate network fetch step, `executors/shell/tests/fetch.sh`;
@@ -260,8 +260,8 @@ Priority: 3
   - The marked IDs include at least: real hardware speed, Dropbear forced command, and the unbounded stream-mode read.
 - [ ] AC30 — **Examples are valid.** `run.sh` extracts every fenced `json` block of the document and checks it with the strict verifier, and the run fails if one does not parse. The document has at least one example each of `hello`, `collect`, `collected`, `refused` and `error`, and one policy.
 - [ ] AC31 — **No claim of a decision.**
-  - The document cites the Accepted ADRs it rests on (0008, 0011, 0017, 0025, 0029).
-  - It marks every rule that no Accepted ADR backs as coming from this specification and pending an ADR (Q6).
+  - The document cites the Accepted ADRs it rests on (0008, 0011, 0017, 0025, 0029, 0036).
+  - It cites ADR 0036 for every rule that ADR fixes, and marks every rule that no Accepted ADR backs as a choice of this specification (Q6).
   - It does not state that U3 or U4 is settled.
 
 **Package and hygiene**
@@ -292,7 +292,7 @@ Priority: 3
 - **Deadline mechanism in plain sh.** A background watchdog that kills a PID can hit a reused PID if the child has already exited. POSIX sh cannot kill a process group, so a grandchild that keeps the output open still delays the answer (AC24 only reports it). Timing checks have a resolution of one second.
 - **Real targets are unknown.** On x86 each request cost about 30 ms and dozens of forks. The cost on a MIPS or ARM router, its memory use, and the behaviour of Dropbear are unmeasured (U3, U4).
 - **The derived jq images are not fully pinned.** Their bases are pinned by digest, but `apt`/`apk` resolve jq at fetch time, and the dash base is a `node` image, not a plain Debian one (Q9).
-- **An authoritative text without ADR backing.** ADR 0011 makes the written specification authoritative. If the maintainer later decides the wire profile differently from §11 item 8 (a) of the draft, the document and the executor must change together (Q6).
+- **Two texts for one profile.** ADR 0036 decides the profile and `docs/protocol/executor-base.md` writes it out in full. If the document drifts from the ADR, the ADR wins and the document and the executor change together (AC31).
 - **Policy patterns go to `grep -E`.** A pathological pattern can be slow; this was not analysed in the prototype. The policy generator is trusted for argv, paths and patterns.
 - **Policy file permissions are not checked.** The executor trusts the OS. If the policy is writable by the executor's own account, the bound disappears (Q15).
 - **Log loss.** A log write failure is silent (Q10). On OpenWrt `/var/log` is usually in RAM (general knowledge, UNVERIFIED), which is contract question C5.23.
@@ -313,7 +313,7 @@ Priority: 3
   - (c) both.
 
   Default: (b). ADR 0008 says "the target decides". Whether an SSH server passes client-sent variables to a forced command is UNVERIFIED for Dropbear, and an option fixed in the target's own configuration cannot be changed by the session.
-- Q3 — Deadline semantics, given that `timeout(1)` may be missing. Options:
+- Q3 — *(Option (a) is decided by ADR 0036, point 10 and its deadline choice; the values below remain this spec's.)* Deadline semantics, given that `timeout(1)` may be missing. Options:
   - (a) the executor enforces the per-step deadline on the direct child by its own means on every target, reports `timed_out:true` with `exit_code:null`, and the protocol states that grandchildren are covered only by the core closing the session;
   - (b) use `timeout(1)` where present, declare "cannot enforce" in `hello` otherwise;
   - (c) rely only on the core.
@@ -324,15 +324,13 @@ Priority: 3
   - (b) keep the prototype (`exit_code:0`; `truncated` from the last file only; silent stop at 64 files).
 
   Default: (a). No process runs for a file read. The prototype's `truncated` is a bug (`executor.sh` l. 310–314, 354–360). A silent stop at 64 files would make a partial result look complete, which ADR 0002 forbids in spirit ("never confused with 'nothing to report'").
-- Q5 — Does one-request mode send a `hello` first? Options: (a) no, exactly one answer line, as in the prototype; (b) `hello`, then the answer.
+- Q5 — *(Answered by ADR 0036: the profile allows one request, one answer, no opening `hello`.)* Does one-request mode send a `hello` first? Options: (a) no, exactly one answer line, as in the prototype; (b) `hello`, then the answer.
 
   Default: (a). It mirrors the prototype. A core that wants the `hello` sends `hello` as the single request.
-- Q6 — How do the wire-profile rules that no ADR records become decisions? The maintainer answered "ADR first": `docs/adr/0036-executor-protocol-base-profile.md` drafts the decision with `Status: Proposed` and puts its choices to him as questions. Consequences for this spec:
-  - This spec is not approved before the maintainer has settled ADR 0036. It is then revised to match what he decided (the defaults of Q3, Q4, Q5 and Q11 are among the points concerned), and `docs/protocol/executor-base.md` cites ADR 0036 for the rules it backs.
-  - A rule that neither ADR 0036 nor another Accepted ADR backs is still marked as coming from this specification and pending an ADR (AC31).
+- Q6 — How do the wire-profile rules that no ADR recorded become decisions? *(Answered: the maintainer asked for an ADR first, then accepted ADR 0036 with all seven of its choices on 10 December 2026.)* Consequences kept in this spec:
+  - `docs/protocol/executor-base.md` cites ADR 0036 for the rules it backs: the framing, the frame, the strict profile, the two answer types and their codes, the `hello` and `collected` bodies, the text rules, the deadlines and the 64 KiB floor.
+  - A rule that neither ADR 0036 nor another Accepted ADR backs is marked as a choice of this specification (AC31).
   - The Builder never touches `docs/adr/`.
-
-  The rules concerned: the framing, the strict profile, the `error` type and the codes, `exit_code` / `truncated` / `timed_out`, the deadline split, the text rules and the 64 KiB floor.
 - Q7 — *(Answered by SPEC-core-model-and-collector-output and SPEC-module-runtime: the executor does not emit the ADR 0028 envelope. The protocol text states that every `value` and `path` is untrusted text, and the module runtime in the core wraps it.)*
 - Q8 — The names the prototype invented: `limits.max_output_bytes`, `limits.timeout_s`, `log.path` / `max_bytes` / `keep`, `policy.state`, `executor.policy_unavailable`, `executor.policy_invalid`. Options: (a) keep them, flag them as Portulan terms in the document, and leave the glossary to the main session; (b) rename them now. (`levels` is renamed `capabilities`: ADR 0025 already gives the word.)
 
@@ -343,7 +341,7 @@ Priority: 3
 - Q10 — What goes into the target log, and what happens when writing fails? Options: (a) one line per request, collections included, without parameter values; a write failure neither blocks nor changes the answer; (b) also log parameter values; (c) a write failure turns the answer into an `error`.
 
   Default: (a). It is the prototype's behaviour. It logs a superset of "every action" (ADR 0008) whatever the reading of contract question C5.22, and at base level there is no action whose effect a lost log line would hide.
-- Q11 — Line endings (ADR 0025: "line endings" belong to the text rules). Options: (a) lines split on LF only, with a CR kept and escaped as `\r`; (b) a CR before LF is stripped.
+- Q11 — *(Answered by ADR 0036, point 9: LF only, CR kept.)* Line endings (ADR 0025: "line endings" belong to the text rules). Options: (a) lines split on LF only, with a CR kept and escaped as `\r`; (b) a CR before LF is stripped.
 
   Default: (a). It is the prototype's tested behaviour (the `ctrl` case keeps CR), and the core keeps the higher extraction (ADR 0025).
 - Q12 — Should the bench be tied to the shell executor or be generic? Options: (a) the suite takes the executor command as a parameter (default: the shell executor) and talks to it only through stdin, stdout and a policy file; (b) a suite dedicated to the shell executor.

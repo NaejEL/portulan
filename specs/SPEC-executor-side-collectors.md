@@ -2,7 +2,7 @@
 Status: PROPOSED
 Blocking questions: none
 Files scope: modules/linux_host/**, modules/nfs_server/**, modules/openmediavault/**, modules/openwrt/**, tools/modules/**
-Depends on: SPEC-module-runtime, SPEC-shell-executor
+Depends on: specs/SPEC-module-runtime.md, specs/SPEC-shell-executor.md
 Priority: 7
 
 ## Context
@@ -59,6 +59,10 @@ Priority: 7
   3. The engine is bounded: a memory limit, a maximum time per script, and no access to the system.
   4. The core stays agnostic: the names of what a module reports are declared by its manifest, never fixed in the core.
   5. YAML manifests are read with `yaml-rust2` (ADR 0031).
+- **ADR 0036, ADR 0037 and ADR 0038 (Accepted, 10 December 2026).**
+  - ADR 0036: the executor protocol's base profile, result fields included (`exit_code`, `truncated`, `timed_out`). "A cut or timed-out result is always marked; it is never presented as complete."
+  - ADR 0037: the manifest declares the request methods it uses, and anything beyond GET is the user's opt-in. These four modules send no HTTP request.
+  - ADR 0038: for modules that run through an executor on the target, "the collector reads what the target's package manager already knows. It does not refresh the package indexes." A declared field absent from a record row means not provided.
 - **ADR 0032 and ADR 0035 (Accepted, 10 December 2026).**
   - ADR 0032: a script may request the collections its own manifest declares, through a host function. Each request still goes through the executor and its local policy, so the target still decides (ADR 0008, ADR 0017). This spec uses the host request function of SPEC-module-runtime, `host.collect(name, parameters)`. An earlier version of this spec was blocked on that point.
   - ADR 0032 also says what ADR 0011's "no language is imposed" covers: executors, and the part of a module that runs on a target. On the core side a module is a manifest plus JavaScript.
@@ -113,13 +117,15 @@ Priority: 7
    | Module | Collection the core runs | Collections the script requests |
    |---|---|---|
    | every module except `openwrt` | each one below | `machine_id`, `hostname` (no parameter), to identify the equipment (Q23) |
-   | linux_host | `memory`, `filesystems`, `load`, `block_devices`, `packages` | only the two above |
+   | linux_host | `memory`, `filesystems`, `load`, `block_devices` | only the two above |
+   | linux_host | `packages` | the two above, then `packages_upgradable` and `package_index_stamp` (no parameter), for the latest version (scope 3b) |
    | linux_host | `temperature` (the `temp*_input` channels and the thermal zones) | `hwmon_names` (no parameter), to tell a millivolt channel apart (Q14) |
    | nfs_server | `exports_configured`, `exports_effective` | only the two above |
    | openmediavault | `omv_version` | only the two above |
    | openmediavault | `smart` (the list of block devices) | per disk: `smart_disk {disk}` |
    | openmediavault | `snapraid` (the list of SnapRAID configuration files) | `snapraid_version`; then, only when the version is 14 or later, per configuration: `snapraid_status {conf}` |
-   | openwrt | `system_info`, `packages` | `system_board` (no parameter), for the host name (Q23) |
+   | openwrt | `system_info` | `system_board` (no parameter), for the host name (Q23) |
+   | openwrt | `packages` | `system_board`, then `packages_upgradable` and `package_index_stamp` (no parameter), for the latest version (scope 3b) |
    | openwrt | `system_board` | none |
 
    | Parameter | Type | Pattern |
@@ -128,6 +134,18 @@ Priority: 7
    | `conf` | string | the configuration pattern of Q7 |
 
    The executor's policy checks each parameter against its pattern, and the sudoers lines expanded at enrolment (Q5) decide which values root will run. A disk or a configuration that appeared after enrolment is refused by sudo: its record says the health was not read, and it is never reported as healthy or failed.
+3b. **Latest version: what the package manager already knows (ADR 0038, Q11).** "The collector reads what the target's package manager already knows. It does not refresh the package indexes." No collection of these modules runs an index refresh (`apt-get update`, `apt update`, `opkg update`, `omv-upgrade` and the like), and none reaches the internet: the manifests declare no internet access.
+
+   | Module | Where the latest version comes from | Status |
+   |---|---|---|
+   | linux_host | `packages_upgradable`: `apt list --upgradable`, run as the executor account, which reads the local lists only. Each line gives a package, its candidate version and the suite it comes from (the channel of ADR 0028). A package absent from that list has its installed version as latest. | The command, that it needs no root and touches no network, and its line format are UNVERIFIED: the Builder establishes them in the pinned Debian image with `--network none` (AC20) and stops and reports if any fails. |
+   | openmediavault | the same reading, for the `openmediavault` package (the module requests the two collections of its own manifest; no module names another, ADR 0004). SnapRAID installed outside packages has no package-manager knowledge: its `latest` is not provided. | as above |
+   | openwrt | `packages_upgradable`: `opkg list-upgradable`, which reads the lists already on the router. The firmware release itself is not a package: its `latest` is not provided. | UNVERIFIED likewise, in the pinned OpenWrt image. On a router, the lists live in memory and are gone after a reboot: then nothing is known and `latest` is not provided for every package. |
+   | nfs_server | none: the module emits no software item. | — |
+
+   - **How old the knowledge is.** `package_index_stamp` gives the time of the last index refresh on the target (Debian: the modification time of the lists directory; OpenWrt: that of the lists directory in memory; the exact command is UNVERIFIED, same rule as above). The module emits it as a state `package_index.refreshed_at` of type `timestamp`, declared in `returns`. ADR 0038: "A latest version read from the package manager is as old as the target's last index refresh. The collector says so; it does not hide it."
+   - When the stamp cannot be read, or when the upgradable list cannot be read, `latest.version` is absent and listed in `not_provided` on every software item, and the state is listed there too. An installed version is never copied into `latest` in that case.
+   - `latest.version_published` is not known to a package manager: always not provided.
 4. **Inputs for the drifts, and no rule.** These modules deliver what ADR 0027's drifts read: the exports and their allowed clients (drift 2), the usage of `/` (drift 4), and the "parity only" protection of a SnapRAID array (drift 3 at pool level). The rules, their thresholds and their evaluation belong to a drift-evaluation specification that is not written yet (`docs/open-questions.md`, O22).
 5. One executor-matrix test under `tools/modules/`. It runs the unmodified shell executor against each module's fragment in the pinned busybox, dash and OpenWrt images, with `--network none`. It touches no live device.
 
@@ -140,6 +158,8 @@ Priority: 7
   - `<module-tests>` reports the JavaScript test named `X` in `modules/<name>/` as passed;
   - it reports no failed test for that module;
   - it reports no skipped test for that module.
+- "The repository test covers `<name>`" means that SPEC-module-runtime's test `every_module_passes_static_checks` (function `static_check`, its AC33 and AC34) runs in the offline build and returns no finding for `modules/<name>/`.
+- `<fragment-check>` is `tools/modules/check-fragments.sh`, run offline. It prints one `PASS` or `FAIL` line per named check and per module, and exits 0 only if all pass (Q25).
 - `<matrix>` is the executor-matrix command (Q19).
 - Every check below runs with no network and no live device.
 
@@ -148,7 +168,7 @@ Priority: 7
 - [ ] AC1 — **Layout.** Each `modules/<name>/` contains:
   - the manifest (Q3);
   - the policy fragment `policy-fragment.json`;
-  - `testdata/`, with its index (Q20);
+  - `testdata/`, each recorded answer carrying its `about` key (Q20);
   - the JavaScript tests, where the runtime's test subcommand reads them;
   - at most one `.js` mapping script.
 
@@ -157,38 +177,39 @@ Priority: 7
   - The runtime's loader accepts each `modules/<name>/`.
   - Each module directory, copied alone into an empty directory outside the repository and given to the test subcommand there, gives the same list of passed tests as in place.
   - For each module, `grep -rn` of the names of the other three modules over its directory finds nothing.
-- [ ] AC3 — **Manifest content.** Test `manifest_is_complete` of each `<name>` passes. It checks that the manifest declares:
+- [ ] AC3 — **Manifest content.** Test `manifest_is_complete` of each `<name>` passes. It reads the loaded manifest through `t.manifest()` (SPEC-module-runtime Q13, AC35) and checks that it declares:
   - the module name (Q1) and the version;
   - `capability: base` on every collection;
   - one entry per named collection, those the script requests included (Scope 3), each with its typed parameters. Each entry says in `returns` what the collection gives: measures with names in the core's measure-name grammar and units from its closed list, software levels, states (type, and words for a `word`), datasets with their fields, link types and identifier schemes;
-  - `touches`: the files read and the argv run. Sudo rules have no key in the runtime's `touches` (`files_read`, `commands_run`, `http`, `credentials`): see Q28 and SPEC-module-runtime Q23, which proposes `touches.installs`;
+  - `touches`: the files read (`files_read`), the argv run (`commands_run`), and in `touches.installs` every text the enrolment places on the target: each sudoers line, the ubusd ACL file (Q17) and the lines added to `/etc/sysupgrade.conf` (Q18). See Q28 and SPEC-module-runtime Q23;
+  - no `http` request, so the listing's `opt_in_methods` is empty (ADR 0037);
   - the coverage degree the module brings (Q22).
-- [ ] AC4 — **Manifest and fragment agree.** Test `manifest_and_fragment_agree` of each `<name>` passes. It checks three things:
+- [ ] AC4 — **Manifest and fragment agree.** Check `manifest_and_fragment_agree` of `<fragment-check>` passes for each `<name>`. The fragment is a second file of the module, which neither `static_check` nor `t.manifest()` reads, so this check is not a JavaScript test. It checks three things:
   - the set of collection names in the manifest equals the set of capability names in the fragment;
   - every `read_file` path or glob and every `run` argv in the fragment appears in the manifest's `touches`;
-  - every grant in the fragment appears in what the manifest declares (Q28).
+  - every grant in the fragment equals, byte for byte, the `content` of one `touches.installs` entry of the manifest, and every such entry is a grant of the fragment (Q28).
 
 **Policy fragments**
 
-- [ ] AC5 — **Base level only, observation only.** Test `fragment_is_base_level` of each `<name>` passes. It checks that:
+- [ ] AC5 — **Base level only, observation only.** Check `fragment_is_base_level` of `<fragment-check>` passes for each `<name>`. It checks that:
   - the fragment follows SPEC-shell-executor's capability format;
   - every capability is `kind: collect`;
   - every step is either `run`, with a JSON array of strings and never a single string, or `read_file`;
   - every extractor is `whole`, `line`, `field` or `key_value`;
   - there is no `act`, `script`, `http` or `stream`.
-- [ ] AC6 — **Typed parameters.** Test `params_are_anchored` of each `<name>` passes. It checks that:
+- [ ] AC6 — **Typed parameters.** The repository test covers `<name>`: it gives no `parameter_pattern_not_anchored` and no `parameter_pattern_allows_traversal` finding. In addition, test `params_are_anchored` of each `<name>` passes. It reads the declared patterns through `t.manifest()` and applies them with the JavaScript engine's own regular expressions; the patterns of these modules use only character classes, anchors and bounded repetition, where that engine and the executor's matcher agree. It checks that:
   - every parameter has a type;
   - every `string` parameter has a pattern anchored with `^` and `$`;
   - no pattern accepts any of these hostile values: `-x`, `../etc/shadow`, `/dev/sda;id`, `$(id)`, a value that contains a newline, and a 300-byte value;
   - every recorded value used for a parameter is accepted.
-- [ ] AC7 — **Exact sudoers lines (OpenMediaVault).** The fragment's grants contain only sudoers lines (Q5–Q7).
+- [ ] AC7 — **Exact sudoers lines (OpenMediaVault).** The fragment's grants contain only sudoers lines (Q5–Q7). Both tests read the lines from `touches.installs` and the argv from the collections' requests, through `t.manifest()`; AC4 shows that the fragment carries the same lines.
   - Test `omv_sudoers_lines_are_exact` passes. After expansion with the recorded values, it checks every line:
     - (a) the line grants only to the executor account, and runs as root;
     - (b) its command is the absolute path of `smartctl` or `snapraid`, followed by a complete, fixed argument list;
     - (c) it contains no `*`, `?`, `[` or `!`, no `ALL` in the command field, no `sudoedit`, and no tag other than `NOPASSWD`. `SETENV` in particular is refused;
     - (d) the number of lines equals the number of expanded values.
   - Test `omv_policy_argv_matches_sudoers` passes. It checks that every `run` step that uses sudo starts with `sudo -n`. After substitution with the same recorded value, the rest of its argv equals one expanded sudoers command byte for byte.
-- [ ] AC8 — **No other privilege.** Test `grants_are_minimal` of each `<name>` passes. It checks that:
+- [ ] AC8 — **No other privilege.** Check `grants_are_minimal` of `<fragment-check>` passes for each `<name>`. It checks that:
   - the `linux_host` and `nfs_server` fragments have empty `grants`;
   - the `openwrt` fragment has no sudo line, and its only grants are those of Q17 and Q18.
 
@@ -246,15 +267,15 @@ Priority: 7
 
 **Recorded answers**
 
-- [ ] AC16 — **Origin of recorded answers.** Test `recorded_answers_have_origin` of each `<name>` passes. It fails in any of these cases:
-  - a file of `testdata/` has no entry in the index;
-  - an entry or a file has no `synthesised` flag;
-  - a recorded answer that was not captured from a real machine lacks `synthesised: true`. Captures from container images count as synthesised (Q20).
-- [ ] AC17 — **Generic recorded answers** (ADR 0001). Test `recorded_answers_are_generic` of each `<name>` passes. It scans every recorded answer and checks that:
-  - every IPv4 literal is in 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24 or 127.0.0.0/8;
-  - every IPv6 literal is in `2001:db8::/32` or is `::1`;
-  - every MAC literal starts with `00:00:5e:00:53:`;
-  - every host name that contains a dot ends in `.example`, `.test`, `.invalid`, `example.com`, `example.net` or `example.org`.
+- [ ] AC16 — **Origin of recorded answers.** The repository test covers `<name>`: no `collection_without_recorded_answer`, `recorded_answer_unknown_collection` or `recorded_answer_without_origin` finding. Each recorded answer carries `about.collection`, a boolean `about.synthesised` and a non-empty `about.source` (SPEC-module-runtime Q14). A recorded answer that was not captured from a real machine has `about.synthesised: true`; captures from container images count as synthesised (Q20). No test can tell a real capture from a synthetic file: that part rests on review.
+- [ ] AC17 — **Generic recorded answers** (ADR 0001). The repository test covers `<name>`: no `recorded_answer_not_generic` finding. The rules are those of SPEC-module-runtime AC26, the same for every module; this spec adds none.
+- [ ] AC25 — **Latest version from the package manager (ADR 0038).** These tests pass:
+  - `latest_comes_from_the_upgradable_list` of `linux_host`, `openmediavault` and `openwrt`: with a recorded upgradable list naming one package, that package's `latest.version` is the candidate version and its `channel` the recorded suite (Debian); a package absent from the list has `latest.version` equal to its installed version;
+  - `latest_states_its_age` of the same modules: the output carries the state `package_index.refreshed_at` with the recorded stamp;
+  - `latest_unknown_is_not_provided` of the same modules: when `packages_upgradable` or `package_index_stamp` is arranged as refused or failed, no software item has `latest.version`, every item lists it in `not_provided`, and the state is listed there too;
+  - `snapraid_and_firmware_latest_not_provided`: the SnapRAID item of `openmediavault` and the firmware item of `openwrt` list `latest.version` in `not_provided`;
+  - `no_collection_refreshes_an_index` of each `<name>`: through `t.manifest()`, no declared argv contains the word `update`, `upgrade` (other than `list-upgradable` and `--upgradable`), `install` or `refresh`, and `touches.http` is empty.
+  - In `<matrix>`, `packages_upgradable` and `package_index_stamp` answer `collected` in the Debian and OpenWrt images with `--network none` (AC19, AC21): this is what establishes the UNVERIFIED commands of scope 3b.
 
 **Runs**
 
@@ -297,7 +318,7 @@ Priority: 7
 - The module runtime itself: the loader, the engine and its bounds, the declarative mapping forms, the host API, and the test subcommand (SPEC-module-runtime). Any Rust code or Cargo change.
 - Drift rules and their evaluation (ADR 0027; `docs/open-questions.md`, O22). No specification covers them yet. These modules supply inputs only: exports, allowed clients, root filesystem usage, "parity only". No rule, no threshold and no shared "common" name is delivered here.
 - Application modules for applications installed outside packages (ADR 0026, ADR 0035): see SPEC-application-modules.
-- Fetching the latest version of each product, unless the maintainer answers Q11 otherwise. ADR 0028 requires it of each collector; leaving it out is a gap this spec declares, not a decision.
+- Refreshing a package index, or fetching a latest version from the internet (ADR 0038). The latest version of SnapRAID and of the OpenWrt firmware release, which no package manager knows, is not provided here; a source for them is a later question.
 - The enrolment command itself: account creation, executor installation, printing the host key (ADR 0029 pinning). This spec delivers only the fragment that the command installs.
 - Any test on a live device or over a real SSH or Dropbear session, including the ADR 0029 live test of the OpenWrt account and U4.
 - Excluded reads:
@@ -314,13 +335,14 @@ Priority: 7
 - **Assumptions about SPEC-module-runtime.** This spec assumes the runtime provides each of the following. If one differs, AC1–AC4, AC9–AC18 and AC20 change:
   - a loader that takes a module directory with a manifest and at most one script;
   - declarative mapping forms in the manifest;
-  - scripts that receive one collection's `collected` result (`items`, `exit_code`, `truncated`, `timed_out`) and return output data, with no state kept between calls (its AC16);
+  - scripts that receive one collection's `collected` result (its text and `exit_code`) and return output data, with no state kept between calls (its AC16);
   - the host request function `host.collect(name, parameters)` (ADR 0032), which returns the requested collection's result in the same form, a refusal included, and a test API that can arrange the answer of each requested collection per parameter value;
   - a failure outcome that a mapping can end in for a collection;
   - a test subcommand that:
     - runs JavaScript tests per module, offline;
     - reports each test by name as passed, failed or skipped;
-    - gives the tests read access to the module's own manifest, fragment and `testdata/` list as data. **It does not**: its test API is closed to `collect`, `equal`, `assert` and `fail` (Q25);
+    - gives the tests read access to the module's own manifest (`t.manifest()`), and runs the checks common to every module once, in `static_check` (Q25). It gives no access to the fragment or to the `testdata/` list;
+    - turns a result with `truncated` or `timed_out` into the failure `answer_truncated` or `answer_timed_out`, so a script never receives a cut text (its AC36, ADR 0036);
     - validates mapping output against the core's collector-output contract;
     - can map one recorded result given from outside (AC20).
 - **Assumptions about SPEC-core-model-and-collector-output** (PROPOSED):
@@ -400,14 +422,8 @@ Priority: 7
   - (a) `dpkg-query -W -f=${Package}\t${Version}\n` only;
   - (b) also `apk` and `rpm`.
 
-  Default: (a). OMV and the targets named so far are Debian-based. On other hosts, the collection ends in the runtime's failure outcome, never in an empty list. The channel of each package (ADR 0028: the repository it comes from) is not given by `dpkg-query`; it is listed as not provided unless Q11 adds a reading.
-- Q11 — **For the maintainer.** The latest version (ADR 0028: "each collector fetches the latest version of its own product"). ADR 0028 is Accepted, so leaving it out is his call, not this spec's. Options:
-  - (a) installed versions only in this spec, with a follow-up spec for the latest version;
-  - (b) read a local package index where that has no side effect, for example OMV's `upgradeindex.json`.
-
-  - (c) read what the host's own package manager already knows, without refreshing it (for example `apt-cache policy`, `opkg list-upgradable`): no internet access from the collector, but the answer is only as fresh as the host's last index update.
-
-  Recommendation: (c) for packages, since it also gives the repository (the "same channel" of ADR 0028), and (a) for what (c) cannot give. Until he answers, the spec is written for (a): `latest.version` is listed in `not_provided` on every software item and no internet access is made. That leaves ADR 0028 unmet for these four modules.
+  Default: (a). OMV and the targets named so far are Debian-based. On other hosts, the collection ends in the runtime's failure outcome, never in an empty list. The channel of each package (ADR 0028: the repository it comes from) is not given by `dpkg-query`; it comes from the upgradable list for the packages that list names (scope 3b) and is not provided for the others.
+- Q11 — The latest version (ADR 0028). *(Answered by ADR 0038: "The collector reads what the target's package manager already knows. It does not refresh the package indexes.")* Scope 3b and AC25 say how. The commands are UNVERIFIED until the matrix runs them. Still not covered: SnapRAID installed outside packages and the OpenWrt firmware release.
 - Q12 — The CPU measure, given that a script keeps no state between calls (SPEC-module-runtime AC16; ADR 0030 does not say it).
 
   Default:
@@ -455,12 +471,12 @@ Priority: 7
   - no stub binary is installed, so the matrix never fakes `sudo`, `smartctl`, `snapraid` or `ubus`.
 - Q20 — Origin of recorded answers.
 
-  Default: `modules/<name>/testdata/INDEX.json` lists each file of `testdata/` with the `synthesised` flag and `source` that the file itself carries in `about` (SPEC-module-runtime Q14). A capture from a container image counts as synthesised and records the image digest. In this cycle every recorded answer is synthesised.
+  Default: each recorded answer carries `about.collection`, `about.synthesised` and `about.source` (SPEC-module-runtime Q14); there is no separate index file, since `static_check` reads `about` (Q25). A capture from a container image counts as synthesised and records the image digest. In this cycle every recorded answer is synthesised.
 - Q21 — Output beyond the executor's output cap, for example large package lists.
 
   Default:
   - if SPEC-shell-executor allows a per-capability `max_output_bytes`, the package collections raise it;
-  - otherwise a result with `truncated: true` ends in the runtime's failure outcome for package versions, and is never presented as a complete list.
+  - otherwise a result with `truncated: true` ends in the runtime's outcome `answer_truncated` for package versions (SPEC-module-runtime AC36), and is never presented as a complete list.
 - Q22 — Which coverage degree do the modules declare (ADR 0019, ADR 0028)?
 
   Default: `module_in_read` for the equipment each module runs on. NFS export clients are emitted as untrusted strings with their kind, and no entity is created for them in this spec.
@@ -474,19 +490,15 @@ Priority: 7
   - (b) both `firmware_os`.
 
   Default: (a). OMV is installed as the `openmediavault` package on a Debian base (`collectors-v1-targets.md` §3), whereas the OpenWrt release is the router's firmware.
-- Q25 — Where do the static checks run if the runtime's test host API cannot read a module's own manifest, fragment and `testdata/` list as data? The static checks are `manifest_is_complete`, `manifest_and_fragment_agree`, `fragment_is_base_level`, `params_are_anchored`, `omv_sudoers_lines_are_exact`, `omv_policy_argv_matches_sudoers`, `grants_are_minimal`, `recorded_answers_have_origin` and `recorded_answers_are_generic`. Options:
-  - (a) they stay JavaScript tests, which needs SPEC-module-runtime to add read-only test functions (the loaded manifest, the files of the module directory);
-  - (b) they move to `tools/modules/check-modules.sh`, with the same names, run offline.
-
-  Default: (b). SPEC-module-runtime's test API, as written, does not allow (a). They keep the same names.
+- Q25 — Where do the static checks run? *(Resolved by SPEC-module-runtime Q25.)*
+  - Common to every module, in the repository test `every_module_passes_static_checks` (`static_check`): a recorded answer for every collection, origin, generic values, anchored patterns that refuse traversal (AC6, AC16, AC17).
+  - Specific to a module and readable from its manifest, in its JavaScript tests through `t.manifest()`: `manifest_is_complete`, `params_are_anchored`, `omv_sudoers_lines_are_exact`, `omv_policy_argv_matches_sudoers` (AC3, AC6, AC7).
+  - Needing the fragment file, which neither reads: `manifest_and_fragment_agree`, `fragment_is_base_level`, `grants_are_minimal`, in `tools/modules/check-fragments.sh` (AC4, AC5, AC8). If SPEC-module-runtime later reads the fragment in `static_check`, these move there.
+  - The former index of recorded answers is dropped: `about` in each file replaces it.
 - Q26 — The entry point of `<module-tests>`. Options:
   - (a) the one SPEC-module-runtime wires into the offline build (`tools/supply-chain/build.sh`);
   - (b) `tools/modules/test-modules.sh`, which runs the built binary's test subcommand in the same offline container with `--network none`.
 
   Default: (a) if SPEC-module-runtime delivers it, otherwise (b). `tools/supply-chain/` is outside this spec's Files scope.
 - Q27 — Readings that need a value from an earlier answer, or several results for one output. *(Answered by ADR 0032: a script may request the collections its manifest declares, through the host.)* Scope 3 gives, per module, the collection the core runs and the collections its script requests with `host.collect`, with their typed parameters. Sudoers lines expanded at enrolment (Q5) still fix which values root will run; the script only decides which values it asks for.
-- Q28 — **Where does the manifest declare a privilege grant?** ADR 0004 requires the manifest to declare everything the module touches, and the user to see it before activating. ADR 0026 and ADR 0027 require exact sudo rules for `smartctl` and `snapraid`. SPEC-module-runtime's `touches` has `files_read`, `commands_run`, `http` and `credentials` (its Q23 proposes adding `installs`), and nothing yet for a sudo rule, a ubusd ACL file (Q17) or lines added to `/etc/sysupgrade.conf` (Q18). Options:
-  - (a) SPEC-module-runtime adds a `touches` key for what the enrolment command installs on the target;
-  - (b) a `commands_run` entry that starts with `sudo -n` is the declaration, and the README lists the sudoers lines.
-
-  Recommendation: (a). A user must see a sudoers line or an ACL file before pasting the command, and (b) hides the ACL file and the upgrade list. The change is in SPEC-module-runtime.
+- Q28 — **Where does the manifest declare a privilege grant?** *(Aligned with SPEC-module-runtime Q23, a default of that spec.)* ADR 0004 requires the manifest to declare everything the module touches, and the user to see it before activating. Each sudoers line, the ubusd ACL file (Q17) and the lines added to `/etc/sysupgrade.conf` (Q18) are entries of `touches.installs` (`{path, content}`); the `run` requests that use them stay in `commands_run`. AC3, AC4 and AC7 check it.

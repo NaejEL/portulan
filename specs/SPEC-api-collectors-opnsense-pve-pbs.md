@@ -1,8 +1,8 @@
 # SPEC — First API collector modules: OPNsense, Proxmox VE, Proxmox Backup Server
 Status: PROPOSED
-Blocking questions: Q19
+Blocking questions: none
 Files scope: modules/opnsense/**, modules/proxmox_ve/**, modules/proxmox_backup/**
-Depends on: SPEC-module-runtime, SPEC-http-executor
+Depends on: specs/SPEC-module-runtime.md, specs/SPEC-http-executor.md
 Priority: 6
 
 ## Context
@@ -14,7 +14,10 @@ Priority: 6
   4. YAML manifests are read with `yaml-rust2` (ADR 0031).
 - **ADR 0032, ADR 0034 and ADR 0035 (Accepted, 10 December 2026).**
   - ADR 0032: a script may request the collections its own manifest declares, through a host function. Each request still goes through the executor and its local policy. This spec uses the host request function of SPEC-module-runtime, `host.collect(name, parameters)`. An earlier version of this spec was blocked on that point.
-  - ADR 0034: the credential header is generic: the executor's policy describes the header's name and its prefix, and the http executor knows no product. The accepted request methods are a setting of each module, with no product-specific exception. What that setting looks like is open (`docs/open-questions.md`, O24).
+  - ADR 0034: the credential header is generic: the executor's policy describes the header's name and its prefix, and the http executor knows no product. The accepted request methods are a setting of each module, with no product-specific exception.
+  - ADR 0037: "The module's manifest declares the request methods it uses." "Anything beyond GET is an explicit opt-in by the user, in the front end." These three modules declare GET only, so they need no opt-in.
+  - ADR 0038: a destination that a module declares as internet access "is checked by ordinary validation against public root certificates. An appliance stays pinned by fingerprint." A declared field absent from a record row means not provided.
+  - ADR 0036: the executor protocol's base profile; a cut or timed-out result "is never presented as complete".
   - ADR 0035:
     - an appliance read over HTTP is enrolled by creating the key on the appliance and pasting it into Portulan together with the TLS fingerprint. No command is pasted on these three appliances;
     - the Proxmox VE grant is the role `PVEAuditor` on `/`, for a privilege-separated token with an expiry;
@@ -86,13 +89,13 @@ Priority: 6
 1. **Three module directories**, written exactly as a third party would write them. Each contains:
    - a manifest;
    - at most one mapping script;
-   - recorded answers (`testdata/`) with an index;
+   - recorded answers (`testdata/`), each carrying its `about` key;
    - the expected outputs;
    - JavaScript tests;
    - a `README.md`.
 
    The directories are `modules/opnsense/`, `modules/proxmox_ve/` and `modules/proxmox_backup/`. Names: Q1. Manifest format, file names and test location are those of SPEC-module-runtime (Q2). There is no Rust code, no Cargo manifest and no build script in any of them.
-2. **Manifests.** Each collection is one request, which the http executor runs (ADR 0023). Every collection of these three modules uses the GET method. That is each module's own declared value, under the per-module setting of ADR 0034; it is not a rule of the executor. Where and how the manifest writes it follows SPEC-module-runtime and SPEC-http-executor once O24 is answered; this spec fixes only the value. Path and query parameters are typed. Each manifest also declares:
+2. **Manifests.** Each collection is one request, which the http executor runs (ADR 0023). Every collection of these three modules uses the GET method. That is each module's own declared value (ADR 0034, ADR 0037); it is not a rule of the executor. Each `http` request states `method: GET` and `touches.http` lists each `{method, path}` pair, as SPEC-module-runtime fixes, so the listing's `opt_in_methods` is empty. In the http executor's policy, each appliance is a target with `tls.trust: "pin"` and its `tls.pin`; endoflife.date is a target with `tls.trust: "public_roots"` and no `credential_header` (SPEC-http-executor). Path and query parameters are typed. Each manifest also declares:
    - its touches: network destinations, the credential and its scheme (below), and what it writes to the inventory;
    - the coverage degree it brings per entity type;
    - in `returns`, every measure, state (with its type and words), dataset (with its fields), link type, identifier scheme and software level it emits;
@@ -219,7 +222,6 @@ Notation used below:
 - [ ] AC1 — **Layout.** In each module, the following exist. Each is checked with `test -f` / `test -d`.
   - `modules/<m>/README.md`;
   - the manifest, at the path and in the format of Q2;
-  - `modules/<m>/testdata/INDEX.json`;
   - `modules/<m>/testdata/expected/`, with at least one file;
   - at least one JavaScript test file, at the location of Q2.
 - [ ] AC2 — **Same format as a third-party module, no Rust (ADR 0004, ADR 0030).**
@@ -243,8 +245,8 @@ Notation used below:
 
 - [ ] AC6 — **Valid manifest.** In each module:
   - the runtime's loader accepts the module directory, with no loader error in the log of `<build>`;
-  - test `manifest_declares_collections` passes. It asserts that the loaded manifest declares exactly the collections, requests and typed parameters of the Scope tables for that module, and a coverage degree for every entity type the module emits.
-- [ ] AC7 — **GET as the module's declared value, never-call list.** In each module, test `manifest_requests_are_get_only` passes. It asserts that the manifest's accepted methods (ADR 0034; form: O24) are GET and nothing else, that every request uses GET, and that no request path matches the module's never-call list:
+  - test `manifest_declares_collections` passes. It reads the loaded manifest through `t.manifest()` (SPEC-module-runtime Q13, AC35) and asserts that it declares exactly the collections, requests and typed parameters of the Scope tables for that module, and a coverage degree for every entity type the module emits.
+- [ ] AC7 — **GET as the module's declared value, never-call list.** In each module, test `manifest_requests_are_get_only` passes. Through `t.manifest()`, it asserts that every `http` request and every `touches.http` entry has the method GET (so the listing's `opt_in_methods` is empty, ADR 0037), and that no request path matches the module's never-call list:
   - **OPNsense:**
     - `api/core/firmware/` (any path under it);
     - `api/core/dashboard/product_info_feed`, `api/core/dashboard/saveWidgets`, `api/core/dashboard/restoreDefaults`;
@@ -253,42 +255,34 @@ Notation used below:
   - **PVE:** `apt/changelog`, and `/status` with any method other than GET.
 
   The same list appears verbatim in the module README (AC32).
-- [ ] AC8 — **OPNsense privileges.** Test `opnsense_paths_within_privileges` of `opnsense` passes. It asserts the following:
+- [ ] AC8 — **OPNsense privileges.** Test `opnsense_paths_within_privileges` of `opnsense` passes. It reads the request paths through `t.manifest()` and compares them with the patterns written in the test file itself. It asserts the following:
   - Every non-optional request path is covered by a "Lobby: Dashboard" pattern from [OPN-ACL], as quoted in `collectors-v1.md` §2.1.
   - The `services` collection:
     - is marked optional;
     - names "Status: Services" as its required privilege;
     - carries a warning text that contains "start" and "stop" (ADR 0029).
-- [ ] AC9 — **Typed parameters.** In each module, test `params_reject_traversal` passes.
-  - It passes each of these values as every declared path or query parameter (`node`, `vmid`, `store`, `ns`, `package`): `../x`, `%2e%2e`, `a;b`, `a/b`, an empty string and a 300-character string.
-  - Validation uses the declared parameter type, through the validation the runtime's test API exposes. Every one of those values is refused. The one exception is `a/b` for `ns`, which is a valid nested namespace and is accepted; `a//b`, `/a` and `a/` are refused for it.
+- [ ] AC9 — **Typed parameters.**
+  - The repository test of SPEC-module-runtime, `every_module_passes_static_checks` (function `static_check`, its AC33 and AC34), returns no `parameter_pattern_not_anchored` and no `parameter_pattern_allows_traversal` finding for the three modules.
+  - In each module, test `params_reject_traversal` passes. It reads each declared pattern (`node`, `vmid`, `store`, `ns`, `package`) through `t.manifest()` and applies it with the JavaScript engine's own regular expressions; the patterns of these modules use only character classes, anchors and bounded repetition, where that engine and the runtime's matcher agree.
+  - Each of these values is refused for every parameter: `../x`, `%2e%2e`, `a;b`, `a/b`, an empty string and a 300-character string. The one exception is `a/b` for `ns`, which is a valid nested namespace and is accepted; `a//b`, `/a` and `a/` are refused for it.
   - One valid value per parameter, taken from the recorded answers, is accepted.
-- [ ] AC10 — **Touches are complete.** In each module, test `manifest_touches_declared` passes. It asserts the following:
+  - Test `script_sends_only_valid_parameters` passes: over every recorded variant, no reading ends in the runtime's `request_parameters_invalid`.
+- [ ] AC10 — **Touches are complete.** In each module, test `manifest_touches_declared` passes. It reads `touches` and `returns` through `t.manifest()` and asserts the following:
   - The target is the only network destination. The one exception is endoflife.date for the OPNsense `latest_version` collection, which is listed as an internet destination (ADR 0028, ADR 0035).
   - Exactly one credential is declared, of kind API key or token, with the scheme, header name and prefix of the Scope table (ADR 0034). It applies to the target only: the `latest_version` collection declares no credential.
   - Every measure, state, word, dataset, field, link type and identifier scheme that appears in any expected output of the module (AC12) is declared in `returns`. The runtime refuses an undeclared one anyway (SPEC-module-runtime AC19); this test shows the declaration is not wider than what is emitted: every declared name appears in at least one expected output.
 
 **Recorded answers**
 
-- [ ] AC11 — **Index of recorded answers.** In each module, test `recorded_index_is_complete` passes.
-  - Every file under `modules/<m>/testdata/`, except `INDEX.json` and `expected/`, appears exactly once in `INDEX.json`.
-  - Each entry has these fields:
-    - `collection`;
-    - `parameters` (the typed values the answer was recorded for; empty when the collection has none);
-    - `request` (the GET path);
-    - `variant`;
-    - `origin`, equal to `"synthetic"` (no file in this spec may carry another value); the file's own `about.synthesised` is `true` (SPEC-module-runtime Q14);
-    - `source`, a non-empty citation tag from `collectors-v1.md` §9 or `collectors-v1-targets.md` §8.
-  - Each file is in the runtime's recorded-answer form.
+- [ ] AC11 — **Recorded answers are declared and have an origin.** The repository test `every_module_passes_static_checks` returns, for the three modules, no `collection_without_recorded_answer`, `recorded_answer_unknown_collection` or `recorded_answer_without_origin` finding.
+  - Each recorded answer is in the runtime's recorded-answer form and carries `about.collection`, `about.synthesised: true` (no file of this spec may carry another value) and `about.source`, a non-empty citation tag from `collectors-v1.md` §9 or `collectors-v1-targets.md` §8 (SPEC-module-runtime Q14).
+  - There is no separate index file. The parameters an answer was recorded for and the request it stands for are stated where the tests arrange it (`t.answer(collection, parameters, {testdata})`). That every file of `testdata/` is used by a test is not checked: the test API does not list files.
 - [ ] AC12 — **Golden outputs.** In each module, test `mapping_matches_expected` passes.
-  - It runs the module's mapping (declarative forms plus script) on every variant in the index.
+  - It runs the module's mapping (declarative forms plus script) on every variant of AC14, each named in the test file.
   - It compares each result, as canonical JSON, byte for byte with `testdata/expected/<variant>.json`.
   - Tests never write to the source tree, which `<build>` mounts read-only.
-- [ ] AC13 — **Generic values (ADR 0001).** In each module, test `recorded_data_is_generic` passes. It scans every recorded answer and expected file, and fails on any of these:
-  - an IPv4 address outside `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` and `127.0.0.0/8`;
-  - a MAC address outside `00:00:5e:00:53:xx`;
-  - a host name outside the generic set used by the drafts (`fw-1`, `pve-a`, `pve-b`, `pbs-1`, plus names under `example.org`).
-- [ ] AC14 — **Required variants.** `INDEX.json` contains at least these variants:
+- [ ] AC13 — **Generic values (ADR 0001).** The repository test `every_module_passes_static_checks` returns no `recorded_answer_not_generic` finding for the three modules. The rules are those of SPEC-module-runtime AC26, the same for every module, and they apply to every file under `testdata/`, expected outputs included. The recorded answers use the host names `fw-1`, `pve-a`, `pve-b`, `pbs-1` and names under `example.org`.
+- [ ] AC14 — **Required variants.** The tests of each module run at least these variants, each from its own recorded answers:
   - **OPNsense:**
     - `system_resources`: with `arc`, without `arc`, and with `"used": "N/A"`;
     - `system_temperature`: three sensors (one with a hostile label), and empty;
@@ -483,10 +477,10 @@ Notation used below:
 
 ## Risks
 
-- **This spec asks more of the runtime's test API than SPEC-module-runtime gives.** That spec's test API is closed: `collect`, `equal`, `assert`, `fail`, over `testdata/` (its Q13). Several criteria here need a test to read the loaded manifest, to list the files of `testdata/`, or to check a value against a declared parameter type: AC6, AC7, AC8, AC9, AC10, AC11 and AC13. See Q19.
+- **Where the static checks run.** What applies to every module runs once in SPEC-module-runtime's `static_check`; what is specific to a module reads the manifest through `t.manifest()` (Q19). A test of this spec cannot list the files of `testdata/`, so an unused recorded answer goes unnoticed. AC9's pattern test uses the JavaScript engine's regular expressions, not the matcher the runtime or the executor applies; a pattern outside the common subset would make that test say less than it seems to.
+- **A cut answer.** A long `apt/history` or a large guest list may exceed the executor's output cap. The runtime then gives `answer_truncated` (or `answer_timed_out`), never the cut text (SPEC-module-runtime AC36): the values that depended on it are listed in `not_provided`, or the reading ends in that outcome.
 - **How a reading starts is fixed by SPEC-module-runtime, not here.** The Scope tables assume that the core runs one collection per reading, that its script then calls `host.collect`, that the script sees the parameters of the collection it handles, and that two collections may carry the same request. They also assume the test API can arrange the answer of each requested collection per parameter value. If the runtime differs, the tables and AC6, AC11 and AC33 follow it.
 - **Number of requests per reading.** `guests` makes one request per guest, and `groups` one per namespace. A site with many guests may reach whatever bound the runtime puts on the requests or the time of one script run. Whether the time limit counts only script time is for SPEC-module-runtime.
-- **The accepted-methods setting has no form yet** (O24). These modules need only GET, whatever the answer, but AC7's check of the manifest depends on where the setting is written.
 - **Engine bounds.** Large answers (a long `apt/history`, many guests) may hit the memory or time bounds that the runtime sets. Real devices may produce larger data than the synthetic recorded answers do.
 - **Raw data shape.** The http executor has only four extractors (ADR 0025), so a collection uses `whole` with `decode: json`, and the runtime hands the decoded answer to the mapping or the script. The untrusted envelope is built by the runtime's `host.untrusted` (SPEC-module-runtime Q8), with the provenance the runtime sets.
 - **Parameters.** SPEC-http-executor allows "a GET path template with typed parameters and optional fixed query". Two requests carry a parameter in the query, which that wording may not allow: `installed-changelog?name={package}` and `groups?ns={ns}`. This is a request to that spec.
@@ -498,8 +492,8 @@ Notation used below:
   - the PVE `storage` fields for a `pbs` storage;
   - whether PVE and PBS report CPU as a fraction and memory in bytes;
   - the direction of the wear-out value.
-- **"Lobby: Dashboard" is not purely a read privilege** ([OPN-DASH]). What keeps the module from writing is its own accepted-methods setting (ADR 0034), not the firewall. Whether the executor's policy enforces that setting is part of O24.
-- **The OPNsense latest version needs internet access** (ADR 0035), from a third-party site whose availability and rate limits are outside Portulan's control. The http executor's policy must allow that destination, and must send it no credential. If the http executor requires a pinned certificate for every destination, each certificate renewal of the site will break this collection: how a public site's certificate is checked is a request to SPEC-http-executor (Q20).
+- **"Lobby: Dashboard" is not purely a read privilege** ([OPN-DASH]). What keeps the module from writing is its own declared methods, GET only (ADR 0034, ADR 0037), not the firewall: the executor's policy holds a method other than GET only after the user's opt-in, which these modules never ask for.
+- **The OPNsense latest version needs internet access** (ADR 0035), from a third-party site whose availability and rate limits are outside Portulan's control. The http executor's policy must allow that destination, and must send it no credential. Its certificate is checked against public roots (`tls.trust: "public_roots"`, ADR 0038, Q20); the root set that needs is weighed in SPEC-http-executor.
 - **PBS `status.cpu` is measured "since last query",** so it depends on other pollers.
 - **Drift 3 relies on weak identifiers** (VMID, server address). Wrong matches give false "covered" results.
 - **Lists filtered by permission** (PVE storages and guests, PBS datastores) cannot prove absence (contract C2.49).
@@ -514,7 +508,7 @@ Notation used below:
 - Q3 — Origin and index of the recorded answers. No live device is available.
   Default:
   - every recorded answer is written by hand in the runtime's form, with `about.synthesised: true`;
-  - one `testdata/INDEX.json` per module holds `origin`, `source`, `collection`, `request` and `variant` for each file (AC11).
+  - each file carries `about.collection`, `about.synthesised` and `about.source`; there is no index file (AC11).
 
   Real recordings are a later step.
 - Q4 — Which fields go into declarative mappings and which into the script?
@@ -569,15 +563,8 @@ Notation used below:
 - Q17 — Who makes `<build>` run the test subcommand over `modules/`? SPEC-module-runtime runs it on its own example module only, and creates no `modules/` directory.
   Default: a request to SPEC-module-runtime (one repository test that runs the subcommand over every directory of `modules/`, so the results appear in the log of `<build>`). The change is in `core/` or `tools/`, outside this spec's files scope. If it is not there, the Builder stops and reports instead of editing outside the scope.
 - Q18 — Requests that need a value from an earlier answer, and several requests per reading. *(Answered by ADR 0032: a script may request the collections its manifest declares, through the host.)* The Scope tables give, per module, the collection the core runs and the collections the script requests with `host.collect`, with their typed parameters. What still depends on SPEC-module-runtime is listed under Risks.
-- Q19 — **BLOCKING. Checks the runtime's test API cannot do** (see Risks). Options:
-  - (a) SPEC-module-runtime adds read-only test functions: the loaded manifest as data, the list of `testdata/` files, and validation of a value against a declared parameter;
-  - (b) the static criteria (AC6, AC7, AC8, AC9, AC10, AC11, AC13) are checked by a repository test in `core/`, written once for every module directory;
-  - (c) they are dropped, and only the mapping criteria remain.
-
-  Recommendation: (b) for what applies to every module (index complete, generic values, GET only, parameters refuse traversal), since a third-party module deserves the same checks; (a) only for what is specific to one module. Either way the change is in SPEC-module-runtime, not here.
-- Q20 — How does the http executor check the certificate of endoflife.date? This is a request to SPEC-http-executor; it does not block the three modules, since `latest_version` failing only puts `latest` in `not_provided` (AC20). ADR 0029 pins a fingerprint for an appliance the user enrols. A public site renews its certificate every few weeks. Options:
-  - (a) ordinary certificate validation against a set of public roots for a destination declared as internet access, and a pin for every appliance;
-  - (b) a pin for every destination, the public site included, re-entered by the user at each renewal;
-  - (c) `latest` stays `not_provided` until this is settled.
-
-  Recommendation: (a). It is the only one that works unattended, at the cost of one more dependency (a root set) to weigh under the supply-chain rules.
+- Q19 — Checks the runtime's test API could not do. *(Resolved by SPEC-module-runtime Q25.)*
+  - Common to every module, in the repository test `every_module_passes_static_checks` (`static_check`): a recorded answer for every collection, origin, generic values, anchored patterns that refuse traversal (AC9, AC11, AC13).
+  - Specific to a module, in its JavaScript tests through `t.manifest()`: AC6, AC7, AC8, AC9's value list and AC10.
+  - Dropped: the index of recorded answers, and the check that every file of `testdata/` is used.
+- Q20 — How does the http executor check the certificate of endoflife.date? *(Answered by ADR 0038: "Racines publiques".)* Ordinary validation against public root certificates for a destination declared as internet access; a pin for every appliance. In the executor's policy: `tls.trust: "public_roots"` for endoflife.date, with no `credential_header`; `tls.trust: "pin"` with `tls.pin` for the three appliances. If `latest_version` fails (`http.tls_failed` included), `latest` is listed in `not_provided` (AC20).

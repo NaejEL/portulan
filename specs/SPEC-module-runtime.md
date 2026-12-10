@@ -3,7 +3,7 @@
 Status: PROPOSED
 Blocking questions: none
 Files scope: core/**, Cargo.toml, Cargo.lock, tools/supply-chain/check-all.sh, docs/modules.md, docs/supply-chain.md, README.md
-Depends on: SPEC-core-model-and-collector-output
+Depends on: specs/SPEC-core-model-and-collector-output.md
 Priority: 5
 
 ## Context
@@ -49,7 +49,9 @@ Priority: 5
   1. **A script may request collections, through the host.** "A host function lets the script request the collections that its own manifest declares. Each request still goes through the executor and its local policy (ADR 0017, ADR 0023)." Scope 6, Q7, Q8 and Q20 apply it.
   2. **"No language is imposed" (ADR 0011) holds for executors and for the part of a module that runs on a target.** On the core side, a module is a manifest plus JavaScript (ADR 0030).
   3. **On a name collision, the shipped module wins.** The third-party module is refused because the name is already taken. "This reserves a name; it is not an access privilege in the sense of ADR 0004" (Q4).
-- **ADR 0034 (Accepted, 10 December 2026).** "Accepted request methods are a setting of each module", with no product-specific exception. Who changes the setting, its value at installation and its relation to the target's policy are open question O24 in `docs/open-questions.md`. This spec does only what is safe before O24 is answered: the manifest states the method of each `http` request and `touches` shows it (Q5, Q22). It does not implement the setting.
+- **ADR 0034 and ADR 0037 (Accepted, 10 December 2026).** "Accepted request methods are a setting of each module", with no product-specific exception (ADR 0034). "The module's manifest declares the request methods it uses." "Anything beyond GET is an explicit opt-in by the user, in the front end. Without that opt-in, only GET is accepted." (ADR 0037). This spec does the manifest side: the manifest states the method of each `http` request, `touches` shows it, and the listing gives the methods that need the opt-in (Q5, Q22). Asking for the opt-in, storing it and generating the policy are out of scope.
+- **ADR 0036 (Accepted, 10 December 2026).** An executor's `collected` result holds the extracted items, `exit_code`, `truncated` and `timed_out`. "A cut or timed-out result is always marked; it is never presented as complete." Q24 says what of this reaches a script.
+- **ADR 0038 (Accepted, 10 December 2026).** A declared field absent from a record row means not provided.
 - **`docs/drafts/contract.md` §3 is PROPOSED material.** Its example manifests (`collections`, `touches`, `maps_to`) and questions C3.1–C3.14 are cited only as the origin of some defaults. Its C3.10 default ("the core never loads module code into its own process") is overtaken by decision 1 above.
 - **Repository state, from reading it.**
   - `core/` is the library crate `portulan-core`. Once SPEC-core-model-and-collector-output is built, it holds the collector-output types with strict serde deserialisation, and its direct dependencies are `serde` and `serde_json`.
@@ -105,7 +107,10 @@ Priority: 5
    - It runs `tests/*.test.js` offline, in the same engine with the same bounds, through the same loader and collection path as production.
    - The tests use a closed test API over `testdata/`. It arranges the answer of each requested collection, by name and parameters, and lists what the script requested (Q13).
    - No test reaches an executor or the network: a request with no arranged answer fails the test.
-9. **A repository test** that fails if any module directory holds Rust code.
+9. **Two repository tests, written once for every module.**
+   - One fails if any module directory holds Rust code.
+   - One runs the static checks that apply to every module (Q25) over every module directory of the repository: each immediate subdirectory of `modules/` when that directory exists, and the example module. A module added later is checked with no change to the test. The checks: the manifest loads; every declared collection has a recorded answer; every recorded answer states its origin and is generic; every string parameter pattern is anchored and refuses path traversal; the declared request methods are listed, and those beyond GET are marked as needing the opt-in.
+   - What is specific to one module stays in that module's own JavaScript tests. For that, the test API gives read-only access to the loaded manifest (`t.manifest()`, Q13).
 10. **Example module.** A tiny, generic one (`example_appliance`, a fictional appliance):
     - three collections: one declarative, one script-served, and one `request_only` that the script requests;
     - recorded answers and JavaScript tests;
@@ -204,7 +209,8 @@ Priority: 5
   - An `http` request is `{method, path}`. A request with no `method` gives `manifest_invalid`.
   - An `http` request whose `{method, path}` pair is absent from `touches.http` gives `touches_incomplete`. The same path listed there with another method also gives `touches_incomplete`.
   - The listing entry of a loaded module gives, for each collection, its request kind and, for `http`, its method.
-  - The loader holds no list of accepted methods: a module built by the test with a method word that appears nowhere in `core/src/` is `loaded`. Loading sends nothing. Whether a declared method is accepted is the setting of ADR 0034 (Q22).
+  - The loader holds no list of accepted methods: a module built by the test with a method word that appears nowhere in `core/src/` is `loaded`. Loading sends nothing. Whether a declared method is accepted is not the loader's matter (ADR 0034).
+  - **Opt-in list (ADR 0037).** The listing entry of a loaded module has `opt_in_methods`: the distinct methods of `touches.http` other than `GET`, sorted. It is empty for a module whose requests are all `GET`, `read_file` or `run`. A module built by the test with `GET` and `POST` requests gives exactly `["POST"]`. `GET` is the only method word in `core/src/` (grep), and it appears only where this list is computed.
 - [ ] AC13 — **What a mapping produces.** Test `mapping_produces_collector_output` passes. It runs the example module's declarative collection on its recorded answers and asserts the following:
   - the output passes the strict collector-output deserialiser;
   - every wrapped string is an envelope with `provenance` `{"module": "example_appliance", "collection": "<name>"}`;
@@ -293,6 +299,21 @@ Priority: 5
   - host names under `.example`, `.test` or `.invalid`.
 
   The example's manifest `description` states that the appliance is fictional.
+- [ ] AC33 — **Static checks, once for every module (Q25).** Test `every_module_passes_static_checks` passes. It calls the Rust function `static_check(<module dir>)` on every immediate subdirectory of `modules/` (when that directory exists) and on the example module, and each call returns no finding. The test names no module: `grep -n "example_appliance" core/tests/every_module_passes_static_checks.rs` finds only the one path of the example module. It prints, per module, one line `<module>: methods <sorted list>; opt-in <sorted list>`.
+- [ ] AC34 — **Each static check is shown to fail.** Test `static_check_findings` passes. For each code below, a module built by the test in a temporary directory gives exactly that finding, and the example module with nothing changed gives none:
+  - `module_not_loaded`: the manifest does not load (the finding carries the loader's refusal code);
+  - `collection_without_recorded_answer`: a declared collection that no recorded answer names in `about.collection`;
+  - `recorded_answer_unknown_collection`: a recorded answer whose `about.collection` is not a declared collection;
+  - `recorded_answer_without_origin`: a recorded answer with no `about.source`, an empty one, or no boolean `about.synthesised`;
+  - `recorded_answer_not_generic`: a file under `testdata/` that breaks a rule of AC26 (one case per rule);
+  - `parameter_pattern_not_anchored`: a string parameter whose pattern does not start with `^` and end with `$`;
+  - `parameter_pattern_allows_traversal`: a string parameter whose pattern matches any of `..`, `../x`, `a/../b`, `/etc/passwd`, the empty string, or a string holding LF, CR or NUL.
+- [ ] AC35 — **The manifest is readable from a module's tests.** Test `test_api_gives_the_manifest` passes. `t.manifest()` returns the loaded manifest as plain JSON data, equal to what the loader holds for that module. Changing the returned object changes nothing for a later `t.collect`. It gives no access to any file and to no other module.
+- [ ] AC36 — **Result flags (ADR 0036, Q24).** Test `result_flags_reach_the_script_as_decided` passes, with an arranged `CollectionRunner`:
+  - `Answer::Collected` with `truncated: true` reaches the script as `{outcome: "failed", code: "answer_truncated"}`; with `timed_out: true`, as `{outcome: "failed", code: "answer_timed_out"}`. In neither case does the script receive `text`.
+  - When the collection's own request is truncated or timed out, the script function is not called and the outcome is `answer_truncated` or `answer_timed_out`.
+  - `exit_code` reaches the script as an integer, in `input.exit_code` and in the object `host.collect` returns, when the runner gives one; the key is absent otherwise. A non-zero exit code alone is not a failure.
+- [ ] AC37 — **A credential that is not read-only is declared and shown (ADR 0038, Q26).** Test `credential_read_only_marker` passes. Each entry of `touches.credentials` has a `kind` (a string) and an optional boolean `read_only`, `true` when absent. A value that is not a boolean gives `manifest_invalid`. The listing entry of a loaded module gives, for each credential, its `kind` and its `read_only` value; a module built by the test with `read_only: false` is `loaded` and listed with `read_only: false`.
 - [ ] AC27 — **The example covers both paths.** The example module meets all of these:
   - its manifest is `manifest.yaml`;
   - it has exactly three collections: one served by `map`, one served by its script, and one `request_only`;
@@ -317,7 +338,7 @@ Priority: 5
 - How a module arrives (repository link, URL, archive), pinning by hash, signatures, automatic update, and showing `touches` to the user before activation (ADR 0004).
 - Generating the target's policy from the manifest, delivering it, and converting YAML to JSON for targets (ADR 0017, ADR 0025).
 - Running executors and scheduling collections. Wiring `CollectionRunner` to the executors and their policies. Where the parameter values of a scheduled collection come from. Storing outputs, availability states, the API catalogue and SSE.
-- The per-module setting of accepted request methods (ADR 0034): storing it, changing it and enforcing it wait for open question O24 (Q22).
+- Asking the user for the opt-in beyond GET, storing his answer, and writing the accepted methods into an executor's policy (ADR 0037). This spec only gives the data: the declared methods and `opt_in_methods`.
 - Generating the enrolment command from `touches.installs` (Q23).
 - These manifest parts of ADR 0005: actions, roles, and how declared datasets are stored and queried. States, datasets and links are declared in `returns` and checked here.
 - Widgets, front-end parts, locales and settings.
@@ -414,16 +435,16 @@ Priority: 5
   - Adding a form takes a spec change. This is how the set stays fixed and never becomes a query language (ADR 0027).
 - Q7 — **Script contract and outcomes.** Default:
   - The script assigns `exports.<collection name> = function (host, input)`.
-  - `input` is the answer of the collection's own request: `{text}` for `decode: text`, or `{text, json}` for `decode: json`.
+  - `input` is the answer of the collection's own request: `{text}` for `decode: text`, or `{text, json}` for `decode: json`, plus `exit_code` when the executor reports one (Q24).
   - The function may call `host.collect(name, parameters)` (ADR 0032, Q20). The call is synchronous and returns one of:
-    - `{outcome: "collected", text}`, plus `json` when the requested collection has `decode: json`;
+    - `{outcome: "collected", text}`, plus `json` when the requested collection has `decode: json`, plus `exit_code` when the executor reports one (Q24);
     - `{outcome: "refused", code}`, when the executor's policy refuses;
     - `{outcome: "failed", code}`, when the executor reports an error or the answer does not pass the runtime's checks (AC31).
   - `name` is a collection of the same manifest, whichever way it is served. `parameters` is a plain object from parameter name to value: an integer is a JavaScript number that is a safe integer, a string is a JavaScript string.
   - Three faults are not data. They end the call, and a `try`/`catch` in the script does not change the outcome: an undeclared name, parameters that do not match the declaration, and one request more than the Q10 bound.
   - The function returns `{entities: [...]}`, with `links` when it has some, synchronously. A Promise gives `output_invalid`.
   - Envelopes come from `host.untrusted`. Provenance that does not match is `output_invalid`. Text taken from a requested answer is wrapped the same way, with the provenance of the collection the function serves.
-  - **Outcomes**, a closed list: `ok`, `input_invalid`, `output_invalid`, `script_failed`, `script_timeout`, `script_memory_exceeded`, `request_undeclared`, `request_parameters_invalid`, `request_limit_exceeded`.
+  - **Outcomes**, a closed list: `ok`, `input_invalid`, `output_invalid`, `script_failed`, `script_timeout`, `script_memory_exceeded`, `request_undeclared`, `request_parameters_invalid`, `request_limit_exceeded`, `answer_truncated`, `answer_timed_out` (the last two: Q24).
 - Q8 — **Host API.** Default: exactly `untrusted(text)`, `collect(name, parameters)` (ADR 0032, Q7), `collected_at` (an RFC 3339 UTC string), `module` and `collection` (plain names), with `host` frozen. No logging function. A log channel can be added later by decision.
 - Q9 — **Globals.** Default:
   - The ECMAScript built-ins that QuickJS defines, minus `Math.random`.
@@ -448,15 +469,16 @@ Priority: 5
   - A `[[bin]]` target `portulan` in `core/`, with argument parsing in the standard library (no new crate).
   - `portulan module test <dir>` prints one line per test, then a summary, and exits 0 only if at least one test ran and all passed.
 - Q13 — **Test API.** Default: the global `test(name, fn)`, and `t` with exactly these members:
-  - `collect(collection, input)`, where `input` is `{testdata}`, `{text}` or `{json}` plus an optional `collected_at`. It is the answer of the collection's own request;
-  - `answer(collection, parameters, answer)`, which arranges what `host.collect(collection, parameters)` returns during this test. `answer` is exactly one of `{testdata}`, `{text}`, `{json}`, `{refused: <code>}` or `{failed: <code>}`. Parameters are matched by deep equality;
+  - `collect(collection, input)`, where `input` is `{testdata}`, `{text}` or `{json}` plus an optional `collected_at` and an optional `exit_code`. It is the answer of the collection's own request;
+  - `answer(collection, parameters, answer)`, which arranges what `host.collect(collection, parameters)` returns during this test. `answer` is exactly one of `{testdata}`, `{text}`, `{json}`, `{refused: <code>}` or `{failed: <code>}`; the first three take an optional `exit_code`. Parameters are matched by deep equality;
   - `requests()`, the requests made since the test began, in order, each as `{collection, parameters}`;
+  - `manifest()`, the loaded manifest of the module under test as plain JSON data, read-only (a copy). It lets a module's tests check what is specific to that module, for example that a declared command equals the line its enrolment installs. It reads no file;
   - `equal(got, want, message)`, with deep JSON equality;
   - `assert(condition, message)`;
   - `fail(message)`.
 
   `collect` returns `{outcome, output, error}`. `testdata` is a file name in the module's `testdata/` directory. A request with no arranged answer fails the test (`answer_not_arranged`): tests are fully offline.
-- Q14 — **Recorded answer format in `testdata/`.** Default: JSON `{"about": {"synthesised": <bool>, "source": "<text>"}, "text": "<raw>"}` or `{"about": …, "json": <value>}`. The runner gives `json` to the collection as its serialised text.
+- Q14 — **Recorded answer format in `testdata/`.** Default: JSON `{"about": {"collection": "<collection name>", "synthesised": <bool>, "source": "<text>"}, "text": "<raw>"}` or `{"about": …, "json": <value>}`, with an optional `exit_code`. `about.collection` names the declared collection whose request this file answers (AC33, AC34). A file under `testdata/` with no `about` key (an index, an expected document) is not a recorded answer. The runner gives `json` to the collection as its serialised text.
 - Q15 — **Locations.** Default:
   - the example module and the refusal modules live under `core/tests/modules/`. That avoids the string "fixture" (`ac15`) and keeps them out of any shipped root;
   - no `modules/` directory is created by this spec;
@@ -474,7 +496,7 @@ Priority: 5
         fn run(&mut self, collection: &str, parameters: &Parameters) -> Answer;
     }
     pub enum Answer {
-        Collected { text: String },
+        Collected { text: String, exit_code: Option<i32>, truncated: bool, timed_out: bool },
         Refused { code: String },
         Failed { code: String },
     }
@@ -482,14 +504,20 @@ Priority: 5
 
     `Parameters` holds the values already checked against the manifest. The runtime calls `run` only for a collection the module's manifest declares. Production wires this interface to the executors, so that every request goes "through the executor and its local policy" (ADR 0032); that wiring is out of scope. Tests and `portulan module test` use an arranged implementation.
   - **Relation between functions and collections.** Every collection keeps exactly one request. A script function serves the collection it is named after, receives the answer of that collection's own request, and may request others. A collection that only feeds a script is `request_only` (Q5). Requesting a collection never runs a script, so there is no recursion.
-  - **Not passed to the script:** whatever else an executor reports with a result. See Q24.
+  - **What else of a result reaches the script:** see Q24.
 - Q21 — **Shared names** (ADR 0005 "common types"). Default: this spec fixes none, as SPEC-core-model-and-collector-output Q26 says. The loader treats a common name and a module's own name alike.
-- Q22 — **Request methods (ADR 0034, open question O24).** The maintainer decided that the accepted request methods are a setting of each module. O24 lists what his answer does not say: who changes the setting, its value when a module is installed, its relation to the target's policy (ADR 0017) and to "observation only" (ADR 0008), and whether "UPDATE" meant PUT or PATCH.
+- Q22 — **Request methods.** *(Answered by ADR 0037: "The module's manifest declares the request methods it uses." "Anything beyond GET is an explicit opt-in by the user, in the front end." Open question O24 is closed.)* What this spec does with it: the manifest declares the method of each `http` request; `touches.http` lists each `{method, path}` pair; the loader checks the method's form only; the listing gives the declared methods and `opt_in_methods`, the methods other than `GET` (AC32). The activation screen, the stored opt-in and the policy are other specs' work. The maintainer's first sentence said "GET/POST/UPDATE etc."; "UPDATE" is not an HTTP method and what it meant was not said. The closed list of methods is the http executor's (ADR 0037), not this spec's.
 
-  Default, limited to what holds under any answer to O24: the manifest declares the method of each `http` request, `touches.http` lists each `{method, path}` pair, the loader checks the method's form only and holds no list of methods, and the listing exposes the declared methods so that the setting can later be compared with them. This spec stores, shows and enforces no setting. Loading a module sends nothing.
 - Q23 — **Where does a manifest declare what its enrolment installs on a target?** ADR 0004: "The manifest declares everything the module touches, and the user sees it before activating the module." ADR 0026 limits sudo "to exact commands". A sudo rule or an access-control file placed on the target had no key in `touches`. SPEC-executor-side-collectors raises it (its Q28).
 
   Default: `touches.installs`, a list of `{path, content}`. `path` is an absolute path on the target; `content` is the exact text the enrolment writes or appends there, a plain string of at most 4 KiB. The loader checks the types only. A `read_file` or `run` request is still declared in `files_read` or `commands_run`. Generating the enrolment command is out of scope.
-- Q24 — **What else of an executor's result reaches the script?** The executor protocol is not decided yet (its ADR is Proposed). The shell executor's draft reports an exit code and whether the output was truncated or timed out.
+- Q24 — **What else of an executor's result reaches the script?** ADR 0036 fixes the result fields: `exit_code`, `truncated`, `timed_out`, `started_at`, `duration_ms`. No ADR says which of them a script sees.
 
-  Default: none of it. `Answer::Collected` carries the extracted text only. The code that wires `CollectionRunner` to an executor turns a truncated or timed-out result into `Answer::Failed` with a code, so that a script never parses a cut answer as if it were whole. To be revisited when the protocol ADR is accepted.
+  Default:
+  - `truncated` and `timed_out` never reach a script as a flag it could forget to read. The runtime turns such a result into a failure (`answer_truncated`, `answer_timed_out`), so a script never parses a cut answer as if it were whole (ADR 0036: "never presented as complete").
+  - `exit_code` is passed as an integer when the executor reports one. Some commands return a meaningful non-zero code together with valid output, and only the module knows how to read it.
+  - `started_at` and `duration_ms` are not passed.
+- Q25 — **Where do the checks that apply to every module run?** The collector specifications need static checks that a module's JavaScript tests cannot do with a closed test API (listing files, reading the manifest). Options: (a) more test functions; (b) one repository test in `core/`, written once for every module; (c) drop the checks.
+
+  Default: (b) for what applies to every module, since a third-party module deserves the same checks: the Rust function `static_check(<module dir>)`, the test `every_module_passes_static_checks` (AC33, AC34), and the same function behind `portulan module test`, which reports a finding as a failure. For what is specific to one module, the single addition `t.manifest()` (Q13, AC35). A check that needs anything else (the list of `testdata/` files, a second file of the module) is written against `static_check`, by a change to this spec, not in a module.
+- Q26 — **Marking a credential that is not read-only.** ADR 0038: an application that has no read-only key "is still delivered, with a visible warning". SPEC-application-modules needs the manifest to say so. Default: each entry of `touches.credentials` carries an optional boolean `read_only` (default `true`); the listing shows it (AC37). The loader judges nothing: showing the warning before activation is the front end's matter (out of scope, like the rest of `touches`).

@@ -2,13 +2,13 @@
 
 Status: PROPOSED
 Blocking questions: none
-Files scope: tools/supply-chain/**, deny.toml, docs/supply-chain.md, docs/open-questions.md
-Depends on: specs/SPEC-rust-supply-chain-safeguards.md, specs/SPEC-rust-supply-chain-patch-and-yanked.md (merged)
+Files scope: tools/supply-chain/**, deny.toml, docs/supply-chain.md
+Depends on: specs/SPEC-rust-supply-chain-safeguards.md, specs/SPEC-rust-supply-chain-patch-and-yanked.md
 Priority: 1
 
 ## Context
 
-- **The maintainer's decision (10 December 2026).** A review of the supply-chain tooling found defects. Asked how to handle them, the maintainer chose a dedicated correction specification, starting with the refusal to run as root. This is that specification. It is built first after the cycle `factory/rust-supply-chain-patch-and-yanked` is merged, and it is written against the state of that branch.
+- **The maintainer's decision (10 December 2026).** A review of the supply-chain tooling found defects. Asked how to handle them, the maintainer chose a dedicated correction specification, starting with the refusal to run as root. This is that specification. It is built first. The cycle of `specs/SPEC-rust-supply-chain-patch-and-yanked.md` is merged, and this spec is written against the merged code.
 - **ADR 0013 and ADR 0016 (Accepted)** set what the tooling must guarantee. The sentences this spec relies on:
   - "The container runs as a non-root user with the invoking user's UID."
   - "Before each compilation, a probe proves the isolation", with four network conditions: only loopback exists; DNS resolution of a public name fails; a TCP connection to a public IP fails; a connection to the host's gateway, read at run time, fails.
@@ -17,7 +17,13 @@ Priority: 1
   - "An `A OR B` expression passes if one branch is allowed. A package with no declared licence is refused."
   - "`unsafe_code = "deny"` is set at workspace level. A site may allow it with `#[allow(unsafe_code)]` and a mandatory `// SAFETY:` comment. The clippy lint `undocumented_unsafe_blocks` checks that the comment is present."
 - **ADR 0021 (Accepted)**: the audit fails as soon as a `Cargo.toml` contains a `[patch]` or `[replace]` section; the fetch step checks for yanked crates and blocks when one is found.
-- **Findings**, each confirmed by reading the code of the branch (file and line numbers are those of the branch):
+- **ADR 0039 (Accepted, 10 December 2026)** settles five points of this spec, in the maintainer's words "Oui, tout":
+  - when the index cannot be reached at fetch, the previous valid cache is kept;
+  - the fetch step refuses `[patch]` and `[replace]` before `cargo vendor`;
+  - the copy of the sources given to a container holds tracked files plus untracked files that are not ignored;
+  - a host with no default route does not build;
+  - the audit tools are cargo-deny and the two Python scripts of ADR 0021. ADR 0039 amends ADR 0016's "cargo-deny alone"; the Builder changes no ADR.
+- **Findings**, each confirmed by reading the merged code (file and line numbers are those of the merge commit `87b7cbc`):
 
   | # | Finding | Where |
   |---|---|---|
@@ -27,7 +33,7 @@ Priority: 1
   | D4 | Every build and audit starts a helper container as root (`--user 0:0`, capability `CHOWN`) to hand the target volume to the invoking user, even when the volume is already owned by that user. `docs/supply-chain.md` says only "The scripts create it and hand it to the invoking UID". | `lib.sh` l. 81–86, l. 152 |
   | D5 | The fetch deletes the vendored sources before the yanked check and before vendoring. An unreachable index, or a network failure during `cargo vendor`, destroys a cache that was valid. | `container/fetch.sh` l. 26–35 |
   | D6 | In the yanked check, a version passes unless its entry says exactly `"yanked": true`. A missing `yanked` key, or a value of another type, passes. A line that is valid JSON but not an object raises an uncaught error: the check exits non-zero with a Python traceback and without its `yanked check:` line. | `container/yanked.py` l. 74–77 |
-  | D7 | The fetch runs `cargo vendor` with the network before any audit, and `cargo vendor` follows a `[patch]` entry (for example a git URL). The refusal of ADR 0021 comes only at the next audit. `docs/supply-chain.md` (Limits) says this "is not decided". | `container/fetch.sh` l. 33; `docs/supply-chain.md`, Limits |
+  | D7 | The fetch runs `cargo vendor` with the network before any audit, and `cargo vendor` follows a `[patch]` entry (for example a git URL). The refusal of ADR 0021 comes only at the next audit. `docs/supply-chain.md` (Limits) records the gap. | `container/fetch.sh` l. 33; `docs/supply-chain.md` l. 154 |
   | D8 | The production fetch is never checked for its pass line: AC5 runs a real fetch on a fresh clone and does not look for `yanked check: PASS`; PY-AC17 of the previous spec has no line. | `check-all.sh` `ac5` |
   | D9 | PY-AC15 runs the probe in one container and the fetch script in another, so the probe line in its log does not prove that the fetch case ran isolated. | `check-all.sh` `py_ac15`, `py_ac16` |
   | D10 | `remove_target_volume` force-removes every container that holds the target volume. A build of the same checkout running at the same time is killed. | `check-all.sh` l. 31–39, l. 143, l. 147 |
@@ -36,8 +42,8 @@ Priority: 1
   | D13 | The image is rebuilt only when it is absent or when `--rebuild-image` is given. After a change of the base digest or of `CARGO_DENY_VERSION` in the Dockerfile, the build and the audit keep using the old image without a word. | `lib.sh` l. 49–56; `fetch.sh` l. 12 |
   | D14 | The staged copy is the working tree: untracked and git-ignored files (an `.env` file, a key left in the checkout) enter the build container and the fetch container, which has the network. Only the top-level `.git` is excluded, and the probe tests only `/src/.git`: a nested `.git` directory enters. | `lib.sh` l. 91–99; `container/probe.sh` l. 110 |
   | D15 | The `[patch]`/`[replace]` scan walks the tree with `os.walk` and no error handler. A directory it cannot read is skipped silently, with the manifests it holds. | `container/overrides.py` l. 23 |
-  | D16 | The build needs a default route with a gateway on the host and stops without one. A host with no default route, which is the most isolated case, cannot build. | `lib.sh` l. 105–109 |
-  | D17 | Two points are recorded only in the previous spec and in `docs/supply-chain.md`, not in `docs/open-questions.md`: whether the fetch refuses `[patch]` (D7), and whether a check outside cargo-deny is consistent with "The tool is cargo-deny alone" (ADR 0016). The previous spec's Q3 says "The main session should confirm this with the maintainer"; its answer was applied by default. | previous spec, Q3 and Q6 |
+  | D16 | The build needs a default route with a gateway on the host and stops without one. ADR 0039 keeps that rule. What is missing is a test: no check shows the refusal, and the message does not say what to do. | `lib.sh` l. 104–109 |
+  | D17 | Two points were applied by default in the previous spec without the maintainer's answer: whether the fetch refuses `[patch]` (D7), and whether a check outside cargo-deny is consistent with "The tool is cargo-deny alone" (ADR 0016). Both are now answered by ADR 0039; `docs/supply-chain.md` must say so. | previous spec, Q3 and Q6 |
 
 - **Findings dropped or downgraded**:
   - D6, second part (non-object line): it already fails closed, by a crash. It is kept only as a message defect.
@@ -54,13 +60,14 @@ Priority: 1
 4. **Target volume ownership**: the root helper runs only when needed, and the documentation says what it is.
 5. **Fetch keeps a valid cache**: vendoring goes to a new directory, swapped in on success only.
 6. **Yanked check**: only an explicit `false` passes; a malformed index line gives a message, not a traceback.
-7. **Fetch refuses `[patch]`/`[replace]`** before `cargo vendor` (Q3).
-8. **Staging**: what enters the containers is limited (Q4), and no `.git` directory at any depth.
+7. **Fetch refuses `[patch]`/`[replace]`** before `cargo vendor` (ADR 0039).
+8. **Staging**: tracked files plus untracked files that are not ignored (ADR 0039), and no `.git` directory at any depth.
 9. **Override scan**: a directory that cannot be read is refused.
 10. **Stale image**: a Dockerfile that changed since the image was built is detected.
 11. **Probe tests**: each network condition is shown to fail on its own where that is possible offline; the dead test goes.
 12. **Check-all**: the missing lines, the same-container proof, and no removal of another run's containers.
-13. **Documentation** in `docs/supply-chain.md`, and the open points in `docs/open-questions.md`.
+13. **No default route, no build** (ADR 0039): the refusal gets a clear message and a test.
+14. **Documentation** in `docs/supply-chain.md`.
 
 ## Acceptance criteria
 
@@ -92,15 +99,15 @@ Each criterion below has its own line in `check-all.sh` with the ID `SC-AC<n>`, 
 
 - [ ] SC-AC12 — Only `false` passes. The synthetic index gains versions of the generic crate whose `yanked` value is absent, `null`, the string `"false"`, and `1`. A lockfile on each of them makes the yanked check exit non-zero, with a line `BLOCKED:` that names the crate and the version, and without the pass line.
 - [ ] SC-AC13 — A synthetic index entry holding a line that is valid JSON and not an object (`[]`, `"x"`) makes the check exit non-zero. The last line of the output starts with `yanked check: FAIL`, and the output has no `Traceback`.
-- [ ] SC-AC14 — **A valid cache survives a fetch that cannot decide** (Q1). On a copy of the cache that holds the vendored sources, the fetch container script runs with no network and no `--index-dir`: it exits non-zero with `cannot reach the index`. Afterwards the copy still has `vendor/` and `cargo-config.toml`, identical to before (`diff -r`), and `build.sh` on the root workspace passes with it. The real cache is moved away and restored as in `py_ac15`.
+- [ ] SC-AC14 — **A valid cache survives a fetch that cannot decide** (ADR 0039). On a copy of the cache that holds the vendored sources, the fetch container script runs with no network and no `--index-dir`: it exits non-zero with `cannot reach the index`. Afterwards the copy still has `vendor/` and `cargo-config.toml`, identical to before (`diff -r`), and `build.sh` on the root workspace passes with it. The real cache is moved away and restored as in `py_ac15`.
 - [ ] SC-AC15 — **A positive answer still blocks the build.** The existing PY-AC15 still prints PASS: after the fetch blocks on a version that the index marks as yanked, `build.sh` refuses with `cache missing or incomplete`.
 - [ ] SC-AC16 — **Swap on success only.** The fetch vendors into a new directory inside the cache and replaces `vendor/` and `cargo-config.toml` only after the yanked check, `cargo vendor` and the advisory-database fetch have all succeeded. A reader of `container/fetch.sh` can confirm the order. After any fetch, passed or failed, the cache holds no leftover temporary directory. Checked by listing the cache copy after SC-AC14 and after the `py_ac15` case.
-- [ ] SC-AC17 — **The fetch refuses `[patch]`/`[replace]` before it downloads** (Q3). The fetch container script, run with no network on a throw-away copy of the root workspace whose `Cargo.toml` has a `[patch.crates-io]` table, exits non-zero with the refusal line of `overrides.py` (`REFUSED: Cargo.toml has a [patch] section`), before the yanked check: the output has no line starting with `yanked check:`. It is the same script as the audit's, with no second implementation.
+- [ ] SC-AC17 — **The fetch refuses `[patch]`/`[replace]` before it downloads** (ADR 0039). The fetch container script, run with no network on a throw-away copy of the root workspace whose `Cargo.toml` has a `[patch.crates-io]` table, exits non-zero with the refusal line of `overrides.py` (`REFUSED: Cargo.toml has a [patch] section`), before the yanked check: the output has no line starting with `yanked check:`. It is the same script as the audit's, with no second implementation.
 - [ ] SC-AC18 — **Production fetch shows its pass line** (D8). The existing AC5 keeps its live fetch on a fresh clone and now also requires, in the output of that fetch, a line matching `^yanked check: PASS \([1-9][0-9]* registry package`. This is the only criterion of this spec that depends on the live network, through a check that already did. It has no line of its own: AC5 attests it.
 
 **Staging and scan (D14, D15)**
 
-- [ ] SC-AC19 — **Ignored files do not enter** (Q4). In a throw-away copy that is a git repository with an ignored file `secret.env` and an untracked, not ignored file `new.rs`, the staged directory holds `new.rs` and does not hold `secret.env`. Checked on the host on the directory that `sc_stage` returns.
+- [ ] SC-AC19 — **Ignored files do not enter** (ADR 0039). In a throw-away copy that is a git repository with an ignored file `secret.env` and an untracked, not ignored file `new.rs`, the staged directory holds `new.rs` and does not hold `secret.env`. Checked on the host on the directory that `sc_stage` returns.
 - [ ] SC-AC20 — **No `.git` at any depth.** In a copy with a nested directory `sub/.git/`, the staged directory holds no entry named `.git`. In addition the probe refuses a container whose `/src` holds one: with a test-only staging that leaves `sub/.git` in place, the build exits non-zero with `PROBE FAIL` and compiles nothing.
 - [ ] SC-AC21 — **A project that is not in a git repository** is still built (the test projects are passed by path): staging then falls back to the copy of today, without any entry named `.git`. The existing AC7 (the `cfg-if-dep` build) still prints PASS.
 - [ ] SC-AC22 — **Unreadable directory refused.** `overrides.py` run on a tree that holds a directory with mode `000` exits non-zero with a line `REFUSED:` naming that directory, and without the pass line. The case runs the script in the isolated container as the invoking user on a throw-away copy; the directory is made readable again before the copy is removed.
@@ -114,6 +121,7 @@ Each criterion below has its own line in `check-all.sh` with the ID `SC-AC<n>`, 
 - [ ] SC-AC24 — **Condition (b) fails on its own.** A `--network none` container started with one extra argument that makes `example.com` resolve locally (`--add-host example.com:192.0.2.1`) is refused: the log has `probe (a) PASS`, then `PROBE FAIL: (b)`, and no line matching `Compiling|Checking`.
 - [ ] SC-AC25 — **The TCP test of conditions (c) and (d) rejects a peer that answers.** A test-only mode of the container script, selected only by `check-all.sh`, runs after the real probe inside the `--network none` container and calls the same function `probe_tcp` on loopback: against a listening port it must fail with `succeeded`; against a closed port it must fail with `refused the connection`. Conditions (c) and (d) cannot be made to fail for real without a network; the log says so in one line.
 - [ ] SC-AC26 — **Condition (d) rejects a missing or malformed gateway.** The same mode calls the probe with an empty gateway and with `not-an-address`: both give `PROBE FAIL: (d)`.
+- [ ] SC-AC35 — **No default route, no build** (ADR 0039, D16). `sc_host_gateway` reads the routing table through one overridable source (a variable assigned inside `lib.sh`, never read from the caller's environment). `check-all.sh` points it at a file with no default route, and at a file whose only default route has no gateway. In both cases `build.sh` and `audit.sh` exit non-zero, with a message that starts with `FAIL:`, contains `no default route with a gateway on the host` and says that the build needs one. No container was started (`docker ps -a` before and after).
 - [ ] SC-AC27 — A container started with `-e SSH_AUTH_SOCK=/tmp/agent.sock` is refused by the environment check (`PROBE FAIL: environment variables are`). The unreachable test at `container/probe.sh` l. 95 is removed.
 
 **Check-all hygiene (D9, D10)**
@@ -131,8 +139,10 @@ Each criterion below has its own line in `check-all.sh` with the ID `SC-AC<n>`, 
   - describes the fetch order of SC-AC16 and SC-AC17, and no longer says that the previous vendored sources are deleted first;
   - describes what is staged (SC-AC19 to SC-AC21);
   - describes the image check (SC-AC23);
-  - in Limits: no longer says that whether the fetch refuses `[patch]` "is not decided" if Q3 is answered; says which probe conditions are tested negatively and which are not; keeps the sentence on licence files accurate with the result of SC-AC11.
-- [ ] SC-AC32 — `docs/open-questions.md` gains one Open row for each point of D17 that the maintainer has not answered when this spec is approved (Q3 and Q5 below), with the next free `O` numbers. Diffed against the base commit, the file changes by those added rows only. Checked with `git diff`; no check-all line.
+  - names the audit tools as ADR 0039 does: cargo-deny and the two Python scripts;
+  - in Prerequisites: says that a host with no default route does not build, by decision (ADR 0039);
+  - in Limits: no longer lists the fetch following a `[patch]` entry as a gap; says which probe conditions are tested negatively and which are not; keeps the sentence on licence files accurate with the result of SC-AC11.
+- [ ] SC-AC32 — `docs/open-questions.md` is not changed by this spec: the two points of D17 are answered by ADR 0039. Checked with `git diff`; no check-all line.
 - [ ] SC-AC33 — **Global run.** `bash tools/supply-chain/check-all.sh` exits 0 and prints PASS for every `AC`, `PY-AC`, `PY-X` and `SC-AC` line, then `check-all: PASS`. Afterwards `git status --porcelain` is empty, no `.cache/stage.*` directory is left, no test target volume is left, and `bash tools/supply-chain/build.sh` exits 0 without a new fetch.
 - [ ] SC-AC34 — **Decisions and product untouched.** Against the base commit, `git diff --name-only` lists only paths inside the Files scope. Nothing changes under `docs/adr/`, `CLAUDE.md`, `LICENSE`, `Cargo.toml`, `Cargo.lock`, `core/` or `specs/`.
 
@@ -145,7 +155,7 @@ Each criterion below has its own line in `check-all.sh` with the ID `SC-AC<n>`, 
 - Any mechanism for exceptions (licences, sources, overrides). None has been decided.
 - Removing the live network from AC5.
 - Enforcing "never `#![allow(unsafe_code)]` at crate level" by a tool (Q6).
-- Changing any ADR. Where a correction needs a choice that ADR 0016 and ADR 0021 do not make, it is an open question below.
+- Changing any ADR. Where a correction needs a choice that ADR 0016, ADR 0021 and ADR 0039 do not make, it is an open question below.
 
 ## Risks
 
@@ -161,19 +171,14 @@ Each criterion below has its own line in `check-all.sh` with the ID `SC-AC<n>`, 
 
 ## Open questions
 
-- Q1 — When the yanked check cannot decide because the index cannot be reached, what happens to a cache that was valid? The previous spec's Q5 was answered by its default, not by the maintainer. Options: (a) keep the previous cache: the fetch fails, and the build still works with what the last successful fetch left; (b) leave the cache unusable, as today, so no build is possible until the index answers.
-  Default: (a), with the cache made unusable only when the index positively marks a locked version as yanked, or when the tree is refused (SC-AC15, SC-AC17). A failed fetch is then the same as a fetch that was not run. With (b), an outage of a third-party site stops every build.
+- Q1 — When the index cannot be reached, what happens to a cache that was valid? *(Answered by ADR 0039: the previous valid cache is kept.)* The cache is made unusable only when the index positively marks a locked version as yanked, or when the tree is refused (SC-AC15, SC-AC17). A failed fetch is then the same as a fetch that was not run.
 - Q2 — If cargo-deny accepts a package that has no `license` field and ships a licence file (SC-AC11), what should the policy do? Options: (a) refuse it by configuration, if cargo-deny allows that; (b) accept it and correct the sentence in `docs/supply-chain.md`, with an ADR that amends ADR 0016's "A package with no declared licence is refused"; (c) add a check outside cargo-deny.
-  Default: none. The Builder stops and reports; the maintainer chooses once the fact is known.
-- Q3 — Does the fetch step refuse `[patch]`/`[replace]` before `cargo vendor` (D7)? ADR 0021 places the refusal in the audit. Options: (a) yes, the same scan runs first in the fetch container; (b) no, the fetch stays as it is and the gap stays in Limits.
-  Default: (a). The fetch is the only step with the network, and a `[patch]` entry with a git URL is followed there before anything refuses it. It adds no new rule, only an earlier run of the one ADR 0021 sets. If the maintainer answers (b), SC-AC17 is dropped.
-- Q4 — What does the staged copy contain (D14)? Options: (a) the files git knows or would add: tracked files plus untracked files that are not ignored (`git ls-files -co --exclude-standard`), so ignored files never enter a container; (b) tracked files only, so nothing uncommitted is ever built; (c) the working tree as today, minus every `.git`.
-  Default: (a). A build during development must see new files that are not committed yet, and ignored files are where local secrets live. ADR 0016 says "the sources", which does not settle it.
-- Q5 — ADR 0016 says "The tool is cargo-deny alone". The scripts `overrides.py` and `yanked.py` are checks outside cargo-deny, required by ADR 0021 because cargo-deny cannot do them. Is that consistent, or does ADR 0016 need an amending ADR that names them?
-  Default: consistent, no ADR; the question goes to `docs/open-questions.md` until the maintainer answers (SC-AC32).
+  Default: none. The Builder stops and reports; the maintainer chooses once the fact is known (ADR 0039, Consequences). This does not block the build of the rest.
+- Q3 — Does the fetch step refuse `[patch]`/`[replace]` before `cargo vendor`? *(Answered by ADR 0039: yes.)* The same scan as the audit's runs first in the fetch container (SC-AC17).
+- Q4 — What does the staged copy contain? *(Answered by ADR 0039: tracked files, plus untracked files that are not ignored.)* That is the list of `git ls-files -co --exclude-standard` (SC-AC19).
+- Q5 — Is "The tool is cargo-deny alone" consistent with `overrides.py` and `yanked.py`? *(Answered by ADR 0039, which amends ADR 0016 and names the two scripts.)* The Builder edits no ADR; `docs/supply-chain.md` names the three tools (SC-AC31).
 - Q6 — `docs/supply-chain.md` says "Never add `#![allow(unsafe_code)]` at crate level … without the maintainer's decision". Nothing enforces it. Should the build refuse a crate-level allow?
   Default: no tool; it stays a review rule and is listed in Limits. A text search on Rust source is easy to defeat, and a real check needs a parser the image does not have.
-- Q7 — The probe needs the host's default gateway (D16). On a host with no default route, the build stops. Options: (a) keep that: no gateway, no build; (b) when the host has no default route, condition (d) is reported as `not applicable: the host has no default route` and the build goes on with conditions (a) to (c).
-  Default: (a). ADR 0016 lists the gateway test among the conditions without which "compilation does not start", so relaxing it is the maintainer's decision. The limit stays in Prerequisites.
+- Q7 — A host with no default route. *(Answered by ADR 0039: no build.)* The refusal is tested and its message is clear (SC-AC35).
 - Q8 — IDs of the new check-all lines.
   Default: `SC-AC<n>`, matching this spec's numbers; the header comment of `check-all.sh` cites the three specifications.
