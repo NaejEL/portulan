@@ -15,5 +15,5 @@ ADR 0002 sets four drifts as the floor the product must detect. With only the co
 ## Consequences
 
 - The first version is larger than ADR 0014 stated; everything else in ADR 0014 stands.
-- First targets, as the maintainer named them (9 December 2026): Proxmox Backup Server; OPNsense (already in ADR 0014); OpenMediaVault, including SnapRAID; NFS; and "authentication of the page" (scope of this last item to be clarified).
+- First targets, as the maintainer named them (9 December 2026): Proxmox Backup Server; OPNsense (already in ADR 0014); OpenMediaVault, including SnapRAID; and NFS. The maintainer also listed "authentication of the page": the login of the Portulan interface itself, already in ADR 0014.
 - Like the others, these collectors are modules; the core knows none of them (ADR 0004).
