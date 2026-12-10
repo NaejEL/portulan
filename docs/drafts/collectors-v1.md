@@ -7,11 +7,12 @@
 - `docs/research/complements.md` did not exist when this draft was written. **After the review of 9 December 2026**, the stale marks that `complements.md` and the review's own source reads lift were updated in place (each change is listed in "Changes after review" at the end); nothing else relies on it.
 - **Reference conventions (added after review).** Section numbers are written with `§`; question ids without it (K1, C2.10). Findings in §8 are cited as **KF-n**; findings in `contract.md` §9 as **CF-n**. A cross-reference table of questions asked in more than one draft is at the end.
 - **Nothing was tested on live equipment.** Vendor facts come from the research files or from primary sources (vendor documentation, published API schema, vendor source code on the `master`/`main` branch) read on 9 December 2026, cited as listed in §9. Source code on a development branch is not a release: a claim read in source is "verified in source, not live". Anything else is marked **UNVERIFIED**.
+- **Updated 10 December 2026** against ADRs 0017–0021 (Accepted 9 December 2026) and the shell-executor feasibility prototype (`prototypes/shell-executor/README.md`, containers only, cited as "prototype"). Questions those ADRs answer are marked **Answered by ADR NNNN** and kept. **ADR 0018 widens the first version**: besides OPNsense, Proxmox VE and OpenWrt, it adds a backup-server collector and a NAS / NFS collector, with first targets Proxmox Backup Server, OpenMediaVault including SnapRAID, and NFS. This draft details only the three original collectors; §10 lists what the added ones must provide and the questions they raise. They have not been researched.
 - All examples are generic. Addresses come from RFC 5737 (`192.0.2.0/24`, `198.51.100.0/24`) and RFC 7042 (`00:00:5e:00:53:xx`). Names (`fw-1`, `pve-a`, `router-1`) describe no real installation (ADR 0001).
 
 ## Contents
 
-1. Common frame for the three collectors
+1. Common frame for the three collectors (ADR 0018 adds three more targets; see §10)
 2. OPNsense collector
 3. Proxmox VE collector
 4. OpenWrt collector
@@ -20,6 +21,7 @@
 7. Questions K1… in blocking order
 8. Contradictions and gaps with the ADRs and the contract draft
 9. Sources
+10. Collectors added by ADR 0018 (not yet drafted)
 
 ---
 
@@ -33,6 +35,10 @@
 - Access is by SSH key only, never by password; the product gives the user the commands to add a key (ADR 0008). Default posture: observation only (ADR 0008).
 - A collector ideally runs on the edge device; pulling remotely, including from an API, must also be possible (ADR 0011). When the module-to-service exchange travels in clear, the product says so (ADR 0011).
 - Text read from equipment is untrusted (ADR 0009, CLAUDE.md §6).
+- (Added 10 Dec 2026.) The core sends only a collection name and typed parameters; the executor's local policy maps the name to what it runs; an unknown name is refused (ADR 0017).
+- (Added 10 Dec 2026.) The first version also includes a backup-server collector and a NAS / NFS collector, so that it detects all four drifts of ADR 0002 (ADR 0018).
+- (Added 10 Dec 2026.) Every entity has a coverage degree, guests and services included, with the same four degrees as equipment (ADR 0019).
+- (Added 10 Dec 2026.) A stale source (it answers, but its data is old) is a warning and still counts as answering; an entity's worst state is ordered unreachable > alert > warning > stale > unknown > information > nothing to report > fine (ADR 0020).
 
 ### 1.2 Proposed shape common to all three
 
@@ -58,7 +64,9 @@
 
 **Cadence** suggestions (see K12): health measures every 60 s; inventory facts (identifiers, guests, interfaces) every 15 min; device-side freshness every 6 h; upstream version sources once a day.
 
-**Generated policy and refusals** assume C5.4 default (b): the core sends a collection name and typed parameters; the description lives in the executor's generated policy; anything else is refused with the contract refusal codes (contract §5.5).
+**Generated policy and refusals** follow ADR 0017 (this was "assumes C5.4 default (b)" before 10 Dec 2026): the core sends a collection name and typed parameters; the description lives in the executor's generated policy; anything else is refused with the contract refusal codes (contract §5.5). How the descriptions reach the policy is still open (contract C5.5, C5.31).
+
+**Coverage degree** (ADR 0019, added 10 Dec 2026). Proposed degrees for what these collectors describe, computed by the core (assumes contract C2.25 (a)): the firewall, the PVE node and the router are "module in read". A PVE guest known only from the hypervisor's API is either "module in read" or "seen from outside", depending on contract C2.54, which ADR 0019's examples do not settle. A gateway deduced from the PVE node's network configuration is "seen from outside" (contract C2.24, default changed 10 Dec 2026).
 
 ---
 
@@ -154,7 +162,7 @@ The `installed.version_published` would be filled by the version-source module i
 
 ### 2.5 Policy, capabilities, posture, enrolment
 
-**Capabilities in the generated policy** of the executor that runs the pulls (assumes C5.4 (b), C5.17 (d)); names are working names:
+**Capabilities in the generated policy** of the executor that runs the pulls (follows ADR 0017; assumes C5.17 (d)); names are working names:
 
 | Capability | Kind | Allowed request |
 |---|---|---|
@@ -430,6 +438,8 @@ Fixtures: `nodes.two_nodes_one_offline.json`; `node_status.ok.json`; `disks_list
 
 **Where the executor runs.** On the router (ADR 0011 "ideally on the edge device"). That requires the minimal shell executor, whose feasibility is **U3** (unverified). If U3 fails, the fallbacks are those of C5.29; the OpenWrt collector is blocked until then (K5).
 
+**Prototype facts (added 10 Dec 2026).** The shell-executor prototype ran on an OpenWrt **23.05.5** x86-64 rootfs image (BusyBox ash and awk, `jsonfilter` present), not on 24.10 or 25.12 and not on a router: its verdict is "feasible with conditions". Facts that bear on this collector: BusyBox `awk` is required and sufficient for strict JSON; `jsonfilter` accepted trailing garbage, two objects on a line and a trailing comma, so it is not a validator; `timeout(1)` was **absent** from that image, so a hanging `df` would hang the session unless the core closes it (contract C5.34); `od` was absent; BusyBox `date` has no sub-second field; stream-mode input is unbounded in pure sh (contract C5.1). Speed and memory on a real router, and Dropbear's `command=` / `restrict` handling, were not tested.
+
 ### 4.2 What is read
 
 All paths are read with `read_file` or argv `run` steps (base level, contract §5.2). Field names in `/usr/lib/os-release` come from the OpenWrt base-files template [OWRT-OSREL]; how procd maps them into `ubus call system board` comes from procd `system.c` [PROCD].
@@ -496,7 +506,7 @@ This is the ADR 0003 alert case: up to date within its series, but the series is
 
 ### 4.5 Policy, capabilities, posture, enrolment
 
-**Capabilities** in the router's generated policy (assumes C5.4 (b), C5.6 (c), C3.7):
+**Capabilities** in the router's generated policy (follows ADR 0017; assumes C5.6 (c), C3.7):
 
 | Capability | Steps |
 |---|---|
@@ -555,7 +565,7 @@ Optional source restriction, since `from=` is impossible: a firewall rule allowi
 
 ### 4.7 Bench
 
-A container (or VM) fixture running Dropbear and busybox, with a fixture filesystem overlay providing `/usr/lib/os-release` (generic 24.10.8 and 25.12.6 variants), `/proc`-like files where possible, `/sys/class/thermal` present and absent variants. Ideally the fixture uses the OpenWrt rootfs image for x86_64 so Dropbear and busybox are the real builds (**UNVERIFIED** that it runs unprivileged in a container).
+A container (or VM) fixture running Dropbear and busybox, with a fixture filesystem overlay providing `/usr/lib/os-release` (generic 24.10.8 and 25.12.6 variants), `/proc`-like files where possible, `/sys/class/thermal` present and absent variants. Ideally the fixture uses the OpenWrt rootfs image for x86_64 so Dropbear and busybox are the real builds. (Updated 10 Dec 2026: the shell-executor prototype ran its suite in the OpenWrt 23.05.5 x86-64 rootfs image as uid 1000, read-only root, all capabilities dropped, no network, so the image runs unprivileged in a container for that use; Dropbear itself was not started, so a Dropbear fixture is still untested.)
 
 | Check | Expected |
 |---|---|
@@ -589,9 +599,9 @@ The VM UUID would only become useful once a collector inside the guest reads its
 
 | Drift | OPNsense | Proxmox VE | OpenWrt | v1 overall |
 |---|---|---|---|---|
-| 1. GC never configured, backup storage filling | — | storage usage of a PBS storage only | — | **Not detectable** (needs a backup-server collector) |
-| 2. NFS export open to a machine that no longer needs it | — | client-side NFS mounts only | — | **Not detectable** (needs an NFS-server collector) |
-| 3. Storage pool no backup covers | — | guests not covered (vendor endpoint); pool-level needs a rule over guest disks | — | **Partial** |
+| 1. GC never configured, backup storage filling | — | storage usage of a PBS storage only | — | Not detectable by these three. **ADR 0018 adds a backup-server collector (Proxmox Backup Server)** for it; see §10 |
+| 2. NFS export open to a machine that no longer needs it | — | client-side NFS mounts only | — | Not detectable by these three. **ADR 0018 adds a NAS / NFS collector (OpenMediaVault, NFS)**; see §10, K27, K28 |
+| 3. Storage pool no backup covers | — | guests not covered (vendor endpoint); pool-level needs a rule over guest disks | — | **Partial** with these three; PBS and OpenMediaVault pools come from §10; SnapRAID question K29 |
 | 4. Root filesystem of a remote server filling | own fs (shape unverified) | node rootfs | overlay | **Yes** for these three device kinds; not for arbitrary servers |
 
 ### 5.3 Reference topology matrix (ADR 0006)
@@ -627,6 +637,7 @@ Each has options, trade-offs and a **suggested default, which is only a suggesti
 - (b) An executor on each device reading `localhost`. Credentials and traffic stay local; needs a FreeBSD executor for OPNsense (ADR 0011 promises executors only for hardware the maintainer can test) and touches the appliance.
 - (c) (a) for OPNsense, (b) or (a) for PVE at the user's choice.
 - *Suggested default: (a)*, the only option that needs no executor on FreeBSD for v1.
+- Note (10 Dec 2026): under every option here an executor runs the pull, so ADR 0017 applies: its local policy holds each URL and method, and the core sends a collection name. ADR 0018's Proxmox Backup Server and OpenMediaVault collectors raise the same question (§10).
 
 **K2. Which OPNsense privileges does v1 ask for?**
 - (a) "Lobby: Dashboard" only. Health without write power; installed version only as a display string; no latest, no MACs.
@@ -652,6 +663,7 @@ Each has options, trade-offs and a **suggested default, which is only a suggesti
 - (b) Ship a small static Rust executor for the router's architecture. ADR 0011 ships reference executors "only for hardware the maintainer can test (today almost entirely x86_64)". Whether a router architecture the maintainer owns and reads (U9) counts as "hardware the maintainer can test" is a question for him, not a settled contradiction (corrected after review).
 - (c) Temporary agentless mode: the forced command is a fixed read-only script installed by the enrolment command, answering one fixed collection (C5.1 one-shot). No generic executor; not "an implementation of the contract" in full.
 - *Suggested default: (a)*, with (c) as the fallback worth prototyping alongside U3.
+- Update (10 Dec 2026): the U3 prototype now exists and reports "feasible with conditions" in containers (OpenWrt 23.05.5 x86-64 rootfs among them): `awk` required, input bounded only one request per session or by an OS limit, `timeout(1)` absent from that image, nothing run on a real router or through Dropbear (§4.1). So (a) is no longer blocked on *a* prototype, but on the part a container cannot show: a run on the target router (speed, memory, Dropbear `command=` and `restrict`, which is also U4). Ranked in `contract.md` §11 (question 11).
 
 **K6. OpenWrt account.**
 - (a) Dedicated unprivileged account (draft above). ADR 0008-compliant; unverified on Dropbear; may not survive sysupgrade.
@@ -713,6 +725,7 @@ Each has options, trade-offs and a **suggested default, which is only a suggesti
 - (b) Add a backup-server collector and an NFS-server reading to v1, widening ADR 0014.
 - (c) (Added after review.) v1 ships; the drift 1 and 2 acceptance cases are tracked as a separate, named later milestone with the collectors they need (backup server, NFS server).
 - *Suggested default:* none; the maintainer's call (ADR 0014 vs ADR 0002).
+- **Answered by ADR 0018** (the maintainer, 9 December 2026): **(b)**. "The first usable version also includes a backup-server collector and a NAS / NFS collector, so that it detects all four drifts of ADR 0002." First targets: Proxmox Backup Server; OPNsense; OpenMediaVault, including SnapRAID; and NFS. See §10.
 
 **K19. PVE SMART polling.** Whether SMART reads wake sleeping disks is unverified (a research task to run before this is settled). *Suggested default:* `skipsmart=1` on the frequent disk list; SMART every 6 h; user can disable per node.
 
@@ -755,6 +768,25 @@ In every case: is the upstream fetch shown to the user like ADR 0011's "this exc
 - (b) an expiry set at enrolment (duration to choose), with the UI warning before it lapses and a pasted command to renew;
 - (c) the user chooses at enrolment.
 
+### Questions added on 10 December 2026 (from ADR 0018)
+
+No suggested default is given here; recommendations are in `contract.md` §11.
+
+**K27. What does ADR 0018's "NFS" target mean, and what reads it?** ADR 0018 lists "OpenMediaVault, including SnapRAID; and NFS" as separate first targets.
+- (a) A generic NFS-server collector for any Linux host: a base-level executor reads the export table (e.g. `/etc/exports`, or the kernel's view through `exportfs -v`; both general knowledge, **UNVERIFIED**). OpenMediaVault is then one such host plus its own collector for the rest.
+- (b) NFS exports read only through the OpenMediaVault collector (its API or its configuration); "NFS" in ADR 0018 names the feature, not another target.
+- (c) Both: the generic collector of (a), and the OpenMediaVault collector also reports its exports; the core merges them as one entity seen twice.
+
+**K28. Drift 2: how does Portulan know that a machine "no longer needs" a share?** ADR 0002's case 2 is "a network file share (e.g. an NFS export) still open to a machine that no longer needs it". An export's allowed clients can be observed; "no longer needs" cannot.
+- (a) The user declares, per export, which machines need it; an observed client outside that list is a drift (declared vs observed, contract §2.3).
+- (b) A client is "no longer needing" when the inventory has it retired, unreachable for a long time, or no longer mounting the share (seen from a client-side collector such as PVE's storage list).
+- (c) (a) as the rule, (b) as a hint shown as information.
+
+**K29. Drift 3: does SnapRAID parity count as "backup coverage" for a pool?** ADR 0018 includes SnapRAID with OpenMediaVault. SnapRAID protects a disk array with parity; whether a pool protected only by parity counts as "covered" for ADR 0002's case 3 ("a storage pool that no backup covers") is not stated anywhere.
+- (a) No: parity is not backup; a pool with SnapRAID and no backup job is still a drift-3 finding, and the SnapRAID state is shown as its own information (e.g. last sync age).
+- (b) Yes: a pool whose SnapRAID sync is recent counts as covered.
+- (c) A distinct, lower coverage kind: covered by parity only, shown as a warning rather than an alert.
+
 ---
 
 ## 8. Contradictions and gaps with the ADRs and the contract draft
@@ -767,17 +799,17 @@ Each item is a finding for the maintainer, not a correction. Item n is cited as 
 4. **"Latest version on the same release channel" (ADR 0003)**: OPNsense's on-device latest is same-**series** (`product_latest`), not same-channel across series; the upstream tags feed mixes development tags (O11). "Channel" and "series" are distinct and both are needed; contract C2.38 handles the channel, but no ADR says which one "latest" means when a newer series exists on the same channel.
 5. **Strong identifiers (ADR 0006)**: with the minimal privileges proposed, none of the three yields a strong identifier for the **equipment** (no serial, no machine id). Only PVE guests get one (VM UUID). v1 merging rests entirely on weak identifiers, i.e. on C2.6.
 6. **"A collector ideally runs on the edge device" (ADR 0011)** vs the v1 proposal running two of three collectors remotely. Allowed by "pulling remotely must also be possible", but the ideal case is the minority in v1.
-7. **ADR 0002's four acceptance drifts vs ADR 0014's collector list**: drifts 1 and 2 need collectors (backup server, NFS server) ADR 0014 does not include (K18).
+7. **ADR 0002's four acceptance drifts vs ADR 0014's collector list**: drifts 1 and 2 need collectors (backup server, NFS server) ADR 0014 does not include (K18). **Answered by ADR 0018** (10 Dec 2026): both collectors are added to the first version.
 8. **"Dedicated unprivileged account" (ADR 0008) vs OpenWrt**: root-only by default, no `useradd`, Dropbear non-root key path unverified, sysupgrade may drop the account (K6).
 9. **ADR 0008 target log rotation on OpenWrt RAM storage** (already contract C5.23); it also means the target log is lost on each sysupgrade and reboot.
-10. **Contract C5.4 (b) + C5.5 (a)** make every new collection a pasted command; for the OpenWrt collector that is acceptable once, but every module update that changes a collection needs a new paste on every router. The contract draft does not say whether a module **version** change re-triggers C5.5. → contract C5.31.
+10. **Contract C5.4 (b) + C5.5 (a)** make every new collection a pasted command; for the OpenWrt collector that is acceptable once, but every module update that changes a collection needs a new paste on every router. The contract draft does not say whether a module **version** change re-triggers C5.5. → contract C5.31. (10 Dec 2026: ADR 0017 confirms C5.4 (b) and leaves this open: "How a module's collections reach the target's policy (installation, update, signature) is still open.")
 11. **Contract §2.9 measure table**: `cpu.utilisation` in `%` while PVE gives a number described only as "current cpu usage" (fraction, unverified); no measure for storage usage per storage id; `filesystem.*` assumes a mount point component, which PVE storages, ZFS pools and LVM thin pools are not.
 12. **Contract §2.12 `level`**: host packages on a PVE node (pending apt updates) fit none of ADR 0003's four levels cleanly ("firmware and OS" or "packages inside containers and VMs"; a hypervisor host is neither a container nor a VM).
 13. **Contract C2.37 (b) fourth date** ("first newer version published"): none of the v1 sources gives it except the OPNsense tags feed; endoflife.date gives only the latest per series (O10). C2.37 (b) would fall back to (a) almost always in v1.
 14. **Contract C2.32 (a) "not provided" vs filtered lists**: PVE silently filters storages and guests by permission [PVE-API]. An empty or short list is then neither "nothing to report" nor "not provided" but "not visible with this grant". The contract has no state for "partial by permission" (a candidate for C2.35 or a dataset-level `completeness` flag). → contract C2.49.
 15. **Contract §2.11 states**: TLS pin mismatch and SSH host key mismatch are security events, not outages; mapping them to `refused` hides that. A distinct reason code is proposed (K14); the maintainer may prefer a distinct state.
 16. **U7 in `open-questions.md`** lists camelCase OPNsense URLs; the ACL uses snake_case [OPN-ACL]. Also `cpu_usage/stream` is a stream, which a one-shot collection cannot sample without a convention.
-17. **Missing: index age.** ADR 0003 "latest" from the device (PVE apt index, OPNsense cached check) carries no reliable timestamp through the read-only paths; contract C2.40 `checked_at` will often be `not_provided`, and ADR 0003's lag duration then rests on an index of unknown age. The UI must say so (ADR 0003, Consequences: "says so instead of guessing"). Update (complements §3): for OPNsense the changelog index is refreshed daily by an unconditional cron, so its age is bounded (about a day and a half) though still not returned; for PVE, whether the apt index refreshes by itself is still unverified.
+17. **Missing: index age.** ADR 0003 "latest" from the device (PVE apt index, OPNsense cached check) carries no reliable timestamp through the read-only paths; contract C2.40 `checked_at` will often be `not_provided`, and ADR 0003's lag duration then rests on an index of unknown age. The UI must say so (ADR 0003, Consequences: "says so instead of guessing"). Update (complements §3): for OPNsense the changelog index is refreshed daily by an unconditional cron, so its age is bounded (about a day and a half) though still not returned; for PVE, whether the apt index refreshes by itself is still unverified. (10 Dec 2026: ADR 0020 calls a source that "answers, but its data is old" stale, a warning. A device index of unknown age cannot be classed stale or fresh; contract C2.36 and C2.52 must say what the interface shows then.)
 18. **ADR 0011 "Nothing of the contract travels in clear"**: fine for these three (HTTPS, SSH). But OpenWrt's LuCI/ubus HTTP path is often plain HTTP on the LAN (general knowledge); this draft avoids it rather than showing it as "in clear". If a later module uses it, C5.10 applies.
 
 ---
@@ -805,6 +837,23 @@ Primary sources read on 9 December 2026 (source code is the branch head on that 
 - **[RPCD]** `https://raw.githubusercontent.com/openwrt/rpcd/master/include/rpcd/session.h` (`RPC_SESSION_ACL_DIR`), `…/session.c`
 
 Not reachable in this run: `https://openwrt.org/docs/techref/ubus` and the OpenWrt apk cheat sheet (timeouts). Claims that would have come from them are marked UNVERIFIED.
+
+---
+
+## 10. Collectors added by ADR 0018 (added 10 Dec 2026, not yet drafted)
+
+**Settled (ADR 0018).** The first version includes a backup-server collector and a NAS / NFS collector. First targets: Proxmox Backup Server, OPNsense (already above), OpenMediaVault including SnapRAID, and NFS. They are modules; the core knows none of them (ADR 0004).
+
+Nothing below has been researched. No vendor fact is claimed; every item is a task or a question.
+
+| Drift (ADR 0002) | What a collector must provide | Candidate collector | Open points |
+|---|---|---|---|
+| 1. GC never configured on a backup server whose storage fills up | per datastore: usage (`filesystem.used` / `size` or a storage measure, K20) and the garbage-collection schedule, `null` when none is configured (contract §3, second manifest example, already sketches this as `gc_schedule`) | Proxmox Backup Server | Access path (HTTP API with a read-only token, or an on-host executor) is unread: research task. Same trust-model questions as OPNsense and PVE (K21, K22). Drift 1 combines two observed facts (contract C2.11). |
+| 2. NFS export open to a machine that no longer needs it | per export: path and allowed clients | OpenMediaVault and/or a generic NFS server (K27) | K27 (which target), K28 (what "no longer needs" means). |
+| 3. Storage pool no backup covers | pools and their backup coverage; which datastores or jobs cover which pool | PVE (above), Proxmox Backup Server, OpenMediaVault | K29 (SnapRAID parity vs backup). Relating a PBS job to an OpenMediaVault pool needs a relationship (`backed_up_by`, contract §2.4) that some module can observe: research task. |
+| 4. Root filesystem of a remote server filling up | root filesystem usage | all of them | Already covered for the three original collectors; the new ones need the same measure. |
+
+Research tasks before these collectors can be drafted (not decisions): Proxmox Backup Server API, privileges and GC configuration fields; OpenMediaVault access (API or RPC, credentials, read-only role if any) and where it exposes NFS exports and SnapRAID state; the generic NFS export table and the kernel's view of active exports; whether any of them exposes a strong identifier (ADR 0006).
 
 ---
 
@@ -838,7 +887,10 @@ The same question is asked in more than one draft. Neither is deleted; answer th
 | "Partial by permission" | C2.49 | KF-14 | — |
 | Module version update vs pasted command | C5.31 | KF-10 | — |
 | Target log on volatile storage | C5.22, C5.23 | §4.5, KF-9 | — |
-| Drift acceptance in v1 | C6.4 | K18 | — |
+| Drift acceptance in v1 | C6.4 | K18 (**answered by ADR 0018**) | — |
+| NFS target; drift 2 signal; SnapRAID and drift 3 (added 10 Dec 2026) | CF-26, CF-27, C2.11 | K27, K28, K29, §10 | — |
+| Coverage degree of guests seen through the hypervisor (added 10 Dec 2026) | C2.24, C2.54 | §1.2 | — |
+| Stale source and index age (added 10 Dec 2026) | C2.36, C2.52 | KF-17 | — |
 
 `CF-n` = `contract.md` §9 finding n; `KF-n` = this draft's §8 finding n.
 
@@ -863,3 +915,17 @@ Applied from `docs/drafts/review-of-drafts.md` and `docs/research/complements.md
 15. New questions K21–K26 (API credentials vs ADR 0008; policy location for core-side executors; hwmon millivolt channels; internet egress of the version-source module; PVE latest granularity; PVE token expiry).
 16. §8 findings now cited as KF-n, with pointers to the new questions; references "contract N.M" now written "contract §N.M".
 17. Cross-reference table of duplicated questions added.
+
+## Changes (10 Dec 2026)
+
+Applied against ADRs 0017–0021 and the shell-executor prototype (`prototypes/shell-executor/README.md`). Nothing here is decided beyond what those ADRs say; no question was deleted.
+
+1. Header: update note; ADR 0018's added targets (Proxmox Backup Server, OpenMediaVault including SnapRAID, NFS) named; this draft still details only OPNsense, Proxmox VE and OpenWrt.
+2. §1.1 Settled: ADR 0017 (named collections), ADR 0018 (backup-server and NAS / NFS collectors), ADR 0019 (coverage degree for every entity), ADR 0020 (stale source, worst-state order) added.
+3. §1.2, §2.5, §4.5: "assumes C5.4 default (b)" replaced by "follows ADR 0017". A coverage-degree paragraph added (ADR 0019), with guests seen through the hypervisor pointed at contract C2.54 and deduced entities at "seen from outside" (contract C2.24, default changed).
+4. **K18 answered by ADR 0018** (option (b)); KF-7 marked answered. §5.2 drift matrix updated to point at the added collectors.
+5. K1: ADR 0017 note (the pulling executor's policy holds URL and method). K5: prototype result added; the remaining blocker is a run on a real router and Dropbear. KF-10: ADR 0017 leaves module updates open. KF-17: ADR 0020's "stale" and the unknown index age.
+6. §4.1 and §4.7: prototype facts (OpenWrt 23.05.5 x86-64 rootfs, `awk` required, `jsonfilter` lenient, `timeout(1)` and `od` absent, unbounded stream input; the image runs unprivileged in a container; Dropbear not exercised).
+7. New questions K27 (meaning of the "NFS" target), K28 (drift 2 "no longer needs it" signal), K29 (SnapRAID parity and drift 3). New §10 listing what the ADR 0018 collectors must provide per drift, with research tasks and no vendor claims.
+8. Cross-reference table: K18 marked answered; rows for K27–K29, coverage of guests, stale sources.
+9. ADR 0019, ADR 0021: ADR 0021 (Rust `[patch]` / `[replace]` refused, yanked crates blocked at fetch) touches no question in this draft.

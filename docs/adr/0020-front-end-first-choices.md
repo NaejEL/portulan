@@ -13,7 +13,8 @@ A front-end prototype was built as a single-page application: a top bar, a left 
 - **Navigation**: a left menu with Home, Inventory, Topology, and Versions & drift; Sources and Settings at the bottom. Collapsed on a desktop, the menu becomes a rail of icons. On a phone, it becomes a drawer.
 - **Node details**: clicking a node (in the topology or elsewhere) opens a centred modal with that entity's information.
 - **Services**: every service opens its own modal with its information and, when known, a link to its own administration page. The address of that page is discovered by a module when it can, and can be declared or corrected by the user; the declared address wins.
-- **A stopped service**: an alert if the user declared that it must run, otherwise information only.
+- **A stopped service**: an alert if the user declared that it must run, otherwise information only. The user declares it both in the service's modal and in a list in Settings.
+- **A service on an unreachable host** shows its last known state, frozen, with its age.
 - **A stale source** (it answers, but its data is old) is a warning, and still counts as answering.
 - **Default Home content** for a new user: an "Observe" section (WAN throughput, software versions, hardware tiles, CPU) and a "Know" section (topology, sources, services, drift, inventory summary).
 - **Home**: the "needs attention" block is fixed at the top and cannot be moved or removed. Its count is alerts plus warnings; information items are listed apart and not counted.

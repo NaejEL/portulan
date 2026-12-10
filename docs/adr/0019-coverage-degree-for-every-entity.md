@@ -10,7 +10,7 @@ ADR 0006 gives a coverage degree to equipment only. While reviewing the front-en
 
 ## Decision
 
-- **Every entity has a coverage degree**: equipment, guests and services, not only equipment.
+- **Every entity has a coverage degree**: equipment, guests, services and networks, not only equipment.
 
 ## Consequences
 

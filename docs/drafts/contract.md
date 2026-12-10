@@ -5,6 +5,7 @@
 - Only statements marked **Settled (ADR NNNN)** restate an Accepted ADR. Everything else is a proposal. Every choice an Accepted ADR does not already make is an explicit question (C1, C2, …) with options, trade-offs and a **suggested default**. A suggested default is a suggestion, not a decision (CLAUDE.md §1).
 - Research used here (`docs/research/`) is itself Proposed material. Where this draft relies on it, it says so. Facts from that research that were never checked live are still Unverified.
 - All examples are generic. Addresses come from the documentation ranges (RFC 5737 for IPv4, RFC 7042 for MAC addresses). No example describes a real installation (ADR 0001).
+- **Updated 10 December 2026** against ADRs 0017–0021 (Accepted 9 December 2026). Questions those ADRs answer are marked **Answered by ADR NNNN** with the answer; they are kept, not deleted. Facts from the shell-executor feasibility prototype (`prototypes/shell-executor/README.md`, run 9 December 2026 in containers, not on real hardware) are cited as "prototype". The prototype is evidence, not a decision: U3 stays Unverified in `docs/open-questions.md` until the maintainer reviews it. The ranked list of decisions still needed is §11; the change log is at the end.
 
 ## How to read this document
 
@@ -32,6 +33,7 @@ Section 8 lists all the questions in priority order: what blocks the first colle
 8. Consolidated questions, in priority order
 9. Contradictions and gaps found in the ADRs
 10. Proposed vocabulary table
+11. Decisions still needed, ranked (added 10 Dec 2026)
 
 ---
 
@@ -98,6 +100,12 @@ Example of a reduced-precision date (a vendor publishes only a month, as the res
   - (b) *Must reject* unknown fields everywhere. Strict and safe; every addition becomes a breaking change.
   - (c) Reject in manifests and policies (security-relevant, human-checked documents); ignore in protocol messages and API responses.
   - *Suggested default: (c).* A manifest is shown to the user before activation (ADR 0004), so silent extra fields would weaken that display. Messages need to evolve.
+  - Prototype fact (10 Dec 2026): the shell executor restricts object keys to `[A-Za-z0-9_-]+` in requests and policies and answers `protocol.malformed` to any other key, which deviates from "ignore unknown fields" for keys outside that charset (prototype, "What does not work", item 6). If (a) or (c) is chosen, the contract must say whether a key charset applies before "ignore" does; see C1.5.
+- **C1.5 A strict JSON profile for messages and policies.** (Added 10 Dec 2026, from the prototype.) RFC 8259 leaves duplicate keys undefined. The prototype found that `jq` and OpenWrt's `jsonfilter` accept duplicate keys (last wins) and silently drop `\u0000`, and that `jsonfilter` also accepts trailing garbage, two objects on one line and a trailing comma; its own awk parser rejects all of these. Two parsers that read one message differently are a parser-differential hazard (the core and the executor could disagree on what was asked).
+  - (a) Strict profile, required of every implementation: reject duplicate keys, trailing data after the object, `\u0000` in strings, nesting deeper than a fixed limit, and object keys outside `[A-Za-z0-9_-]`; then apply C1.1 to unknown (well-formed) keys.
+  - (b) Plain RFC 8259, with only "duplicate keys are refused" added.
+  - (c) Plain RFC 8259, no extra rule.
+  - *Suggested default: (a)*, because the prototype shows that the strict form is implementable in about 70 lines of awk on BusyBox and mawk, and because the lenient parsers found on small targets are exactly where a differential would appear.
 - **C1.2 Reduced-precision dates.**
   - (a) Allow ISO 8601 reduced precision in the value itself (`2026-08`). Compact; every consumer must parse three shapes.
   - (b) Always a full date plus a separate `precision` field. One parse path; the full date is partly invented.
@@ -119,7 +127,7 @@ Example of a reduced-precision date (a vendor publishes only a month, as the res
 
 - Four types: **equipment** (physical), **guest** (VM or container hosted by an equipment), **service** (an application in a guest or on an equipment), **network** (a VLAN, a tunnel).
 - The vocabulary covers switching: ports, the VLAN of each port, physical links between ports.
-- Each equipment has a coverage degree.
+- **Every entity has a coverage degree**: equipment, guests and services, not only equipment (ADR 0019, amending ADR 0006; this line read "Each equipment has a coverage degree" before 10 Dec 2026).
 
 **Proposed shape.** An entity on the wire:
 
@@ -268,6 +276,7 @@ Example of a reduced-precision date (a vendor publishes only a month, as the res
   - (b) A rule is a structured query (the same JSON query of section 4) plus a condition on its result. Reuses one validated structure; still no free language.
   - (c) An embedded expression language (e.g. CEL, JSONLogic). Powerful; a language in all but name, and arguably against the spirit of ADR 0005.
   - *Suggested default: (b)*, with (a)'s operators as the condition vocabulary. Check against ADR 0002's four acceptance cases before deciding: (1) GC never configured + storage filling = two observed facts; (2) NFS export open to a machine that no longer needs it = declared vs observed, or observed export vs absence of a relationship; (3) pool not covered = absence of a relationship; (4) root filesystem filling = a threshold on a measure.
+  - Note (10 Dec 2026): ADR 0018 puts all four drifts in the first version, so this question now blocks the first version. Recommendation in §11 (question 14).
 - **C2.12 Fact history.** (a) Keep only the latest fact per (entity, attribute, source); (b) keep every change (time-versioned). *Suggested default: (b)* for facts, which change rarely; measures go to the time-series store anyway (ADR 0013).
 
 ### 2.4 Relationships (the "link" collision)
@@ -417,7 +426,9 @@ Proposed role names and sources (vocabulary-mapping §2.2):
 
 ### 2.7 Coverage degree
 
-**Settled (ADR 0006).** Each equipment has a coverage degree: 1 declared; 2 seen from outside; 3 module in read; 4 module with roles.
+**Settled (ADR 0006, ADR 0019).** Every entity has a coverage degree: 1 declared; 2 seen from outside; 3 module in read; 4 module with roles. Guests and services use the same four degrees as equipment, applied to the entity itself. "For example, a service seen only through its open port is 'seen from outside', and a service whose API a module reads is 'module in read'" (ADR 0019, Consequences).
+
+ADR 0019's text names equipment, guests and services. Its title and decision say "every entity", so networks (ADR 0006's fourth type) are covered by the wording, but no example says what a network's degree means. Flagged, not resolved; see C2.54.
 
 **Proposed shape.** The **core computes** the degree from the facts and sources it holds. A module never declares it.
 
@@ -429,9 +440,16 @@ Wire values: `declared`, `seen_from_outside`, `module_in_read`, `module_with_rol
 
 **Questions.**
 
-- **C2.23 Coverage of non-equipment entities.** ADR 0006 gives coverage to equipment only. (a) Equipment only (**the ADR-compliant option**); (b) all four types. *Suggested default: (b)*: a guest seen only in the hypervisor's listing is less covered than one with its own collector, and the UI needs that. **⚠ (b) extends ADR 0006 ("Each equipment has a coverage degree") — would need a superseding ADR**; like C2.24, it needs the maintainer.
-- **C2.24 Where does a deduced entity sit?** ADR 0006 allows deduced entities (a gateway inferred from leases) but the four degrees do not include "deduced". (a) "seen from outside"; (b) a fifth degree `deduced` below `declared`. *Suggested default: (b)*, which extends ADR 0006 and so needs the maintainer.
-- **C2.25 Computed or declared?** (a) Computed by the core (as above); (b) declared by modules. *Suggested default: (a)*, otherwise a module inflates its own coverage.
+- **C2.23 Coverage of non-equipment entities.** ADR 0006 gave coverage to equipment only. (a) Equipment only; (b) all four types. (Earlier suggested default: (b).)
+  - **Answered by ADR 0019** (the maintainer, 9 December 2026): every entity has a coverage degree, equipment, guests and services, with the same four degrees applied to the entity itself. This is option (b). The remaining gap (what a network's degree means) is C2.54.
+- **C2.24 Where does a deduced entity sit?** ADR 0006 allows deduced entities (a gateway inferred from leases) but the four degrees do not include "deduced". (a) "seen from outside"; (b) a fifth degree `deduced` below `declared`.
+  - *Suggested default (changed 10 Dec 2026): (a).* The earlier default was (b). ADR 0019 now says entities use "the same four degrees", so a fifth degree would amend both ADR 0006 and ADR 0019; (a) fits both as written. A deduced entity keeps `origin: deduced` on its facts (§2.3), so the information is not lost. (b) remains available to the maintainer through a superseding ADR.
+- **C2.25 Computed or declared?** (a) Computed by the core (as above); (b) declared by modules. *Suggested default: (a)*, otherwise a module inflates its own coverage. Not answered by ADR 0019, which says which entities have a degree, not who computes it.
+- **C2.54 Coverage degree in the cases ADR 0019's examples do not cover.** (Added 10 Dec 2026.) ADR 0019 gives two service examples. Three cases are not covered: (1) a guest known only from its hypervisor's API (the PVE collector lists guests; no module reads the guest itself); (2) a service known only from another device's configuration (e.g. a port forward on a firewall); (3) a network (VLAN, tunnel).
+  - (a) "Module in read" whenever a module reads data *about* the entity, including through its manager (`managed_by`, ADR 0006), and the UI shows which source.
+  - (b) "Module in read" only when a module reads the entity's own interface; an entity known only through another entity's module is "seen from outside".
+  - (c) As (a) for guests and services seen through their manager; networks take the highest degree among the modules that describe them.
+  - No suggested default in this section; a recommendation is in §11 (question 20).
 
 ### 2.8 "Unknown"
 
@@ -439,11 +457,11 @@ Wire values: `declared`, `seen_from_outside`, `module_in_read`, `module_with_rol
 
 **Proposed shape.** Two distinct uses, kept apart:
 
-1. **An unknown hop**: a placeholder entity on a path, `"type": "equipment", "kind": "unknown"`, `coverage: deduced` or `seen_from_outside`, created when two known entities are connected through something nothing describes (e.g. an unmanaged switch between two ports).
+1. **An unknown hop**: a placeholder entity on a path, `"type": "equipment", "kind": "unknown"`, `coverage: seen_from_outside`, created when two known entities are connected through something nothing describes (e.g. an unmanaged switch between two ports). (Changed 10 Dec 2026: the example used a degree `deduced`, which is not one of the four degrees of ADR 0006 and ADR 0019; see C2.24.)
 2. **An unknown value**: see the value states in 2.10.
 
 ```json
-{ "id": "<uuid>", "type": "equipment", "kind": "unknown", "coverage": "deduced", "facts": [] }
+{ "id": "<uuid>", "type": "equipment", "kind": "unknown", "coverage": "seen_from_outside", "facts": [] }
 ```
 
 Note (after review): `kind: unknown` (an unknown hop) and `status: unknown` (an unknown value, §2.10) reuse the word "unknown" for two meanings. If both are kept, the glossary entry for "unknown" should name both.
@@ -519,6 +537,16 @@ Proposed common states:
 - **C2.29 Health words.** (a) Redfish `OK / Warning / Critical` (ISO via ISO/IEC 30115, if present in that edition); (b) RFC 8348 oper-status. *Suggested default: (a).*
 - **C2.30 Thresholds.** Who sets "Warning" for a temperature: (a) the module, per measure; (b) the user, per entity; (c) module default, user override. *Suggested default: (c).*
 - **C2.31 Metric naming scheme.** (a) Dotted names as above (open-source usage, OpenTelemetry semantic conventions style); (b) Redfish `ReadingType` values (`Temperature`, `Rotational`…). *Suggested default: (a)*, but OpenTelemetry semantic conventions were **not read**; someone must check them before the list is fixed (they are a CNCF project, i.e. open-source usage, below ISO/IETF). (Review note: reading the conventions is a research task to run before the maintainer can settle this question. Related: the cross-vendor meaning of `memory.used` differs, e.g. OPNsense computes it from page counts, not Linux `MemTotal − MemAvailable`, review F5; see `collectors-v1.md` K20.)
+- **C2.57 Measures the default Home needs that the table lacks.** (Added 10 Dec 2026.) ADR 0020 sets the default Home for a new user: an "Observe" section with "WAN throughput, software versions, hardware tiles, CPU". The common measure table above has CPU and hardware measures, but no interface throughput, and nothing says which interface is "the WAN". Also missing, from `collectors-v1.md` K20: storage usage per storage id.
+  - (a) Add common measures `network.io.receive` and `network.io.transmit` (unit `By/s`, component = interface), and mark the WAN interface by a placement fact (an interface role `wan`, declared by the user or supplied by a firewall or router module).
+  - (b) Same measures, and the Home tile shows the interface the user picks; no `wan` marking in the contract.
+  - (c) Leave WAN throughput out of the v1 Home until a v1 collector is shown to provide it.
+  - Fact that matters: no v1 source of interface counters has been identified yet. The OPNsense "Lobby: Dashboard" privilege, the one `collectors-v1.md` proposes, grants no traffic endpoint in the `ACL.xml` list it quotes; whether another read-only endpoint gives counters is not checked. OpenWrt has `/sys/class/net/*/statistics/` (general knowledge, **UNVERIFIED**). No suggested default in this section; a recommendation is in §11 (question 16).
+- **C2.58 Health words and the ADR 0020 severities.** (Added 10 Dec 2026.) ADR 0020 orders an entity's worst state as "unreachable > alert > warning > stale > unknown > information > nothing to report > fine", and counts "alerts plus warnings" in the "needs attention" block. The contract's `health` state uses Redfish `OK / Warning / Critical` (C2.29), and §2.3 drift findings carry `severity: warning`. The mapping between the two is not written.
+  - (a) Keep Redfish words for the `health` state on the wire; the core maps `Critical` → alert, `Warning` → warning, `OK` → fine; findings carry ADR 0020's words (`alert`, `warning`, `information`) as their `severity`.
+  - (b) Use ADR 0020's words everywhere, including the `health` state (`alert / warning / fine`), and drop Redfish's.
+  - (c) Keep Redfish words everywhere and translate only in the interface.
+  - *Suggested default: (a)*: Redfish stays the borrowed vocabulary for device health (ADR 0010 order), ADR 0020's words are the interface's severity scale, and the mapping is one table in the contract.
 
 ### 2.10 Value states: "not provided", "unknown", "unavailable", "nothing to report"
 
@@ -562,6 +590,14 @@ Proposed common states:
 
 **Settled (ADR 0002).** The module registry holds each module's availability state. Each data source has an explicit availability state distinct from an empty result.
 
+**Settled (ADR 0020, added 10 Dec 2026).**
+
+- "A stale source (it answers, but its data is old) is a warning, and still counts as answering."
+- Worst state of an entity, in this order: "unreachable > alert > warning > stale > unknown > information > nothing to report > fine".
+- Home's "needs attention" count is alerts plus warnings; information items are listed apart and not counted.
+
+Two points in ADR 0020's wording are flagged, not resolved: (1) a stale source "is a warning", yet the order ranks `stale` *below* `warning` as its own step; whether a stale source counts in "needs attention" (as a warning) or not (as `stale`) is not said; (2) the order names `unreachable` but not the other non-answering statuses proposed below (`refused`, `error`, `degraded`, `disabled`, `pending`). Both go to C2.52.
+
 **Proposed shape.** Availability is per **source**: one module instance reading one target (a module may read many targets; one unreachable target must not mark the others unavailable).
 
 ```json
@@ -589,7 +625,7 @@ Proposed `status` values:
 | `disabled` | the user turned it off |
 | `pending` | never attempted yet |
 
-Data from the last success stays visible, marked stale with its age.
+Data from the last success stays visible, labelled with its age. (Changed 10 Dec 2026: this line said "marked stale". ADR 0020 gives "stale" a narrower meaning, a source that **answers** with old data, so the word is no longer used for the last data of a source that does not answer.)
 
 **Rationale.** Research found that only Proxmox Datacenter Manager among the tools surveyed documents distinct remote states (OK, Degraded, Failed, Unknown, Disabled; landscape §1 and Part 4 §7). That is open-source usage, rank 4. PDM 1.2 also shows an explicit "unknown update status when fetching updates failed" (complements §2).
 
@@ -598,6 +634,24 @@ Data from the last success stays visible, marked stale with its age.
 - **C2.34 Granularity of availability.** (a) Per module (ADR 0002 wording "each module's availability state"); (b) per module × target; (c) per module × target × collection. *Suggested default: (b)* with collection failures as `degraded`.
 - **C2.35 Status list.** (a) As above; (b) PDM's five (OK, Degraded, Failed, Unknown, Disabled). *Suggested default: (a)*, because `refused` must be distinguishable from `unreachable`: a policy refusal is a fact about the target, not an outage.
 - **C2.36 When does stale data stop being shown as current?** (a) A per-collection freshness interval declared in the manifest (e.g. 3× the collection period); (b) one global rule. *Suggested default: (a).*
+  - Note (10 Dec 2026): ADR 0020 fixes what "stale" means ("it answers, but its data is old") and that it is a warning that still counts as answering; it does not fix the threshold, which is this question. Two different ages exist and must not be confused: the age of the last successful read (a source that stops answering) and the age of the data the source returns while answering (e.g. a device's package index of unknown age, `collectors-v1.md` KF-17). Only the second is "stale" in ADR 0020's sense.
+- **C2.52 Mapping source statuses and value states onto ADR 0020's worst-state order.** (Added 10 Dec 2026.) The core must place every source status of this section and every value state of §2.10 on ADR 0020's order. Proposed mapping, to accept or change as a whole:
+
+  | Contract status or state | ADR 0020 step | Counted in "needs attention" |
+  |---|---|---|
+  | `unreachable`; `refused` because of authentication | unreachable | ADR 0020 does not say (unreachable ranks above alert) |
+  | `refused` because a host key or TLS pin does not match (`collectors-v1.md` K14) | alert | yes |
+  | `refused` by the target's policy; `error`; `degraded` | warning | yes |
+  | `available` with data older than its freshness interval (C2.36) | stale (and/or warning, see the flag above) | to decide |
+  | value `unknown`; `pending` | unknown | no |
+  | `disabled` | not shown as a state | no |
+  | `available`, empty set | nothing to report | no |
+  | `available`, values within thresholds | fine | no |
+
+  - (a) Accept this mapping, with a stale source counted as a warning ("is a warning") and `stale` used only to order entities that have no warning of another kind.
+  - (b) Accept this mapping, with a stale source *not* counted in "needs attention" (the order puts it below warning).
+  - (c) A different mapping, given by the maintainer.
+  - No suggested default in this section: the stale point is a reading of ADR 0020's own wording that only the maintainer can make. Also undecided: whether "unreachable" counts in "needs attention", which ADR 0020 defines as alerts plus warnings only. A recommendation is in §11 (question 19).
 
 ### 2.12 Software freshness
 
@@ -681,6 +735,47 @@ These record disagreements between drafts and gaps the review found. **No option
 - **C2.50 Series maintenance tiers beyond three.** Debian distinguishes `eol`, `eol-lts` and `eol-elts`; endoflife.date can report `isEol` and `isMaintained` both true. (a) Keep `maintained` / `security_only` / `end_of_life` and map LTS/ELTS to `security_only`; (b) add a fourth value (e.g. `extended`); (c) keep three values plus the source's own label as untrusted text.
 - **C2.51 Overloaded words.** "capability" (executor capability levels, ADR 0011; named policy capabilities, ADR 0008; TOSCA capability, C2.22), "level", "kind" (entity kind, extraction kind, policy capability kind, module kinds), "refused" (an availability status §2.11, an executor message type §5.5, and a pin-mismatch outcome in `collectors-v1.md`) and "unknown" (§2.8). (a) Rename on the wire so that each word has one meaning (glossary update); (b) keep the words, qualify them in the glossary; (c) leave as is.
 
+### 2.13 Services: run state and administration page (added 10 Dec 2026)
+
+**Settled (ADR 0020).**
+
+- "Every service opens its own modal with its information and, when known, a link to its own administration page. The address of that page is discovered by a module when it can, and can be declared or corrected by the user; the declared address wins."
+- "A stopped service: an alert if the user declared that it must run, otherwise information only."
+- A service has a coverage degree (ADR 0019).
+
+**Proposed shape.** Two facts and one state on a `service` entity:
+
+```json
+{
+  "type": "service",
+  "facts": [
+    { "attribute": "service.admin_url", "value": { "value": "https://192.0.2.10:8443/", "untrusted": true }, "origin": "observed", "source": { "module": "m:3f9a…" } },
+    { "attribute": "service.admin_url", "value": "https://192.0.2.10/admin/", "origin": "declared" },
+    { "attribute": "service.must_run", "value": true, "origin": "declared" }
+  ],
+  "states": [
+    { "state": "service.run_state", "value": "stopped", "at": "2026-12-10T08:30:00Z" }
+  ]
+}
+```
+
+- `service.admin_url`: the interface shows the `declared` value when one exists, otherwise the `observed` one (ADR 0020: "the declared address wins"). An observed address is equipment-derived text, so it is untrusted (ADR 0009) even though it looks like a URL.
+- `service.must_run`: declared only. Absent means "not declared", and then a stopped service is information (ADR 0020).
+- `service.run_state`: `running`, `stopped`, or `unknown`. Words are open-source usage; no standard source was looked up (a reading under ADR 0010 is still to do).
+
+**Questions.**
+
+- **C2.55 Does a declared administration address that differs from the discovered one raise anything?** In the general model (§2.3) a declared fact that disagrees with an observed one is a drift. ADR 0020 says only that the declared address wins.
+  - (a) No: for this attribute the declared value overrides silently; both stay visible in the service modal.
+  - (b) An information item ("the module now discovers another address").
+  - (c) A drift finding at `warning`.
+  - *Suggested default: (b)*: the declared value wins as ADR 0020 says, and the user still learns that the service moved.
+- **C2.56 Which addresses may become a clickable link?** A discovered address comes from equipment and could carry a `javascript:` or `data:` URL, or point at a look-alike host (phishing). Same family as `security-ai-and-widgets.md` S19.
+  - (a) Only `http` and `https` URLs; any other scheme is shown as plain text, never as a link; discovered links are labelled "discovered by <module>".
+  - (b) (a), and a discovered address becomes a link only after the user confirms it once.
+  - (c) Any scheme the browser accepts.
+  - *Suggested default: (a)*; (c) would let a device name a script as its own administration page.
+
 ---
 
 ## 3. Module manifest
@@ -698,6 +793,8 @@ These record disagreements between drafts and gaps the review found. **No option
 - Common types feed cross-module views; own types feed the module's own widgets (ADR 0005).
 - "Executors declare capability levels, and a module declares what it requires." (ADR 0011, verbatim; changed from a paraphrase after review, so that C5.12 (b), which proposes no levels above base, is visibly a change.)
 - No language is imposed on modules (ADR 0011).
+- (Added 10 Dec 2026.) The core sends only the name of a collection and its typed parameters; the executor's local policy maps each collection name to what it runs (ADR 0017). So a module's collection descriptions must reach the target's policy by some route; how (installation, update, signature) "is still open" (ADR 0017, Consequences), see C5.5 and C5.31.
+- (Added 10 Dec 2026.) "Every widget is configurable: each user chooses what each widget shows (for example which measures a hardware tile displays), not only where it sits and how large it is" (ADR 0020).
 
 **Proposed shape.** A manifest file at the module root. Example of a **no-code collector** that reads temperatures from the Linux hwmon interface, the simplest collector there is:
 
@@ -849,6 +946,7 @@ Example of a module that **declares an action** and its own type:
   - *Suggested default: (b)* at the core side, and only (a) required of a base-level executor (see C5.4 on where extraction runs). POSIX ERE is the dialect a shell can run through `grep -E` and `sed -E`.
 - **C3.8 Module kinds list.** ADR 0004 says "anything" and gives examples. (a) A closed `kinds` list used for display and for the test bench; (b) free tags. *Suggested default: (a)*, with the ADR 0004 examples as the initial list and `other`.
 - **C3.9 Front-end parts and widgets.** Third-party widget sandboxing is open (O6). (a) The first contract version allows no code in front-end parts (dashboards and widgets as declarative content only); (b) code widgets allowed behind a sandbox to be designed. *Suggested default: (a)* until O6 is settled.
+  - Consequence of ADR 0020 (10 Dec 2026), whichever option is chosen: since every widget is configurable per user, a widget module must declare its configurable options (e.g. which measures a tile may show) in a form the interface can offer to the user. Not answered by ADR 0020: where each user's widget configuration is stored and served; see C4.10.
 - **C3.10 Modules with code: how are they run?** ADR 0004: added "without recompiling"; ADR 0011: no language imposed.
   - (a) A module with code is a program run by an **executor** (on a target or next to the core), speaking the executor protocol. The core never loads module code into its own process.
   - (b) Module code runs as a separate process next to the core, speaking a module protocol distinct from the executor protocol.
@@ -856,7 +954,7 @@ Example of a module that **declares an action** and its own type:
   - *Suggested default: (a)*: one protocol, one bench, one policy; the core stays free of service code (ADR 0002). (c) is attractive but imposes a toolchain, against "no language imposed".
 - **C3.11 Dependencies between modules.** ADR 0004: no module names another; they go "through the contract (common types, roles)". (a) A manifest may declare `needs: { "roles": ["hypervisor"] }` or `needs: { "measures": ["temperature"] }`, never a module; (b) no dependency declarations at all. *Suggested default: (a)*, so the UI can say "this module will show nothing until something provides role X".
 - **C3.12 Common type definitions: where do they live?** (a) In the contract schema, versioned with it; (b) in a special "common types" content module. *Suggested default: (a)*. (b) would make one module privileged, contrary to ADR 0004.
-- **C3.13 Is the module manifest now in scope?** (Added after review, from CF-9.) ADR 0005 says "The manifest format is out of scope for the first cycle"; ADR 0016 closed that cycle without saying the manifest is now in scope. (a) Yes, recorded by a short new ADR before any C3.x question is settled; (b) no, the first collectors are written against an internal format first and the manifest comes later. No default suggested; this is a prerequisite of C3.1–C3.12.
+- **C3.13 Is the module manifest now in scope?** (Added after review, from CF-9.) ADR 0005 says "The manifest format is out of scope for the first cycle"; ADR 0016 closed that cycle without saying the manifest is now in scope. (a) Yes, recorded by a short new ADR before any C3.x question is settled; (b) no, the first collectors are written against an internal format first and the manifest comes later. No default suggested; this is a prerequisite of C3.1–C3.12. Note (10 Dec 2026): ADR 0017 makes the core generate each target's policy from named collection descriptions, which is the content §3 puts in `collections`; whichever option is chosen, that description needs a format before the first collector can run. Recommendation in §11 (question 1).
 - **C3.14 Reserved namespace for shipped modules?** (Added after review.) (a) Reserve a prefix (e.g. `portulan.`) and refuse it for third-party modules; (b) no reserved prefix, and the UI never presents an id as proof of origin (the digest and, later, signatures C3.4 are); (c) no shipped-module prefix at all. ADR 0004: shipped modules get no privilege third-party ones lack, so whether a reserved name is a privilege is for the maintainer to judge.
 
 ---
@@ -962,6 +1060,12 @@ Empty `rows` with an `unreachable` source is not "nothing to report" (ADR 0002).
   - *Suggested default: (a)* first. Joins are where query cost explodes; the entity endpoint covers most navigation.
 - **C4.2 Query cost limits.** (a) Hard limits in the contract (max rows, max time range per bucket size, timeout), returned as a typed error; (b) server configuration only. *Suggested default: (a)*, so clients and AIs can predict refusals.
 - **C4.3 API authentication.** ADR 0014 requires authentication but no ADR says how. (a) Local accounts with session cookies for the UI and bearer tokens for API clients; (b) OIDC only; (c) (a) now, OIDC as an identity-provider module later (ADR 0004 lists identity providers as modules). *Suggested default: (c)*. Token scopes need their own question once actions exist.
+  - Note (10 Dec 2026): ADR 0018 records that the maintainer's "authentication of the page" means "the login of the Portulan interface itself, already in ADR 0014". That narrows *of whom* (CF-16: the interface's users) but not *how*, which stays this question. ADR 0020 speaks of what "each user chooses", which suggests more than one account; whether v1 has several users is not stated.
+- **C4.10 Where does each user's dashboard and widget configuration live?** (Added 10 Dec 2026, from ADR 0020: every widget is configurable by each user; palettes are chosen by the user; Home's layout is editable except the fixed "needs attention" block.) The fixed route list above has no route for it.
+  - (a) In the core, per user account, behind one fixed route (e.g. `GET/PUT /api/v1/users/me/preferences` holding layout, widget options and palette), so it follows the user across devices.
+  - (b) In the browser only (local storage); no route. Lost on another device or browser.
+  - (c) Layout and widget options in the core (a); palette and light/dark in the browser.
+  - *Suggested default: (a)*; ADR 0005 allows a fixed route, and nothing here is module-specific. Not blocking the collectors.
 - **C4.4 Pagination.** (a) Cursor-based; (b) offset-based. *Suggested default: (a)*, stable under live inserts.
 - **C4.5 SSE subscription shape.** (a) One stream, filtered by query parameters reusing the structured filter; (b) one stream per dataset. *Suggested default: (a)*. Events carry an id so a client can resume (`Last-Event-ID`, part of the SSE specification).
 
@@ -1020,6 +1124,7 @@ Untrusted text appears in every response as a marked value:
 - The core shows which executor runs on each target (ADR 0011).
 - SSH by key only; the product gives the user the commands to add a key (ADR 0008).
 - The core never sends shell; only an action name and typed parameters. The list of permitted actions lives on the target (ADR 0008).
+- **For collection too, the core sends only the name of a collection and its typed parameters, never a command, an argument list or a script. The executor's local policy maps each collection name to what it runs (a command as an argument list, a file to read, a field to extract). A request naming a collection the policy does not know is refused. "Run a command" in ADR 0011 means running the command the local policy associates with a named collection** (ADR 0017, added 10 Dec 2026).
 - The executor runs under a dedicated unprivileged account; each privilege is an explicit grant (ADR 0008).
 - A generated local policy file lists named capabilities; the user never edits it by hand (ADR 0008).
 - Three postures: observation only (default), actions with local consent, delegated management (ADR 0008).
@@ -1065,6 +1170,7 @@ The core answers with the version it chooses, or closes the session with an erro
   - (b) Length-prefixed JSON frames. Robust for large payloads; awkward in shell.
   - (c) One request per SSH session (the request passed as the forced command's input, the answer on stdout, then exit). Simplest of all for shell; one SSH handshake per collection.
   - *Suggested default: (a)*, with (c) allowed as a degenerate case for the base level (one `hello`, one request, one answer). Whether a POSIX shell can emit valid JSON escaping is exactly U3.
+  - Prototype facts (10 Dec 2026): a POSIX sh + awk executor emitted correctly escaped JSON for arbitrary bytes (all 255 non-NUL bytes, invalid UTF-8, NUL, control characters) and read newline-delimited JSON with `read -r`, on BusyBox ash and dash, in containers. But in stream mode `read -r` buffers a whole line: a 1.5 MB line was read fully before being refused, and a multi-gigabyte line would exhaust memory. Plain POSIX sh has no bounded line read. Option (c) (`--once` in the prototype, bounded by `head -c`) was the only bounded form, tested with 3 MB of input. So under (a) a shell executor needs an OS memory limit on its account (not tested; ADR 0008 already relies on the OS bounding the executor). The suggested default is unchanged; the contract should state that a base-level executor may offer (c) only.
 - **C5.2 Who opens the connection?** ADR 0011 makes SSH the reference transport but does not say which side connects.
   - (a) The core connects to the target (pull). Matches SSH host-key pinning and "the product gives the user the commands to add a key"; the target must accept inbound SSH.
   - (b) The executor connects to the core (push, outbound only, as some surveyed tools do, landscape §1, PatchMon). Works behind NAT; the core then becomes the SSH server and host key pinning is reversed.
@@ -1072,17 +1178,20 @@ The core answers with the version it chooses, or closes the session with an erro
   - (c) (a) as reference, (b) allowed as another transport later.
   - *Suggested default: (c)*.
 - **C5.3 Maximum message size.** Small routers have little memory. (a) A contract-wide cap (e.g. 1 MiB per message) with a typed `too_large` error; (b) declared per executor in `hello`. *Suggested default: (b)* with a contract minimum every executor must accept.
+  - Prototype facts (10 Dec 2026): a 64 KiB request cap was implemented and refused larger requests with `protocol.too_large`. Responses are a separate matter: the prototype capped a command's output at `limits.max_output_bytes` (default 64 KiB) and marked the answer `truncated: true`, a field the contract does not have yet (C5.33).
 
 ### 5.2 Collections: what the core actually sends
 
-This is the most important open point of the executor protocol, because two ADR lines pull in different directions:
+This was the most important open point of the executor protocol, because two ADR lines pulled in different directions:
 
 - ADR 0011: the base level must "run a described collection (run a command, read a file, extract a field)".
 - ADR 0008: "The core never sends shell. It sends only an action name and typed parameters", and "the list of permitted actions lives on the target".
 
 If the core sent `{"run": "cat /proc/meminfo"}`, it would be sending shell in all but name.
 
-**Proposed shape (option B of C5.4 below).** The **description** of each collection is installed on the target, inside the generated local policy, when the module is enabled for that target. At run time the core sends only the collection **name** and typed parameters, exactly as for an action:
+**Settled (ADR 0017, 9 December 2026).** The core sends only the name of a collection and its typed parameters; the target's local policy holds what it runs; an unknown name is refused. This is option (b) of C5.4 below. What stays **proposed** in this section is the message shape (`collect` / `collected`), the step vocabulary and the argv rule.
+
+**Proposed shape.** The **description** of each collection is installed on the target, inside the generated local policy, when the module is enabled for that target (how it gets there is still open: C5.5, C5.31). At run time the core sends only the collection **name** and typed parameters, exactly as for an action. The prototype implemented this shape (`collect` with `collection` and `params`, steps `run` and `read_file`, extractors `whole`, `line`, `field`, `key_value`) and passed its suite on five container images:
 
 ```json
 { "v": "0.1", "id": "c-0042", "type": "collect", "body": { "collection": "example.linux-hwmon/hwmon_temperatures", "params": {} } }
@@ -1101,6 +1210,8 @@ The executor looks the name up in its policy, runs the described steps, and answ
 } }
 ```
 
+Prototype fact (10 Dec 2026): a shell executor on BusyBox cannot fill `duration_ms` (BusyBox `date` has no sub-second field; the prototype returns `null`). Under C2.32, `duration_ms` is therefore a field an executor may not provide. The prototype also needed fields this example lacks: the exit code of a `run` step, whether output was truncated, and whether a timeout fired (C5.33).
+
 A command step in the policy is an **argv array**, never a shell string, and parameters are substituted only into declared argv slots after validation against their type:
 
 ```json
@@ -1114,7 +1225,8 @@ A command step in the policy is an **argv array**, never a shell string, and par
   - (b) Only a name and typed params; descriptions live in the generated policy on the target (above). Consistent with ADR 0008; adding or changing a collection means regenerating the policy on the target.
   - (c) (b) for commands, (a) for file reads restricted to allow-listed path globs. Fewer policy regenerations for the common case; two mechanisms.
   - *Suggested default: (b)*. It makes collections and actions the same mechanism, which simplifies the bench and the shell executor. Its cost is C5.5.
-- **C5.5 In posture "observation only", who installs a new collection in the policy?** With C5.4 (b), activating a collector module changes the target's policy.
+  - **Answered by ADR 0017** (the maintainer, 9 December 2026): **(b)**. "The core sends only the name of a collection and its typed parameters. It never sends a command, an argument list or a script." Options (a) and (c) are excluded (both send descriptions from the core). The cost named here, C5.5, is explicitly left open by ADR 0017.
+- **C5.5 In posture "observation only", who installs a new collection in the policy?** With C5.4 (b), now ADR 0017, activating a collector module changes the target's policy. Still open: ADR 0017, Consequences, "How a module's collections reach the target's policy (installation, update, signature) is still open".
   - (a) Always a command the user pastes on the target, even for read-only collections. Safest; tedious for each new module.
   - (b) Read-only collections (file reads and commands the module marks read-only) may be pushed by the core in every posture; actions never. Comfortable; the core can then make the executor read any readable file, bounded only by the OS account.
   - (c) The user pastes a command once per target that allows a *class* of read-only collections (e.g. file reads under `/sys` and `/proc`), within which the core may push.
@@ -1125,6 +1237,7 @@ A command step in the policy is an **argv array**, never a shell string, and par
   - (b) The executor returns raw content; the core extracts. Simplest executor; contradicts the ADR 0011 wording and sends more untrusted text to the core.
   - (c) The base level implements only the minimal extractors (`whole`, `line`, `field`, `key_value`); higher extraction (JSON pointer, regex) runs on the core.
   - *Suggested default: (c)*, which keeps ADR 0011's wording while staying shell-friendly.
+  - Prototype fact (10 Dec 2026): option (c)'s minimal extractors (`whole`, `line`, `field`, `key_value`) were implemented in POSIX sh + awk and passed on BusyBox ash and dash. ADR 0017 lists "a field to extract" among what the policy maps a collection to, which fits (a) and (c). The prototype's text rules are visible in the data and must be written in the contract whichever option is chosen: `whole` always ends with a newline (a final line without one gains it); `line`, `field` and `key_value` return values without a newline; NUL becomes U+0001; each invalid UTF-8 byte becomes one U+FFFD (not one per maximal subpart).
 - **C5.7 HTTP API collections are not in the base level.** ADR 0014's first collectors include OPNsense and Proxmox VE, which are normally read through their HTTP APIs, but the base level lists only "run a command, read a file, extract a field". See C5.8.
 
 ### 5.3 Where API-pulled collections run, and their credentials
@@ -1139,6 +1252,7 @@ ADR 0011: "Pulling remotely (from an API or otherwise) must also be possible." A
   - (c) An executor **on the device itself** reads the local API on `localhost` (ADR 0011: "when possible, the executor runs on the same machine as the service"). Keeps credentials and traffic local; needs an executor on FreeBSD (OPNsense) and on the hypervisor; some appliances will not allow it.
   - (d) Higher capability level `http` that any executor may offer; the module requires it; the user picks which executor (on device or next to the core) runs it.
   - *Suggested default: (d)*, with the executor next to the core as the usual choice for appliances. This blocks the first collectors (ADR 0014); it should be settled first.
+  - Note (10 Dec 2026). ADR 0017 does not answer this question, but bears on it: under (b), (c) and (d) the request URL, method and extraction live in an executor's local policy, and the core sends a collection name, as ADR 0017 requires. Under (a) the core performs the HTTP request itself; no executor and no local policy exist, so ADR 0017's "the target's policy holds the command" has nothing to apply to. (a) is not excluded by ADR 0017's wording (which governs what the core sends to an executor), but it gives up the policy bound; flagged for the maintainer. ADR 0018 adds a backup-server collector (Proxmox Backup Server) and a NAS collector (OpenMediaVault), which are also usually read through HTTP APIs (general knowledge, **UNVERIFIED**), so this question now covers four of the six first targets.
 - **C5.9 How does a credential reach the executor?**
   - (a) Sent by the core inside each request, never stored on the executor. The vault stays the only store (ADR 0002); the credential crosses the wire every time (encrypted by SSH).
   - (b) Stored on the executor's side at enrolment, referenced by name. Fewer transfers; a second credential store outside the vault.
@@ -1165,6 +1279,7 @@ ADR 0011: "Pulling remotely (from an API or otherwise) must also be possible." A
   - (b) A mandatory base plus independent named capabilities (`scripts`, `http`, `actions`, `streams`). Precise; "level" becomes a misnomer above base.
   - *Suggested default: (b)*, keeping the word "level" for base vs extended. The maintainer should confirm the wording against ADR 0011. ⚠ ADR 0011 says "Executors declare capability levels" (§3 Settled, verbatim); (b) reads "levels" as independent capabilities above base, which may change the ADR's meaning rather than read it; (a) is the literal reading.
 - **C5.13 Scripts and "the core never sends shell".** A module script is code from the module, copied to the target. (a) Scripts are installed with the policy (pasted command), pinned by digest, and called by name like a collection; (b) scripts are sent with each request. *Suggested default: (a)*; (b) contradicts ADR 0008.
+  - Partly answered by ADR 0017 (10 Dec 2026): for collections, the core "never sends a command, an argument list or a script", so (b) is excluded for collections, and ADR 0008 already excludes it for actions. How a script reaches the target remains open with C5.5.
 
 ### 5.5 Actions, refusals, results
 
@@ -1200,6 +1315,8 @@ Proposed refusal codes (closed list, checked by the bench):
 | `protocol.malformed` | message is not valid |
 | `protocol.too_large` | over the declared size |
 | `executor.busy` | concurrency limit reached |
+
+Prototype facts (10 Dec 2026): the prototype used `policy.action_not_permitted`, `policy.param_invalid`, `protocol.malformed`, `protocol.too_large`, `protocol.unsupported_version` and `protocol.unsupported_capability` as listed. It found no code for "the local policy is missing, unreadable or invalid" and invented `executor.policy_unavailable` and `executor.policy_invalid` (with an `error` message type, distinct from `refused`). It refused fail-closed: with no valid policy, `hello` still answers and every `collect` gets that error. Refusal messages were constants; the only request data echoed was the `id`, restricted to `[A-Za-z0-9._:/-]` and 64 bytes. See C5.33.
 
 Result:
 
@@ -1247,9 +1364,11 @@ Result:
   - (d) The contract names the grant abstractly (`read:/var/log/x`, `run-as-root:[argv]`) and each executor implementation maps it to its OS.
   - *Suggested default: (d)*, with (a) and (b) as the Linux reference mapping.
 - **C5.18 Policy integrity.** (a) File permissions only (root-owned, read-only for the executor); (b) also signed by the core key, the executor refusing a policy whose signature fails. *Suggested default: (a)*: a signature does not help if root on the target is compromised, and a signature checker in shell is hard (U3). In posture 3 the question returns; see C5.19.
+  - Prototype fact (10 Dec 2026): only a digest of the policy was done (`sha256sum` in `hello`, when present); signature checking in shell was not tried, so the prototype gives no evidence on (b). ADR 0017 lists "signature" among the still-open ways a module's collections reach the target's policy.
 - **C5.19 Delegated management (posture 3): how does the core change the policy?** (a) A `policy_update` message; the executor account has write access to the policy file and the grants mechanism; (b) the core uses a second, privileged SSH key just for policy updates. *Suggested default: (b)*: the everyday key stays unprivileged even in posture 3.
 - **C5.20 Is the posture global per machine or per capability?** ADR 0008: "each machine is in one of three postures". (a) Per machine, as written; (b) per capability. *Suggested default: (a)*.
 - **C5.21 Policy format.** (a) JSON (same parser as messages); (b) a line-based format easy to grep in shell. *Suggested default: (a)*, unless U3 shows a shell executor cannot parse JSON policies; this is a large part of U3. (Review note: this depends on the U3 prototype; it is a task before it is a decision.)
+  - Prototype fact (10 Dec 2026), which settles the factual condition above for container images: a JSON policy was parsed strictly in POSIX sh by about 70 lines of awk, with no `jq`, on BusyBox ash/awk and dash/mawk. Whether a line-based format would be simpler was not measured. The format must fix what the prototype had to restrict: object keys in `[A-Za-z0-9_-]+`; no control characters in decoded policy values (a `printf` format needs `"%s\\n"`, not a JSON newline); no `\uXXXX` escapes above ASCII. The suggested default (a) stands, with those rules.
 
 ### 5.7 Logging on both sides
 
@@ -1299,6 +1418,15 @@ Result:
 
 **This is unverified.** The draft makes no claim that it works. Two specific risks for the maintainer: (1) correct JSON string escaping of arbitrary bytes (control characters, invalid UTF-8) in POSIX sh; (2) parsing a JSON policy without `jq`. A prototype against the bench is what settles U3 (open-questions.md).
 
+**Prototype result (added 10 Dec 2026).** A throwaway prototype (`prototypes/shell-executor/`) answered both risks in containers: escaping of arbitrary bytes and strict JSON parsing worked on BusyBox ash (BusyBox awk), dash (mawk) and an OpenWrt 23.05.5 x86-64 rootfs, with and without `jq` or `jsonfilter`; every test passed and every response line was checked by an independent strict parser. Its own verdict is "**feasible with conditions**":
+
+1. a byte-correct `awk` is mandatory; shell alone is not enough, and `jq` or `jsonfilter` do not replace it (weaker validators, C1.5);
+2. input is bounded only in one-request-per-session mode, or by an OS limit on the account (C5.1);
+3. command timeouts depend on `timeout(1)`, absent from the OpenWrt 23.05.5 rootfs used, and where present it kills only the direct child (C5.34);
+4. nothing ran on real small-CPU hardware or over a real Dropbear session; one request cost about 30 ms on x86 (dozens of forks), and the cost on a router is unmeasured.
+
+Not implemented: actions, scripts, HTTP, streams, signatures, grants, size negotiation. U3 stays **Unverified** in `docs/open-questions.md` until the maintainer reviews this evidence; condition 4 is the part no container can settle.
+
 **Questions.**
 
 - **C5.29 If U3 fails on JSON parsing, what gives?**
@@ -1306,12 +1434,26 @@ Result:
   - (b) The policy is pre-compiled by the core into a shell-friendly form (one line per capability) alongside the JSON; messages stay JSON.
   - (c) Drop the shell executor (ADR 0011 says the maintainer then decides again).
   - *Suggested default:* none until the prototype exists; (b) is the fallback worth prototyping. (Review note: a task, the U3 prototype, comes before this decision. Same question as `collectors-v1.md` K5.)
+  - Update (10 Dec 2026): the prototype now exists and did **not** fail on JSON parsing (§5.9): JSON stays parseable with `sh` + `awk`, without `jq` or a compiled helper. So the premise of this question did not occur in containers; (a) and (b) are not needed for parsing. The question stays open only for the conditions the prototype could not test (real hardware speed and memory, Dropbear), which `collectors-v1.md` K5 carries.
 
 #### Questions added after the review (9 Dec 2026)
 
 - **C5.30 Who writes the policy file in posture 3?** §5.6 says the file is "not writable by [the executor] except in posture 3", which is C5.19 option (a); C5.19's suggested default is (b), a second privileged key. Both shapes are listed; the choice is C5.19, and §5.6 must follow whichever is chosen.
 - **C5.31 Does a module version update re-trigger the pasted command?** (From `collectors-v1.md` KF-10.) With C5.4 (b) and C5.5 (a), a module update that changes a collection changes the target policy. (a) Yes, every changed collection needs a pasted command on every target; (b) only updates that widen `touches` need one, updates that keep or narrow it are pushed; (c) module updates never change an activated policy until the user re-enrols. ADR 0004 makes auto-update opt-in and off by default; ADR 0008 makes widening a deliberate act on the target.
-- **C5.32 Who stamps the time of an observation?** (From CF-23, previously "not numbered".) No ADR covers clock skew between targets and the core. (a) The executor stamps; the core also records receipt time; (b) the core stamps on receipt only; (c) the executor stamps and the core flags a skew above a threshold. CF-23 sketched (a); recorded here as an option, not a decision.
+- **C5.32 Who stamps the time of an observation?** (From CF-23, previously "not numbered".) No ADR covers clock skew between targets and the core. (a) The executor stamps; the core also records receipt time; (b) the core stamps on receipt only; (c) the executor stamps and the core flags a skew above a threshold. CF-23 sketched (a); recorded here as an option, not a decision. Prototype fact (10 Dec 2026): BusyBox `date -u` gives whole seconds only, so an executor-side stamp on such targets has one-second resolution.
+
+#### Questions added on 10 December 2026 (from the prototype)
+
+- **C5.33 Error codes and `run`-step result fields the contract lacks.** The prototype had to invent: an `error` message type with codes `executor.policy_unavailable` (policy missing, unreadable, not JSON, wrong version) and `executor.policy_invalid` (a capability whose description is unsafe), and, in `collected`, `exit_code`, `truncated` and a timeout outcome.
+  - (a) Add them to the contract as the prototype named them: an `error` type distinct from `refused` (a refusal is the policy's decision; an error is the executor unable to apply a policy), and `exit_code`, `truncated`, `timed_out` per `run` step.
+  - (b) Fold everything into `refused` with new codes, and put the three fields in a free `detail` object.
+  - (c) Leave them executor-specific.
+  - *Suggested default: (a)*: the core must tell "the target said no" from "the target cannot apply any policy", because they map to different states (C2.52), and (c) would make the bench unable to check them.
+- **C5.34 Command timeouts where `timeout(1)` is missing.** The prototype found no `timeout` in the OpenWrt 23.05.5 rootfs; without it a hanging command hangs the session (output volume stays capped). Where present, it kills only the direct child, and BusyBox reports exit 143 where coreutils reports 124. POSIX sh cannot kill a process group.
+  - (a) The contract requires a per-step timeout of every executor; a base-level executor that cannot enforce one must say so in `hello`, and the core then ends the session itself after a deadline.
+  - (b) The core always enforces the deadline by closing the session; executors may also enforce one.
+  - (c) No timeout rule in the contract.
+  - *Suggested default: (b)*: it holds whatever the target ships, and closing the SSH session is always in the core's hands. The `hello` flag of (a) is worth adding so the interface can say "this target cannot stop a hung command itself".
 
 ---
 
@@ -1343,6 +1485,7 @@ Result:
 - **C6.2 Where does the contract live?** (a) A `spec/` (or `contract/`) folder in this repository with Markdown text plus schemas (ADR 0013 "one repository"); (b) a separate repository. *Suggested default: (a)*, as ADR 0013 asks for one repository with a folder per component.
 - **C6.3 How long are old versions supported?** (a) The core supports the current MAJOR and the previous one; (b) only the current; (c) none promised until 1.0. *Suggested default: (c)*, stated plainly.
 - **C6.4 What does it take to reach 1.0?** (a) The three ADR 0014 collectors, the shell executor question (U3) settled, and the bench passing on all reference topologies; (b) the maintainer's call, no criterion; (c) (added after review) as (a), but the bench passing on the reference topologies for which modules exist, the others listed as not yet covered. *Suggested default: (a)* as a written criterion the maintainer can change. ⚠ Review note: as framed, (a) is unattainable for v1-era work, since C7.5 says "all-UniFi" and "closed brand" need modules nobody has written.
+  - Note (10 Dec 2026): "the three ADR 0014 collectors" in (a) is out of date. ADR 0018 adds a backup-server collector and a NAS / NFS collector, with first targets Proxmox Backup Server, OPNsense, OpenMediaVault including SnapRAID, and NFS, so that the first version detects all four drifts of ADR 0002. ADR 0018 settles what the first usable version contains, not what "1.0" of the contract requires; this question stays open.
 - **C6.5 Who may add a common type?** (a) Only a contract release (the maintainer); (b) a module may propose one, promoted later. *Suggested default: (a)*, with promotion of a widely used own type as the usual path.
 - **C6.6 Proposed shape vs suggested default on versioning.** (Added after review.) §0 says each part has "its own published schema and version"; C6.1 suggests (a), one version for everything in 0.x. Which does §0 describe? (a) §0 is rewritten to one version in 0.x; (b) §0 stands and C6.1 (b) applies from the start. This only aligns the text; the choice itself is C6.1.
 
@@ -1357,6 +1500,7 @@ Result:
 - Every feature is checked against the reference topologies (ADR 0006, Consequences).
 - Reference topologies for the bench are no-code modules (ADR 0004).
 - Acceptance cases: the four drifts of ADR 0002.
+- The first usable version detects all four drifts (ADR 0018, added 10 Dec 2026), so the four acceptance fixtures of §7.3 are first-version work, not later work.
 
 **Proposed shape.** Three benches, all black-box.
 
@@ -1392,11 +1536,13 @@ The bench runs the executor as an unprivileged account in a container or VM fixt
     { "module": "fixture.host-collector", "target": "host-1", "facts": [{ "attribute": "gateway", "value": "192.0.2.1" }] }
   ],
   "expected": {
-    "entities": [{ "match": { "identifiers": [{ "scheme": "ip_address", "value": "192.0.2.1" }] }, "coverage": "deduced", "roles": [] }],
+    "entities": [{ "match": { "identifiers": [{ "scheme": "ip_address", "value": "192.0.2.1" }] }, "coverage": "seen_from_outside", "roles": [] }],
     "findings": []
   }
 }
 ```
+
+(Changed 10 Dec 2026: the expected degree was `deduced`, which is not one of the four degrees of ADR 0006 and ADR 0019; see C2.24.)
 
 The four ADR 0002 acceptance drifts each get a fixture whose `expected.findings` contains the drift.
 
@@ -1406,7 +1552,7 @@ The four ADR 0002 acceptance drifts each get a fixture whose `expected.findings`
 - **C7.2 Does the core refuse uncertified executors or modules?** (a) Refuse; (b) accept and show "not certified"; (c) accept silently. *Suggested default: (b)*: a third party may write an executor for hardware nobody else has (ADR 0011), and refusing it would lock them out.
 - **C7.3 How is "does nothing outside `touches`" checked for code modules talking to the network?** The recording executor sees argv and files, but a module script could open sockets itself. (a) Run under a network namespace that logs and blocks undeclared destinations; (b) trust the declaration for network and check only files and commands; (c) forbid network access to scripts, allowing it only through `http` steps the executor performs. *Suggested default: (c)* for the first contract, since it makes the declaration checkable.
 - **C7.4 Topology fixtures: recorded or synthetic?** (a) Synthetic only, written by hand (ADR 0001: nothing in the shape of the maintainer's installation); (b) recorded from real devices, then anonymised and restated generically. *Suggested default: (a)*, with (b) allowed when the restatement is reviewed by the maintainer.
-- **C7.5 Which topologies first?** ADR 0014's first collectors (OPNsense, Proxmox VE, OpenWrt) fit "a firewall with VLANs" and "no hypervisor" (OpenWrt alone). (a) Start with "flat network behind an ISP box", "firewall with VLANs", "no hypervisor"; (b) all six before any feature. *Suggested default: (a)*; "all-UniFi" and "closed brand" need modules nobody has written yet.
+- **C7.5 Which topologies first?** ADR 0014's first collectors (OPNsense, Proxmox VE, OpenWrt) fit "a firewall with VLANs" and "no hypervisor" (OpenWrt alone). (a) Start with "flat network behind an ISP box", "firewall with VLANs", "no hypervisor"; (b) all six before any feature. *Suggested default: (a)*; "all-UniFi" and "closed brand" need modules nobody has written yet. Note (10 Dec 2026): with ADR 0018's added targets (Proxmox Backup Server, OpenMediaVault with SnapRAID, NFS), none of the six reference topologies names a backup server or a NAS. The drift fixtures of §7.3 need one; whether that is a seventh topology or an addition to an existing one is not settled (ADR 0006: "The list can grow").
 - **C7.6 Who runs the bench?** (a) CI in this repository for shipped modules and reference executors, and a published command for third parties; (b) third parties only. *Suggested default: (a)*. The CI must follow ADR 0016's isolation rules.
 
 ---
@@ -1415,6 +1561,8 @@ The four ADR 0002 acceptance drifts each get a fixture whose `expected.findings`
 
 Priority rule: questions that block writing the first collectors of ADR 0014 (OPNsense, Proxmox VE, OpenWrt, hardware health, freshness) come first, then what blocks the API and front end, then what can wait for acting.
 
+**Note (10 Dec 2026).** These tables are kept as written on 9 December, with rows answered since marked. ADR 0018 adds Proxmox Backup Server, OpenMediaVault with SnapRAID, and NFS to the first collectors, and puts the four drifts in the first version. The **current** ranked list, deduplicated across the three drafts and limited to what blocks the v1 collectors and the core, is §11; it supersedes these tables as an ordering (it decides nothing).
+
 ### Tier 1: blocks the first collectors
 
 Review note (9 Dec 2026): several rows below are not strictly blocking. C5.17 (grants) is empty for the proposed OpenWrt and PVE path-B policies; C3.2 (hashing) matters for third-party modules, not for the shipped first collectors; C5.25 is needed only for path B and OpenWrt. C3.13 (is the manifest in scope at all) is a prerequisite of every C3.x row. The review's own consolidated list of 25 questions (`review-of-drafts.md` §4.3) is an alternative ordering; neither ordering is decided.
@@ -1422,7 +1570,7 @@ Review note (9 Dec 2026): several rows below are not strictly blocking. C5.17 (g
 | # | Question | Suggested default |
 |---|---|---|
 | C5.8 | Who performs an HTTP API pull (OPNsense, Proxmox VE)? | An `http` capability any executor may offer; usually an executor next to the core |
-| C5.4 | What the core sends for a collection: name only, or the description? | Name and typed params only; descriptions in the target policy |
+| C5.4 | What the core sends for a collection: name only, or the description? | **Answered by ADR 0017**: name and typed params only; the target's policy holds the command |
 | C5.5 | Who installs a new collection in the policy in "observation only"? | A pasted command, first version |
 | C3.10 | How modules with code are run | As programs behind an executor; never inside the core |
 | C3.1 | Manifest file format | JSON |
@@ -1457,7 +1605,8 @@ Review note (9 Dec 2026): several rows below are not strictly blocking. C5.17 (g
 | C2.14 | Target of `managed_by` | Always an entity |
 | C2.9 / C2.10 | Origin words; imported declarations | `intended / learned / deduced` on the wire; imports count as declared |
 | C2.11 | How drift rules are expressed | Structured query plus contract operators |
-| C2.23 / C2.24 / C2.25 | Coverage of all types; a `deduced` degree; computed by the core | Yes; yes; computed (⚠ C2.23 (b) and C2.24 (b) extend ADR 0006) |
+| C2.23 / C2.24 / C2.25 | Coverage of all types; a `deduced` degree; computed by the core | C2.23 **answered by ADR 0019** (every entity); C2.24 default changed to "seen from outside" (no fifth degree, ADR 0019 "same four degrees"); computed |
+| C2.11 | Drift rule expression | Moved up: blocks the first version since ADR 0018 (§11) |
 | C4.1 / C4.2 | Query operators and cost limits | Minimal set; limits in the contract |
 | C4.3 | API authentication | Local accounts and tokens; OIDC as a module later |
 | C4.6 / C4.7 / C4.8 | MCP tool shape; untrusted marking; manifests as untrusted | Generic tools plus role actions; `untrusted` wrapper; yes |
@@ -1479,11 +1628,11 @@ Review note (9 Dec 2026): several rows below are not strictly blocking. C5.17 (g
 | C5.14 / C5.15 / C5.16 | Long actions; `requested_by`; dry run | Async progress; sent; plans in the core |
 | C5.19 / C5.20 | Delegated management mechanism; posture scope | Second privileged key; per machine |
 | C5.27 / C5.28 | Key rotation; root at enrolment | Contract action (⚠ tension with ADR 0008 observation-only posture); root once |
-| C5.13 | How scripts reach targets | Installed with the policy, by digest |
+| C5.13 | How scripts reach targets | Installed with the policy, by digest (sending them per request is excluded by ADR 0017 for collections and ADR 0008 for actions) |
 | C3.4 | Module signatures | Optional, later |
 | C3.9 | Code in front-end parts | None until O6 |
 | C5.18 / C5.24 | Policy signature; hash-chained logs | Not in base |
-| C5.29 | Fallback if U3 fails | Wait for the prototype |
+| C5.29 | Fallback if U3 fails | Prototype done: JSON parsing did not fail in containers (§5.9); real hardware untested |
 | C2.15 / C2.17 / C2.18 / C2.19 / C2.21 / C2.22 / C2.26 / C2.29 / C2.30 / C2.33 / C2.36 / C2.41 / C2.7 / C2.8 | Vocabulary and modelling details | As suggested in section 2 |
 | C4.4 / C4.5 / C5.2 / C5.3 / C5.10 / C5.11 / C7.x remaining | Transport and API details | As suggested |
 | C2.47 / C2.50 / C2.51 / C3.14 / C4.9 / C5.30 / C6.6 | Questions added after review (table vs default, Debian tiers, overloaded words, namespace, notification event, posture-3 writes, versioning text) | None suggested |
@@ -1494,12 +1643,12 @@ Review note (9 Dec 2026): several rows below are not strictly blocking. C5.17 (g
 
 Each item is a finding for the maintainer, not a correction. None of them is resolved here. Item n is cited elsewhere as **CF-n**.
 
-1. **"The core never sends shell" (ADR 0008) vs "run a described collection: run a command" (ADR 0011).** If the description travels from the core at run time, the core is sending commands. The ADRs do not say where the description lives. → C5.4, C5.5.
-2. **HTTP API pulls are not in the base level (ADR 0011), yet two of the three first collectors are API-based (ADR 0014).** ADR 0011 also says remote pulling "must also be possible" without saying who pulls, and ADR 0002 keeps the vault in the core. → C5.8, C5.9.
+1. **"The core never sends shell" (ADR 0008) vs "run a described collection: run a command" (ADR 0011).** If the description travels from the core at run time, the core is sending commands. The ADRs do not say where the description lives. → C5.4, C5.5. **Answered by ADR 0017** (10 Dec 2026): the core sends only a collection name and typed parameters; the target's local policy holds the command; "run a command" in ADR 0011 means the command the policy associates with a named collection. How collections reach the policy is still open (C5.5).
+2. **HTTP API pulls are not in the base level (ADR 0011), yet two of the three first collectors are API-based (ADR 0014).** ADR 0011 also says remote pulling "must also be possible" without saying who pulls, and ADR 0002 keeps the vault in the core. → C5.8, C5.9. Note (10 Dec 2026): with ADR 0018's additions (Proxmox Backup Server, OpenMediaVault), most first targets are likely API-based (general knowledge, **UNVERIFIED** for these two).
 3. **Four entity types (ADR 0006) vs ports, VLAN of a port and physical links in the same ADR.** Ports need identity for physical links to have endpoints. → C2.1.
 4. **"Link" means two things.** ADR 0006 and the glossary use "link" for any relationship and "physical link" for cables; RFC 8345 uses "link" for the latter only (vocabulary-mapping caution 2). ADR 0005 lists "links" among manifest declarations, which inherits the ambiguity. → C2.13.
 5. **"Managed by" points to "the module or controller" (ADR 0006)** while ADR 0004 forbids naming modules. A data relationship to a module ties inventory data to module identity. → C2.14.
-6. **Coverage degree is defined for equipment only (ADR 0006)**, and none of its four degrees covers **deduced** entities, which the same ADR allows. → C2.23, C2.24.
+6. **Coverage degree is defined for equipment only (ADR 0006)**, and none of its four degrees covers **deduced** entities, which the same ADR allows. → C2.23, C2.24. First half **answered by ADR 0019** (10 Dec 2026): every entity has a coverage degree. The deduced half stays open (C2.24); ADR 0019's "same four degrees" now weighs against a fifth degree.
 7. **ADR 0003's three dates cannot express the usual meaning of "8 months behind"**, which needs the publication date of the first newer version. → C2.37.
 8. **ADR 0003 requires the latest version "on the same release channel"** but no ADR defines what a channel is or how two channels are compared ("never offered a beta" needs an ordering). → C2.38.
 9. **ADR 0005 says "the manifest format is out of scope for the first cycle"**; ADR 0016 closes that cycle. Whether the manifest is now in scope is not stated by any ADR. → C3.13.
@@ -1509,14 +1658,20 @@ Each item is a finding for the maintainer, not a correction. None of them is res
 13. **ADR 0011 "capability levels", with "higher levels (scripts, actions, stream listening)" called optional**: it is unclear whether they are ordered. An executor that only listens to syslog would otherwise have to implement actions. → C5.12.
 14. **ADR 0011 "structured text, no mandatory SDK" plus ADR 0013 "messages are in JSON"** make the shell executor depend on JSON escaping and parsing in POSIX shell: this is the real content of U3 and should be named as such in `open-questions.md`. → C5.29.
 15. **ADR 0011 "nothing of the contract travels in clear"** vs **"this exchange travels in clear on the network"** for module-to-service traffic. Not a contradiction (ADR 0011 separates the two), but the contract must define where the boundary sits: an HTTP step executed *by an executor* is part of the contract's execution yet carries service traffic. → C5.10.
-16. **ADR 0014 requires "authentication"**, but no ADR says of whom (UI users, API clients, the MCP) or how. → C4.3.
+16. **ADR 0014 requires "authentication"**, but no ADR says of whom (UI users, API clients, the MCP) or how. → C4.3. Partly answered by ADR 0018 (10 Dec 2026): it is "the login of the Portulan interface itself". How, and whether API clients and the MCP use the same accounts, stays open.
 17. **ADR 0002 "each module's availability state"** is per module; a module reading several targets needs a state per target. → C2.34.
-18. **ADR 0004 says modules arrive "by a link to a repository"**, while ADR 0016 forbids git dependencies for the Rust build. Not a contradiction (different scope: runtime modules vs build dependencies), but the module hash scheme must cover repository links. → C3.2.
+18. **ADR 0004 says modules arrive "by a link to a repository"**, while ADR 0016 forbids git dependencies for the Rust build. Not a contradiction (different scope: runtime modules vs build dependencies), but the module hash scheme must cover repository links. → C3.2. Note (10 Dec 2026): ADR 0021 adds two build-time rules for the Rust workspace: the audit fails on any `[patch]` or `[replace]` section in a `Cargo.toml` (exceptions decided by the maintainer), and the fetch step blocks yanked crates. Like ADR 0016, these govern build dependencies, not runtime modules; no draft question depended on them. Whether runtime modules need an analogue (e.g. a module version withdrawn by its author, as a yanked crate is) is not raised by any ADR and is not asked here.
 19. **Identity of the core towards executors** is not covered by any ADR: the executor trusts whoever holds the SSH key. If the core's key leaks, the target policy is the only bound, which is ADR 0008's intent; but how a user revokes a core key is not described. Related to C5.26, C5.27.
 20. **ADR 0009's MCP "can do only what the user has already decided"** does not say whether module-written text (action descriptions) may become MCP tool descriptions. That is a steering channel separate from equipment text (O14). → C4.6, C4.8.
 21. **ADR 0006 roles carry "standard actions" from the first version, but ADR 0014 does not act** and U1 (feasibility of operations) is unverified. Standard actions designed now cannot be tested. → C2.20.
 22. **Missing: notification.** ADR 0003 asks Portulan to "notify" on lag, ADR 0004 lists notification targets as modules, but nothing defines the event a notification module consumes. A finding / event type will be needed in the data model; this draft only sketches SSE events (§4.1). → C4.9.
 23. **Missing: time.** No ADR covers clock skew between targets and the core. Observation timestamps from a router with a wrong clock would corrupt time series. The contract should say whose clock stamps a measure (proposal: the executor stamps, the core also records receipt time). → C5.32 (numbered after review).
+24. (Added 10 Dec 2026.) **ADR 0020 calls a stale source "a warning"**, yet its worst-state order ranks `stale` below `warning` as a separate step. Whether a stale source counts in the "needs attention" block (alerts plus warnings) depends on which line wins. ADR 0020 also names `unreachable` in the order but does not say whether it is counted in "needs attention". → C2.52.
+25. (Added 10 Dec 2026.) **ADR 0020's default Home shows "WAN throughput"**, but no common measure, no notion of a WAN interface and no identified v1 source exist for it. → C2.57.
+26. (Added 10 Dec 2026.) **ADR 0018 names "NFS" as a first target next to OpenMediaVault.** It does not say whether "NFS" means a generic NFS server (any Linux host exporting shares) or the NFS exports of the OpenMediaVault NAS. → `collectors-v1.md` K27.
+27. (Added 10 Dec 2026.) **Drift 3 ("a storage pool that no backup covers") and SnapRAID.** ADR 0018 includes SnapRAID with OpenMediaVault. SnapRAID computes parity; whether a pool protected only by parity counts as "covered" for drift 3 is not stated. → `collectors-v1.md` K29.
+28. (Added 10 Dec 2026.) **None of the six reference topologies of ADR 0006 contains a backup server or a NAS**, while ADR 0018 makes drifts 1–3, which need them, first-version acceptance cases. → C7.5.
+29. (Added 10 Dec 2026.) **ADR 0019 says "every entity"** but its examples cover equipment, guests and services only; a network's degree, and the degree of an entity known only through its manager's module, are not described. → C2.54.
 
 ---
 
@@ -1555,6 +1710,10 @@ Per CLAUDE.md §3 and ADR 0010. Everything here is Proposed; rank is the CLAUDE.
 | source state | `available / degraded / unreachable / refused / error / disabled / pending` | PDM usage, extended | 4 / 5 | |
 | operation, plan | `operation` | TOSCA 2.0 (operation, workflow) | 3 | out of scope until acting |
 | manual step | `manual_step` | Portulan | 5 (flag) | |
+| severity of a finding (added 10 Dec 2026) | `alert / warning / information` | ADR 0020 wording (open-source usage to check) | 4 / 5 | see C2.58 |
+| stale (added 10 Dec 2026) | `stale` | ADR 0020 wording: "it answers, but its data is old" | 4 | see C2.36, C2.52 |
+| service run state (added 10 Dec 2026) | `service.run_state`: `running / stopped / unknown` | open-source usage, not looked up | 4 | see §2.13 |
+| administration page (added 10 Dec 2026) | `service.admin_url` | ADR 0020 wording | 5 (flag) | see C2.55, C2.56 |
 
 ---
 
