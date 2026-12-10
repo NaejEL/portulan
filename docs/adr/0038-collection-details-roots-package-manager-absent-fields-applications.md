@@ -24,3 +24,7 @@ Six points raised while the first collector specifications were written had no d
 - A latest version read from the package manager is as old as the target's last index refresh. The collector says so; it does not hide it.
 - Shipping an application module whose key is not read-only departs from ADR 0024's read-only rule for that module only, and the user sees it before activating.
 - Open question O26 is closed.
+
+## Amendment (10 December 2026)
+
+Asked where the public root certificates come from, the maintainer chose "Celles du système" ("the system's"). The root set is the certificate bundle installed on the core's host, read from a file. No root set is compiled into Portulan.

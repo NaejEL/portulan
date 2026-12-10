@@ -1,6 +1,6 @@
 # SPEC — Rust supply-chain safeguards (ADR 0013) on an empty workspace
 
-Status: APPROVED
+Status: DELIVERED
 Blocking questions: none
 Files scope: Cargo.toml, Cargo.lock, rust-toolchain.toml, .cargo/config.toml, deny.toml, core/**, tools/supply-chain/**, docs/supply-chain.md, docs/open-questions.md, README.md, .gitignore
 Depends on: none

@@ -308,3 +308,4 @@ Priority: 4
   - (c) `rustls-native-certs`, which finds the system store itself (more packages, UNVERIFIED).
 
   Default: (a). It adds no data dependency, it is replaceable in tests by construction, and the host's own updates keep it current. If (a) cannot be built from the locked crates within ADR 0016's rules, the Builder stops and reports.
+  Answer: (a), decided by the maintainer on 10 December 2026 ("Celles du système"). Recorded in ADR 0038.
