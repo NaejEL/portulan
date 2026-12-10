@@ -33,4 +33,4 @@ Everyone from the enthusiast to the sysadmin. Users don't need to be expert sysa
 
 ## Licence
 
-[AGPL-3.0](LICENSE) (ADR 0001).
+[AGPL-3.0-or-later](LICENSE) (ADR 0001, ADR 0016).

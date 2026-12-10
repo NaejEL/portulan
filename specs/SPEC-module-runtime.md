@@ -149,12 +149,12 @@ Priority: 5
     - a package that `yaml-rust2` resolves to, listed by name in the dependency table of `docs/supply-chain.md`. ADR 0031 records the measurement: about 12 packages beyond `serde`. If the resolved list is longer than 15 packages, the Builder stops and reports instead of committing the lockfile.
   - Each added package has `source = "registry+https://github.com/rust-lang/crates.io-index"` and a `checksum` line.
   - `git diff <base> -- deny.toml` is empty.
-  - On a fresh clone of the branch, `bash tools/supply-chain/fetch.sh` exits 0 and prints `yanked check: PASS`.
+  - `bash tools/supply-chain/fetch.sh` exits 0 and prints `yanked check: PASS` (`check-all.sh` repeats the fetch on a fresh clone in its own AC5).
 - [ ] AC3 — **Supply-chain checks still pass.**
-  - `bash tools/supply-chain/check-all.sh` exits 0, and every `AC<n>` and `PY-AC<n>` line reads PASS.
+  - `bash tools/supply-chain/check-all.sh` exits 0, and its last line is `check-all: PASS`.
   - In `check-all.sh`, `git diff <base>` changes only the dependency set asserted by `ac1` (adding `rquickjs` and `yaml-rust2`) and that check's label.
 - [ ] AC4 — **QuickJS is compiled offline in the container.**
-  - `<build-log>` contains a `Compiling rquickjs-sys` line after the `isolation probe: PASS` line.
+  - `.cache/logs/build-root.log`, which `check-all.sh` writes after it has emptied the target volume, contains a `Compiling rquickjs-sys` line after the `isolation probe: PASS` line. (`<build-log>` of a second build shows no such line, because the target volume is kept between builds.)
   - `<build-log>` contains no `Downloading` or `Updating` line.
   - If the C build fails in the container for any reason, the Builder stops and reports, and does not edit the Dockerfile (Q17).
 - [ ] AC5 — **No unsafe, no lint bypass.**
@@ -199,7 +199,8 @@ Priority: 5
     - a JSON Pointer without a leading `/`;
     - a pointer containing `~2`;
     - a mapped measure or state that the collection's `returns` does not declare;
-    - a mapped state whose raw value is not one of the words the manifest maps.
+    - a `words` entry whose target is not one of the words the state declares.
+  - At run time, a raw value that has no entry in `words` is not a load refusal: the collection ends in the outcome `input_invalid`.
   - A `returns` unit outside the closed unit list of SPEC-core-model-and-collector-output gives `returns_invalid`. So does a value type outside that spec's Q25 list, and a name that does not follow its grammar.
 - [ ] AC30 — **The loader knows no name.** Test `loader_holds_no_name_list` passes.
   - A module built by the test declares, in `returns`, a measure, a state with two words, a dataset with three fields, a link type and an identifier scheme whose names appear nowhere in `core/src/` (the test searches the source files for each of them).
@@ -210,7 +211,7 @@ Priority: 5
   - An `http` request whose `{method, path}` pair is absent from `touches.http` gives `touches_incomplete`. The same path listed there with another method also gives `touches_incomplete`.
   - The listing entry of a loaded module gives, for each collection, its request kind and, for `http`, its method.
   - The loader holds no list of accepted methods: a module built by the test with a method word that appears nowhere in `core/src/` is `loaded`. Loading sends nothing. Whether a declared method is accepted is not the loader's matter (ADR 0034).
-  - **Opt-in list (ADR 0037).** The listing entry of a loaded module has `opt_in_methods`: the distinct methods of `touches.http` other than `GET`, sorted. It is empty for a module whose requests are all `GET`, `read_file` or `run`. A module built by the test with `GET` and `POST` requests gives exactly `["POST"]`. `GET` is the only method word in `core/src/` (grep), and it appears only where this list is computed.
+  - **Opt-in list (ADR 0037).** The listing entry of a loaded module has `opt_in_methods`: the distinct methods of `touches.http` other than `GET`, sorted. It is empty for a module whose requests are all `GET`, `read_file` or `run`. A module built by the test with `GET` and `POST` requests gives exactly `["POST"]`. In the runtime's own source files (not the HTTP server that SPEC-login-and-local-accounts later adds under `core/src/http/`), `grep -En '\b(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)\b'` finds only `GET`, and only where this list is computed.
 - [ ] AC13 — **What a mapping produces.** Test `mapping_produces_collector_output` passes. It runs the example module's declarative collection on its recorded answers and asserts the following:
   - the output passes the strict collector-output deserialiser;
   - every wrapped string is an envelope with `provenance` `{"module": "example_appliance", "collection": "<name>"}`;
@@ -296,10 +297,16 @@ Priority: 5
   - IPv4 addresses in RFC 5737 ranges;
   - IPv6 addresses in RFC 3849 ranges;
   - MAC addresses under `00:00:5e:00:53:`;
-  - host names under `.example`, `.test` or `.invalid`.
+  - host names under `.example`, `.test` or `.invalid`, or the names `example.com`, `example.net` and `example.org` and names under them (RFC 2606, as SPEC-core-model-and-collector-output AC19 allows).
 
   The example's manifest `description` states that the appliance is fictional.
 - [ ] AC33 — **Static checks, once for every module (Q25).** Test `every_module_passes_static_checks` passes. It calls the Rust function `static_check(<module dir>)` on every immediate subdirectory of `modules/` (when that directory exists) and on the example module, and each call returns no finding. The test names no module: `grep -n "example_appliance" core/tests/every_module_passes_static_checks.rs` finds only the one path of the example module. It prints, per module, one line `<module>: methods <sorted list>; opt-in <sorted list>`.
+- [ ] AC39 — **The tests of every module run in the offline build.** Test `every_module_passes_its_tests` passes. It runs the built binary's `module test` on each immediate subdirectory of `modules/` (when that directory exists) and on the example module, with the child's output written to the test's own standard error, so that it reaches `<build-log>` even when the test passes. `<build-log>` then holds one line `PASS <module> <test name>` per JavaScript test and one line `module test: PASS <module> (<n> tests)` per module. The test names no module. The collector specifications rely on this: they add directories under `modules/` and nothing else. The line of AC33 is printed the same way.
+- [ ] AC40 — **What a script receives (Q28).** Test `script_input_carries_parameters_and_items` passes, on a module built by the test with an arranged `CollectionRunner`.
+  - `input.parameters` holds the checked parameter values of the collection the function serves, and `{}` when it declares none. `t.collect(collection, {…, parameters})` sets them in a test; values that do not match the declaration fail the test with `request_parameters_invalid`.
+  - `input.items` and the `items` of a `host.collect` result are the executor's items, each `{value}` plus `path` when the executor gives one, in the executor's order. `input.text` is the `value` of the single item when there is exactly one, and absent otherwise; `json` likewise.
+  - A recorded answer may hold `items` in place of `text` or `json`. An answer with zero items reaches the script as `items: []`; it is not a failure.
+  - Every `value` and `path` is wrapped as untrusted text, like `text` (ADR 0028).
 - [ ] AC34 — **Each static check is shown to fail.** Test `static_check_findings` passes. For each code below, a module built by the test in a temporary directory gives exactly that finding, and the example module with nothing changed gives none:
   - `module_not_loaded`: the manifest does not load (the finding carries the loader's refusal code);
   - `collection_without_recorded_answer`: a declared collection that no recorded answer names in `about.collection`;
@@ -314,6 +321,12 @@ Priority: 5
   - When the collection's own request is truncated or timed out, the script function is not called and the outcome is `answer_truncated` or `answer_timed_out`.
   - `exit_code` reaches the script as an integer, in `input.exit_code` and in the object `host.collect` returns, when the runner gives one; the key is absent otherwise. A non-zero exit code alone is not a failure.
 - [ ] AC37 — **A credential that is not read-only is declared and shown (ADR 0038, Q26).** Test `credential_read_only_marker` passes. Each entry of `touches.credentials` has a `kind` (a string) and an optional boolean `read_only`, `true` when absent. A value that is not a boolean gives `manifest_invalid`. The listing entry of a loaded module gives, for each credential, its `kind` and its `read_only` value; a module built by the test with `read_only: false` is `loaded` and listed with `read_only: false`.
+- [ ] AC38 — **Keys that later specifications read (Q27).** Test `manifest_keys_for_later_specs` passes, on modules built by the test.
+  - **Credential header.** An entry of `touches.credentials` may carry `header`: `{name, prefix, form}`, with `prefix` optional. `form` other than `value` or `basic`, a `name` that is not an RFC 9110 field name, or an unknown key gives `manifest_invalid`. The listing gives the header of each credential.
+  - **Internet destinations.** `touches.internet` is a list of `{name, base_url}`. A `base_url` that does not start with `https://`, a `name` outside the module-name grammar, or two entries with one name give `manifest_invalid`.
+  - **Destination of a request.** An `http` request may carry `destination`. A value that names no entry of `touches.internet` gives `touches_incomplete`. The entry of `touches.http` for that request carries the same `destination`; without it the module is refused with `touches_incomplete`.
+  - **Interval and staleness.** `60s`, `15min`, `6h` and `1d` load as `interval` and as `stale_after`. `0s`, `5s` (under the floor), `8d` (over the ceiling), `1.5h`, `60`, `60 s`, `1w` and `-1h` give `manifest_invalid`. `interval` on a `request_only` collection gives `collection_invalid`. The listing gives both values for each collection that declares them.
+  - **No effect here.** The loader sends nothing and schedules nothing: with an arranged `CollectionRunner` that records every request, loading these modules records none.
 - [ ] AC27 — **The example covers both paths.** The example module meets all of these:
   - its manifest is `manifest.yaml`;
   - it has exactly three collections: one served by `map`, one served by its script, and one `request_only`;
@@ -375,9 +388,10 @@ Priority: 5
 ## Open questions
 
 - Q1 — *(Answered by ADR 0031: the core reads YAML with `yaml-rust2`.)*
+  Answer: given by ADR 0031: the core reads YAML with `yaml-rust2`.
 - Q2 — **Manifest file name, key set and refusal codes.** ADR 0022 leaves the format to the contract.
 
-  Default:
+  Default: every point of the list below.
   - **File.** `manifest.yaml` or `manifest.json` (both present gives `manifest_ambiguous`). Size cap 256 KiB.
   - **Top-level keys:**
     - `manifest_version` (integer, `1`);
@@ -386,7 +400,7 @@ Priority: 5
     - `description`;
     - `script` (optional, a plain file name ending in `.js`);
     - `coverage` (a map from entity type to coverage degree, using SPEC-core-model-and-collector-output's wire values);
-    - `touches` (`files_read`, `commands_run`, `http`, `credentials`, `installs`: see Q5 and Q23);
+    - `touches` (`files_read`, `commands_run`, `http`, `credentials`, `installs`, `internet`: see Q5, Q23 and Q27);
     - `collections`.
   - **Refusal codes:**
     - `manifest_missing`, `manifest_ambiguous`, `manifest_unreadable`, `manifest_invalid`;
@@ -396,20 +410,24 @@ Priority: 5
     - `script_missing`, `script_does_not_compile`, `script_missing_function`.
 
   All in snake_case, following the core-model spec's casing.
-- Q3 — **Module name and discovery.** Default:
+- Q3 — **Module name and discovery.**
+  Default: every point of the list below.
   - The name matches `[a-z][a-z0-9_]{0,47}`, has no double underscore, and equals the directory name.
   - The loader takes a shipped root and a third-party root. Each immediate subdirectory is one module. Entries whose name starts with `.` and plain files are skipped.
   - A manifest or script that is a symbolic link is refused (AC11).
   - The listing is sorted by origin (shipped first), then by name.
 - Q4 — *(Answered by ADR 0032: the shipped module wins, and the third-party module is refused with `name_collision` because the name is already taken. This reserves a name; it is not a privilege in ADR 0004's sense. AC10 tests it.)*
-- Q5 — **Collection description.** Default: each collection has these keys:
+  Answer: given by ADR 0032: the shipped module wins, and the third-party module is refused with `name_collision` because the name is already taken. This reserves a name; it is not a privilege in ADR 0004's sense. AC10 tests it.
+- Q5 — **Collection description.**
+  Default: each collection has these keys:
   - `name`, in the module-name grammar;
   - `capability`: `base` or `http` (ADR 0025);
   - `request`: exactly one of `read_file` (absolute path), `run` (argv array) or `http` (`{method, path}`: `method` matches `[A-Z]{1,16}`, the method token of RFC 9110 in upper case; `path` starts with `/`). The manifest states the method of every `http` request (ADR 0034). The loader checks its form only (Q22);
   - `extract`: one of `whole`, `line`, `field`, `key_value` (ADR 0025), with arguments checked for type only;
   - `decode`: `json` or `text`;
+  - `interval` and `stale_after`, both optional (Q27);
   - `parameters`: a list of `{name, type}`, with `type` one of `integer` and `string` with a pattern (the two types SPEC-shell-executor and SPEC-http-executor validate). ADR 0017 makes typed parameters part of every collection request;
-  - `returns`: `measures` (name and unit), `states` (name, type, and the words of a `word`), `datasets` (name and fields, each with a type and, for a `quantity`, a unit), `links` (types), `identifier_schemes` (those beyond ADR 0006's five) and `software` (levels);
+  - `returns`: `measures` (name and unit), `states` (name, type, and the words of a `word`), `datasets` (name and fields, each with a type and, for a `quantity`, a unit, and for a `word`, its words), `links` (types), `identifier_schemes` (those beyond ADR 0006's five) and `software` (levels);
   - exactly one of:
     - `map` (declarative, Q6);
     - service by the script function of the same name (Q7);
@@ -419,7 +437,8 @@ Priority: 5
   - Each request must appear in `touches`, or the module is refused with `touches_incomplete`.
   - When a script requests a collection, the script gives the parameter values (Q20). When the core schedules a collection, its caller gives them; where they come from (for example the target's enrolment) is out of scope.
   - ADR 0022's wording is kept: the manifest declares the named collections and what each returns. A script function produces the output of the collection it is named after, and may request other declared collections to do so.
-- Q6 — **Mapping forms.** Default: `map` accepts exactly these keys:
+- Q6 — **Mapping forms.**
+  Default: `map` accepts exactly these keys:
   - `entity_type`;
   - `name`: `{from}`;
   - `identifiers`: a list of `{scheme, from}`;
@@ -433,7 +452,8 @@ Priority: 5
   - Absent values are listed in `not_provided`. A wrong JSON type gives `input_invalid`.
   - Mapping requires `decode: json`. Arrays (and therefore records and links), arithmetic and text decoding go to the script.
   - Adding a form takes a spec change. This is how the set stays fixed and never becomes a query language (ADR 0027).
-- Q7 — **Script contract and outcomes.** Default:
+- Q7 — **Script contract and outcomes.**
+  Default: every point of the list below.
   - The script assigns `exports.<collection name> = function (host, input)`.
   - `input` is the answer of the collection's own request: `{text}` for `decode: text`, or `{text, json}` for `decode: json`, plus `exit_code` when the executor reports one (Q24).
   - The function may call `host.collect(name, parameters)` (ADR 0032, Q20). The call is synchronous and returns one of:
@@ -445,14 +465,17 @@ Priority: 5
   - The function returns `{entities: [...]}`, with `links` when it has some, synchronously. A Promise gives `output_invalid`.
   - Envelopes come from `host.untrusted`. Provenance that does not match is `output_invalid`. Text taken from a requested answer is wrapped the same way, with the provenance of the collection the function serves.
   - **Outcomes**, a closed list: `ok`, `input_invalid`, `output_invalid`, `script_failed`, `script_timeout`, `script_memory_exceeded`, `request_undeclared`, `request_parameters_invalid`, `request_limit_exceeded`, `answer_truncated`, `answer_timed_out` (the last two: Q24).
-- Q8 — **Host API.** Default: exactly `untrusted(text)`, `collect(name, parameters)` (ADR 0032, Q7), `collected_at` (an RFC 3339 UTC string), `module` and `collection` (plain names), with `host` frozen. No logging function. A log channel can be added later by decision.
-- Q9 — **Globals.** Default:
+- Q8 — **Host API.**
+  Default: exactly `untrusted(text)`, `collect(name, parameters)` (ADR 0032, Q7), `collected_at` (an RFC 3339 UTC string), `module` and `collection` (plain names), with `host` frozen. No logging function. A log channel can be added later by decision.
+- Q9 — **Globals.**
+  Default: every point of the list below.
   - The ECMAScript built-ins that QuickJS defines, minus `Math.random`.
   - `Date.now()` and an argument-less `new Date()` return `collected_at`.
   - `eval` and `Function` are kept, since they do no I/O.
   - No `std` or `os` module, no `print`, no `console`, no module loader.
   - The exact list is written in `docs/modules.md`.
-- Q10 — **Bound values.** Default:
+- Q10 — **Bound values.**
+  Default: every point of the list below.
   - 32 MiB heap per call;
   - 512 KiB stack;
   - 2 s per call and at load, counting the script's own time only: the time `host.collect` spends waiting for an answer is excluded;
@@ -465,10 +488,12 @@ Priority: 5
   - (b) a child process of the same binary per call, with OS limits.
 
   Default: (a) for this spec. The vault-exposure risk is recorded, and (b) is left for the maintainer.
-- Q12 — **Binary and subcommand.** Default:
+- Q12 — **Binary and subcommand.**
+  Default: every point of the list below.
   - A `[[bin]]` target `portulan` in `core/`, with argument parsing in the standard library (no new crate).
   - `portulan module test <dir>` prints one line per test, then a summary, and exits 0 only if at least one test ran and all passed.
-- Q13 — **Test API.** Default: the global `test(name, fn)`, and `t` with exactly these members:
+- Q13 — **Test API.**
+  Default: the global `test(name, fn)`, and `t` with exactly these members:
   - `collect(collection, input)`, where `input` is `{testdata}`, `{text}` or `{json}` plus an optional `collected_at` and an optional `exit_code`. It is the answer of the collection's own request;
   - `answer(collection, parameters, answer)`, which arranges what `host.collect(collection, parameters)` returns during this test. `answer` is exactly one of `{testdata}`, `{text}`, `{json}`, `{refused: <code>}` or `{failed: <code>}`; the first three take an optional `exit_code`. Parameters are matched by deep equality;
   - `requests()`, the requests made since the test began, in order, each as `{collection, parameters}`;
@@ -478,16 +503,23 @@ Priority: 5
   - `fail(message)`.
 
   `collect` returns `{outcome, output, error}`. `testdata` is a file name in the module's `testdata/` directory. A request with no arranged answer fails the test (`answer_not_arranged`): tests are fully offline.
-- Q14 — **Recorded answer format in `testdata/`.** Default: JSON `{"about": {"collection": "<collection name>", "synthesised": <bool>, "source": "<text>"}, "text": "<raw>"}` or `{"about": …, "json": <value>}`, with an optional `exit_code`. `about.collection` names the declared collection whose request this file answers (AC33, AC34). A file under `testdata/` with no `about` key (an index, an expected document) is not a recorded answer. The runner gives `json` to the collection as its serialised text.
-- Q15 — **Locations.** Default:
+- Q14 — **Recorded answer format in `testdata/`.**
+  Default: JSON `{"about": {"collection": "<collection name>", "synthesised": <bool>, "source": "<text>"}, "text": "<raw>"}` or `{"about": …, "json": <value>}`, with an optional `exit_code`. `about.collection` names the declared collection whose request this file answers (AC33, AC34). A file under `testdata/` with no `about` key (an index, an expected document) is not a recorded answer. The runner gives `json` to the collection as its serialised text.
+- Q15 — **Locations.**
+  Default: every point of the list below.
   - the example module and the refusal modules live under `core/tests/modules/`. That avoids the string "fixture" (`ac15`) and keeps them out of any shipped root;
   - no `modules/` directory is created by this spec;
   - the author's guide is `docs/modules.md`.
-- Q16 — **What "Rust code" means.** Default: any file whose name ends in `.rs` (any letter case), or is named `Cargo.toml` or `Cargo.lock`.
-- Q17 — **The C build fails in the image.** The pinned image has `cc`, `gcc` and `ar` (ADR 0030), so this is not expected. Default if it happens anyway: the Builder stops and reports. Changing the build image is a supply-chain decision for the maintainer (ADR 0016).
-- Q18 — **Lockfile update.** Default: the documented command of SPEC-core-model-and-collector-output Q3 (cargo resolution in the supply-chain image, with network and no secrets), then `fetch.sh`, so that the yanked check covers the new packages.
-- Q19 — **Vocabulary.** Default: no change to `docs/glossary.md`. "Manifest", "collection", "coverage degree" and "provenance" come from the ADRs. "Host" and "JSON Pointer" are the common open-source or IETF terms. A Builder who needs a new Portulan term stops and reports.
+- Q16 — **What "Rust code" means.**
+  Default: any file whose name ends in `.rs` (any letter case), or is named `Cargo.toml` or `Cargo.lock`.
+- Q17 — **The C build fails in the image.** The pinned image has `cc`, `gcc` and `ar` (ADR 0030), so this is not expected.
+  Default: if it happens anyway, the Builder stops and reports. Changing the build image is a supply-chain decision for the maintainer (ADR 0016).
+- Q18 — **Lockfile update.**
+  Default: the documented command of SPEC-core-model-and-collector-output Q3 (cargo resolution in the supply-chain image, with network and no secrets), then `fetch.sh`, so that the yanked check covers the new packages.
+- Q19 — **Vocabulary.**
+  Default: no change to `docs/glossary.md`. "Manifest", "collection", "coverage degree" and "provenance" come from the ADRs. "Host" and "JSON Pointer" are the common open-source or IETF terms. A Builder who needs a new Portulan term stops and reports.
 - Q20 — **Does a script only transform, or may it also ask?** *(Answered by ADR 0032: "A script may request collections, through the host." O21 is closed.)* What this spec proposes on top of the decision:
+  Answer: given by ADR 0032: "A script may request collections, through the host." O21 is closed.
   - **The function.** `host.collect(name, parameters)`, as Q7 describes. It is the only host function that reaches outside the engine.
   - **The Rust interface.** The runtime does not run executors. Its caller supplies an implementation of:
 
@@ -505,19 +537,37 @@ Priority: 5
     `Parameters` holds the values already checked against the manifest. The runtime calls `run` only for a collection the module's manifest declares. Production wires this interface to the executors, so that every request goes "through the executor and its local policy" (ADR 0032); that wiring is out of scope. Tests and `portulan module test` use an arranged implementation.
   - **Relation between functions and collections.** Every collection keeps exactly one request. A script function serves the collection it is named after, receives the answer of that collection's own request, and may request others. A collection that only feeds a script is `request_only` (Q5). Requesting a collection never runs a script, so there is no recursion.
   - **What else of a result reaches the script:** see Q24.
-- Q21 — **Shared names** (ADR 0005 "common types"). Default: this spec fixes none, as SPEC-core-model-and-collector-output Q26 says. The loader treats a common name and a module's own name alike.
+- Q21 — **Shared names** (ADR 0005 "common types").
+  Default: this spec fixes none, as SPEC-core-model-and-collector-output Q26 says. The loader treats a common name and a module's own name alike.
 - Q22 — **Request methods.** *(Answered by ADR 0037: "The module's manifest declares the request methods it uses." "Anything beyond GET is an explicit opt-in by the user, in the front end." Open question O24 is closed.)* What this spec does with it: the manifest declares the method of each `http` request; `touches.http` lists each `{method, path}` pair; the loader checks the method's form only; the listing gives the declared methods and `opt_in_methods`, the methods other than `GET` (AC32). The activation screen, the stored opt-in and the policy are other specs' work. The maintainer's first sentence said "GET/POST/UPDATE etc."; "UPDATE" is not an HTTP method and what it meant was not said. The closed list of methods is the http executor's (ADR 0037), not this spec's.
+  Answer: given by ADR 0037: "The module's manifest declares the request methods it uses." "Anything beyond GET is an explicit opt-in by the user, in the front end." Open question O24 is closed.
 
 - Q23 — **Where does a manifest declare what its enrolment installs on a target?** ADR 0004: "The manifest declares everything the module touches, and the user sees it before activating the module." ADR 0026 limits sudo "to exact commands". A sudo rule or an access-control file placed on the target had no key in `touches`. SPEC-executor-side-collectors raises it (its Q28).
 
   Default: `touches.installs`, a list of `{path, content}`. `path` is an absolute path on the target; `content` is the exact text the enrolment writes or appends there, a plain string of at most 4 KiB. The loader checks the types only. A `read_file` or `run` request is still declared in `files_read` or `commands_run`. Generating the enrolment command is out of scope.
 - Q24 — **What else of an executor's result reaches the script?** ADR 0036 fixes the result fields: `exit_code`, `truncated`, `timed_out`, `started_at`, `duration_ms`. No ADR says which of them a script sees.
 
-  Default:
+  Default: every point of the list below.
   - `truncated` and `timed_out` never reach a script as a flag it could forget to read. The runtime turns such a result into a failure (`answer_truncated`, `answer_timed_out`), so a script never parses a cut answer as if it were whole (ADR 0036: "never presented as complete").
   - `exit_code` is passed as an integer when the executor reports one. Some commands return a meaningful non-zero code together with valid output, and only the module knows how to read it.
   - `started_at` and `duration_ms` are not passed.
 - Q25 — **Where do the checks that apply to every module run?** The collector specifications need static checks that a module's JavaScript tests cannot do with a closed test API (listing files, reading the manifest). Options: (a) more test functions; (b) one repository test in `core/`, written once for every module; (c) drop the checks.
 
   Default: (b) for what applies to every module, since a third-party module deserves the same checks: the Rust function `static_check(<module dir>)`, the test `every_module_passes_static_checks` (AC33, AC34), and the same function behind `portulan module test`, which reports a finding as a failure. For what is specific to one module, the single addition `t.manifest()` (Q13, AC35). A check that needs anything else (the list of `testdata/` files, a second file of the module) is written against `static_check`, by a change to this spec, not in a module.
-- Q26 — **Marking a credential that is not read-only.** ADR 0038: an application that has no read-only key "is still delivered, with a visible warning". SPEC-application-modules needs the manifest to say so. Default: each entry of `touches.credentials` carries an optional boolean `read_only` (default `true`); the listing shows it (AC37). The loader judges nothing: showing the warning before activation is the front end's matter (out of scope, like the rest of `touches`).
+- Q26 — **Marking a credential that is not read-only.** ADR 0038: an application that has no read-only key "is still delivered, with a visible warning". SPEC-application-modules needs the manifest to say so.
+  Default: each entry of `touches.credentials` carries an optional boolean `read_only` (default `true`); the listing shows it (AC37). The loader judges nothing: showing the warning before activation is the front end's matter (out of scope, like the rest of `touches`).
+- Q27 — **Manifest keys that later specifications read.** The loader refuses unknown keys (AC7), and the collector modules are built before the specifications that use these keys. They are therefore defined here, once. The loader checks their form and gives them no effect.
+
+  Default: every point of the list below.
+  - **Credential header** (read by SPEC-policy-generation-and-enrolment, to write the http executor's policy). An entry of `touches.credentials` may carry `header`: `name` (an RFC 9110 field name), an optional `prefix` (a string placed before the value), and `form`, either `value` (the credential as it is) or `basic` (the Basic scheme of RFC 7617 over a key and a secret).
+  - **Internet destinations** (ADR 0004: the manifest declares everything the module touches). `touches.internet` is a list of `{name, base_url}`; `name` is in the module-name grammar and `base_url` starts with `https://`. An `http` request, and its entry in `touches.http`, may carry `destination`, the name of one of them. A request without `destination` goes to the target.
+  - **Interval** (read by SPEC-collection-scheduling-and-storage). A collection that is not `request_only` may carry `interval`: `<positive integer><unit>`, the unit one of `s`, `min`, `h` and `d` (from the closed UCUM list of SPEC-core-model-and-collector-output), no less than 10 s and no more than 7 d. The term follows open-source usage ("interval" in common monitoring tools, UNVERIFIED as the most common term). The floor follows the drafts ("so a router is not polled every second"); its value is this spec's proposal.
+  - **Staleness** (read by SPEC-collection-scheduling-and-storage). A collection may carry `stale_after`, in the same grammar and bounds.
+  - **The name on the wire.** Not a manifest key: when the core sends a collection to an executor, the name is `<module>/<collection>`. A script gives `host.collect` the bare name of a collection of its own manifest. The wiring that adds the module's name is out of scope here.
+- Q28 — **What a script receives beyond one text.** ADR 0036 gives a `collected` result `items`, "each a `value`, with a `path` for a file read"; a glob gives several. The collector specifications need the paths (to tell one sensor file from another), several items, and the parameters of the collection a function serves (a function serving `disks {node}` must request `disks_zfs {node}`).
+  Default: every point of the list below.
+  - `Answer::Collected` carries `items`, a list of `{value, path?}`, in place of one `text`.
+  - `input.items`, and `items` in what `host.collect` returns; `input.text` and `json` only when there is exactly one item.
+  - `input.parameters`, the checked values.
+  - The same in recorded answers and in `t.collect` (AC40).
+  - Not given: the address of the target. Whether a script may know it, or the core adds the address identifier itself, is not settled (see Risks of the collector specifications).

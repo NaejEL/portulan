@@ -1,7 +1,7 @@
 # SPEC — Reference minimal shell executor (base level) and its protocol text
 Status: PROPOSED
 Blocking questions: none
-Files scope: executors/shell/**, docs/protocol/executor-base.md
+Files scope: executors/shell/**, docs/protocol/executor-base.md, tools/supply-chain/executor-shell-fetch.sh, tools/supply-chain/executor-shell-bench.sh
 Depends on: none
 Priority: 3
 
@@ -59,12 +59,63 @@ Priority: 3
 4. **The test bench** in `executors/shell/tests/`. It mirrors the prototype's matrix (busybox, openwrt, dash, dash-jq, ash-jq), with images pinned by digest, run through Docker with `--network none`. It has:
    - a separate network fetch step, `executors/shell/tests/fetch.sh`;
    - one offline entry point, `executors/shell/tests/run.sh`;
-   - a host-side strict verifier.
+   - a host-side strict verifier;
+   - two wrappers, `tools/supply-chain/executor-shell-fetch.sh` and `tools/supply-chain/executor-shell-bench.sh`. Each only changes to the repository root and runs the script it is named after, passing its arguments and its exit code.
 5. **`docs/protocol/executor-base.md`**: the written protocol for the base level that the executor implements, with numbered rules that the bench covers.
+
+## Wire and policy shapes
+
+These shapes are part of this spec. They are written out so that the Builder needs nothing outside the repository (Q13). The keys of the frame and of the bodies are ADR 0036's; the keys of the policy are this spec's proposal, taken from the prototype.
+
+- **A `collect` request.** `params` may be absent when the capability declares none.
+
+  ```json
+  {"v":"0.1","id":"c-1","type":"collect","re":null,"body":{"collection":"example_linux/hostname","params":{"n":"42"}}}
+  ```
+
+- **The name of a collection** is the policy's capability `name`, compared as a whole string. On the wire the core sends `<module>/<collection>` (SPEC-module-runtime Q27). A name must match `[A-Za-z0-9._:/_-]{1,128}`; a name that is not a JSON string or does not match is `protocol.malformed`, and a matching name that names no capability of the policy is `policy.action_not_permitted` (AC17). The underscore is in the set because module and collection names use it (`linux_host/os_release`); the prototype's set did not have it.
+- **Parameters.** Each value travels as a JSON string.
+  - An `integer` is 1 to 9 ASCII digits. Anything else, a JSON number included, is `policy.param_invalid`.
+  - A `string` is at most 256 bytes and must match the capability's `pattern` as a whole. A value containing LF, CR or NUL is refused before any matching. The pattern is a POSIX extended regular expression (the dialect of `grep -E`), limited to literals, bracket expressions, `.`, `*`, `+`, `?`, `{m,n}`, `|` and groups, so that every component can check it the same way.
+  - A parameter the capability does not declare is `policy.param_invalid`. Unknown keys elsewhere in a message are ignored (ADR 0036 point 4).
+- **The answers.** `re` is the `id` of the request.
+
+  ```json
+  {"v":"0.1","id":"r-1","type":"collected","re":"c-1","body":{"items":[{"value":"host1","path":"/proc/sys/kernel/hostname"}],"exit_code":null,"truncated":false,"timed_out":false,"started_at":"2026-12-09T08:00:00Z","duration_ms":null}}
+  {"v":"0.1","id":"r-2","type":"refused","re":"c-2","body":{"code":"policy.param_invalid","message":"parameter refused"}}
+  {"v":"0.1","id":"r-3","type":"error","re":"c-3","body":{"code":"executor.policy_unavailable","message":"policy unavailable"}}
+  ```
+
+  `message` is a constant per code. The `id` of an answer is the executor's own choice within ADR 0036's pattern.
+- **A policy.**
+
+  ```json
+  {
+    "policy_version": "0.1",
+    "generated_at": "2026-12-09T08:00:00Z",
+    "posture": "observation_only",
+    "limits": { "max_output_bytes": 65536, "timeout_s": 5 },
+    "log": { "path": "/var/log/portulan/executor.log", "max_bytes": 65536, "keep": 2 },
+    "capabilities": [
+      { "name": "example_linux/hostname", "kind": "collect",
+        "steps": [ { "read_file": "/proc/sys/kernel/hostname" }, { "extract": { "kind": "line", "n": 1 } } ] },
+      { "name": "example_linux/meminfo", "kind": "collect",
+        "steps": [ { "read_file": "/proc/meminfo" }, { "extract": { "kind": "key_value", "separator": ":", "key": "MemTotal" } } ] },
+      { "name": "example_linux/df", "kind": "collect",
+        "steps": [ { "run": ["df", "-P", "-k"] }, { "extract": { "kind": "field", "separator": "whitespace", "skip_lines": 1, "n": 6 } } ] },
+      { "name": "example_linux/echo", "kind": "collect",
+        "params": [ { "name": "msg", "type": "string", "pattern": "[A-Za-z0-9 ._]{1,32}" }, { "name": "n", "type": "integer" } ],
+        "steps": [ { "run": ["printf", "%s %s\\n", { "param": "msg" }, { "param": "n" }] } ] }
+    ]
+  }
+  ```
+
+  A parameter is used only as one whole element of a `run` argument list, written `{ "param": "<name>" }`. A `read_file` step may carry `"glob": true`. The extractor kinds are `whole`, `line` (`n`), `field` (`separator`, `skip_lines`, `n`) and `key_value` (`separator`, `key`). The top-level keys are exactly those of the example, and a capability has exactly `name`, `kind`, `params` (optional) and `steps`. Any other key makes the policy invalid (ADR 0036 point 4).
+- **Options.** `--policy <path>` (default `/etc/portulan/policy.json`), `--log <path>` (overrides the policy's `log.path`), `--max-request <bytes>` (default 65536, never below it), `--once` (one request is the whole of stdin, one answer). The names of the other options, if any, are the Builder's and are documented in the README.
 
 ## Acceptance criteria
 
-**Commands.** Fetch (network, once): `executors/shell/tests/fetch.sh`. Acceptance (offline): `executors/shell/tests/run.sh`. Unless stated otherwise:
+**Commands.** Fetch (network, once): `bash tools/supply-chain/executor-shell-fetch.sh`, which runs `executors/shell/tests/fetch.sh`. Acceptance (offline): `bash tools/supply-chain/executor-shell-bench.sh`, which runs `executors/shell/tests/run.sh`. The wrappers exist because a Builder that runs unattended is allowed to run only `bash tools/supply-chain/*`, `docker` and `git`: it cannot start a script under `executors/` directly. Unless stated otherwise:
 
 - each criterion tagged **[bench]** has at least one check in the suite whose name starts with `SH-AC<n>`;
 - that check must print `PASS` on **every** label: busybox, openwrt, dash, dash-jq and ash-jq;
@@ -76,7 +127,11 @@ Priority: 3
   - It pulls each base image listed in `executors/shell/tests/images.env` as `<name>@sha256:<64 hex>`.
   - It builds the two derived images (dash-jq, ash-jq) `FROM` those digest references.
   - On a host with Docker and network it exits 0, and a second run also exits 0.
-  - `images.env` holds exactly the four digests of the prototype's `images.env`: busybox `a7dbc319…89ec`, openwrt/rootfs `a44cce5d…fc36`, node (Debian 12 slim) `be979e55…d6eb`, alpine `4b7ce070…d412`. If the Builder changes one, its report says why.
+  - `images.env` holds exactly these four references, which the prototype used (resolved on 9 December 2026). If the Builder changes one, its report says why.
+    - `busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec`
+    - `openwrt/rootfs@sha256:a44cce5d8f3619e30b0b7cf74e236d4e62cb3bf118953f57e044dc684d7cfc36`
+    - `node@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb` (Debian 12 slim, the dash base)
+    - `alpine@sha256:4b7ce07002c69e8f3d704a9c5d6fd3053be500b7f1c69fc0d80990c2ad8dd412`
 - [ ] AC2 — **Single offline entry point.** `executors/shell/tests/run.sh`:
   - with no argument, runs the five labels in order;
   - prints one line `PASS <label>` or `FAIL <label>` per label, then `run: PASS` or `run: FAIL`;
@@ -220,6 +275,7 @@ Priority: 3
   - the policy is not JSON;
   - `policy_version` is not `"0.1"`;
   - the policy has a duplicate key;
+  - the policy has a key that the policy shape does not have (ADR 0036 point 4: unknown keys are "rejected in a policy");
   - the policy is unreadable (non-root).
 - [ ] AC26 — **Unsafe capability.** [bench]
   - A capability whose argv holds a decoded control character or a `\u` escape above ASCII gives `error` / `executor.policy_invalid`. So does a capability with an unknown extractor kind, an empty command, or a glob path containing whitespace.
@@ -244,7 +300,7 @@ Priority: 3
   - each message type (`hello`, `collect`, `collected`, `refused`, `error`);
   - the order in which a request is checked (size, JSON, `id`, version, type, policy state, name, parameters);
   - the closed table of codes, split between refusals (the policy's decision) and errors (the executor cannot apply a policy);
-  - the policy format: keys, `policy_version`, `capabilities`, `params`, `steps`, `limits`, `log`, and defaults;
+  - the policy format: keys, `policy_version`, `generated_at`, `posture`, `capabilities`, `params`, `steps`, `limits`, `log`, and defaults;
   - steps, extractors and the text rules of AC20, including line endings;
   - typed parameters;
   - limits and truncation;
@@ -269,10 +325,10 @@ Priority: 3
 - [ ] AC32 — **README and example.**
   - `executors/shell/README.md` gives the command-line options, the required tools (`sh`, `awk`, `tr`, `head -c`, `wc -c`, `cat`, `grep -E`, `mktemp -d`, `date -u`, `uname`, `printf`, `mv`, `rm`, plus whatever the deadline mechanism needs), the optional ones (`sha256sum`, `timeout`), the fetch and run commands, and the known limits: unbounded stream input, grandchildren and deadlines, untested on real hardware or Dropbear, volatile `/var/log` on some targets.
   - `executors/shell/policy.example.json` uses only generic examples (ADR 0001).
-  - `executor.sh --policy executors/shell/policy.example.json`, fed the README's example request for a hostname collection, answers `collected`.
+  - [bench] Check `SH-AC32`: in each container, the executor started with `--policy` on `executors/shell/policy.example.json` and fed the README's example request for a hostname collection answers `collected`.
 - [ ] AC33 — **Scope.**
   - `git diff --name-only <base>` lists only paths matching the Files scope.
-  - Nothing changes under `docs/adr/`, `docs/open-questions.md`, `docs/glossary.md`, `docs/drafts/`, `CLAUDE.md`, `README.md`, `Cargo.toml`, `Cargo.lock`, `core/` or `tools/`.
+  - Nothing changes under `docs/adr/`, `docs/open-questions.md`, `docs/glossary.md`, `docs/drafts/`, `CLAUDE.md`, `README.md`, `Cargo.toml`, `Cargo.lock`, `core/`, or `tools/` other than the two wrappers of the Files scope.
 - [ ] AC34 — **Committed.** At hand-back, `git status --porcelain` in the Builder's worktree is empty, and HEAD of its `factory/<slug>` branch contains all changes.
 
 ## Out of scope
@@ -328,10 +384,12 @@ Priority: 3
 
   Default: (a). It mirrors the prototype. A core that wants the `hello` sends `hello` as the single request.
 - Q6 — How do the wire-profile rules that no ADR recorded become decisions? *(Answered: the maintainer asked for an ADR first, then accepted ADR 0036 with all seven of its choices on 10 December 2026.)* Consequences kept in this spec:
+  Answer: the maintainer asked for an ADR first, then accepted ADR 0036 with all seven of its choices on 10 December 2026.
   - `docs/protocol/executor-base.md` cites ADR 0036 for the rules it backs: the framing, the frame, the strict profile, the two answer types and their codes, the `hello` and `collected` bodies, the text rules, the deadlines and the 64 KiB floor.
   - A rule that neither ADR 0036 nor another Accepted ADR backs is marked as a choice of this specification (AC31).
   - The Builder never touches `docs/adr/`.
 - Q7 — *(Answered by SPEC-core-model-and-collector-output and SPEC-module-runtime: the executor does not emit the ADR 0028 envelope. The protocol text states that every `value` and `path` is untrusted text, and the module runtime in the core wraps it.)*
+  Answer: given by SPEC-core-model-and-collector-output and SPEC-module-runtime: the executor does not emit the ADR 0028 envelope. The protocol text states that every `value` and `path` is untrusted text, and the module runtime in the core wraps it.
 - Q8 — The names the prototype invented: `limits.max_output_bytes`, `limits.timeout_s`, `log.path` / `max_bytes` / `keep`, `policy.state`, `executor.policy_unavailable`, `executor.policy_invalid`. Options: (a) keep them, flag them as Portulan terms in the document, and leave the glossary to the main session; (b) rename them now. (`levels` is renamed `capabilities`: ADR 0025 already gives the word.)
 
   Default: (a). Renaming without a source would only invent other names. The prototype README (l. 105) says they are not contract text yet. ADR 0010 requires them to be flagged, which the document does.
@@ -347,9 +405,9 @@ Priority: 3
 - Q12 — Should the bench be tied to the shell executor or be generic? Options: (a) the suite takes the executor command as a parameter (default: the shell executor) and talks to it only through stdin, stdout and a policy file; (b) a suite dedicated to the shell executor.
 
   Default: (a). ADR 0011 says the bench "examines an executor from the outside" and "certifies executors". (a) costs one parameter and keeps the suite reusable. It stays in `executors/shell/tests/` for now.
-- Q13 — How does the Builder read a prototype that is not in git? Options: (a) the orchestrator gives it read access to `prototypes/shell-executor/` in the maintainer's main checkout, and if that is unavailable the Builder stops and reports; (b) the maintainer commits the prototype first.
+- Q13 — How does the Builder read a prototype that is not in git? Options: (a) it does not need to: this spec states the shapes (section "Wire and policy shapes"), the image references (AC1) and the behaviours (the criteria); when `prototypes/shell-executor/` happens to be readable, the Builder may read it, and where it differs from this spec, this spec wins; (b) the maintainer commits the prototype first.
 
-  Default: (a). The prototype README says it is "never committed". This spec's Context and criteria restate the behaviours the Builder needs.
+  Default: (a). The prototype is deliberately not committed.
 - Q14 — Should `README.md` ("There is no product code yet") or `docs/open-questions.md` (U3) be updated? Options: (a) no, both stay out of scope and the main session raises them with the maintainer; (b) the Builder updates them.
 
   Default: (a). U3 stays Unverified until the maintainer reviews the evidence (contract draft §5.9), and documentation-only changes go straight to `main` (CLAUDE.md §5).

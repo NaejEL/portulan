@@ -4,7 +4,7 @@
 - Decided by: the maintainer, 10 December 2026
 - Complements: ADR 0008, ADR 0011, ADR 0017, ADR 0025
 
-Drafted by an agent on 10 December 2026 at the maintainer's request ("Oui, ADR d'abord"), from the shell executor specification, and put to him with seven questions. He accepted all seven recommended choices ("Oui, tout").
+Drafted by an agent on 10 December 2026 at the maintainer's request ("Oui, ADR d'abord"), from the shell executor specification, and put to him as one question that listed seven recommended choices in one sentence. He accepted them together ("Oui, tout"; the other answer offered was to see them one by one). The alternatives listed at the end of this record were not shown to him, and neither was the rest of the Decision below (the message frame, the code names, the fields of `hello` and `collected`, the finer text rules): it was accepted as part of the draft, not point by point.
 
 ## Context
 
@@ -43,7 +43,7 @@ No Accepted ADR says what a message looks like on the wire: how messages are sep
 
 ## The choices put to the maintainer
 
-He chose the first option of each ("Oui, tout"). The options he did not take are kept here for the record.
+The question named seven choices, each given here first, and he accepted them together ("Oui, tout"). The alternative after "Not taken" is what the draft had set aside. It was not shown to him; it is kept here for the record.
 
 - **Framing**: newline-delimited JSON, one object per line. Not taken: length-prefixed messages; one JSON document per session.
 - **Strictness**: the strict profile of point 4. Not taken: lenient parsing.

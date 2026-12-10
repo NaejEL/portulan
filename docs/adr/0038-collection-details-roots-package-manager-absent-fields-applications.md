@@ -6,7 +6,7 @@
 
 ## Context
 
-Six points raised while the first collector specifications were written had no decision.
+Five points raised while the first collector specifications were written had no decision.
 
 ## Decision
 
@@ -20,7 +20,7 @@ Six points raised while the first collector specifications were written had no d
 
 ## Consequences
 
-- Public-root validation needs a set of root certificates: one more dependency, to be weighed under the supply-chain rules (ADR 0013, ADR 0016). Its size is not measured yet.
+- Public-root validation needs a set of root certificates. The amendment below settles where it comes from: the bundle of the core's host. No dependency is added, and the root set depends on that machine.
 - A latest version read from the package manager is as old as the target's last index refresh. The collector says so; it does not hide it.
 - Shipping an application module whose key is not read-only departs from ADR 0024's read-only rule for that module only, and the user sees it before activating.
 - Open question O26 is closed.

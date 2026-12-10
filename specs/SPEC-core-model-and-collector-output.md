@@ -2,7 +2,7 @@
 Status: PROPOSED
 Blocking questions: none
 Files scope: core/**, schemas/**, Cargo.toml, Cargo.lock, tools/supply-chain/check-all.sh, tools/supply-chain/container/fetch.sh, docs/supply-chain.md, README.md
-Depends on: none
+Depends on: SPEC-rust-supply-chain-corrections
 Priority: 2
 
 ## Context
@@ -40,7 +40,7 @@ Priority: 2
   - **ADR 0001.** Every fixture is generic.
   - **ADR 0009 and CLAUDE.md §6.** Text from equipment is untrusted.
 - **ADR 0013 and ADR 0010.**
-  - ADR 0013 fixes JSON messages and "a published schema".
+  - ADR 0013 says "The core API is HTTP + JSON, with a published schema". That is about the API; no ADR fixes the format of collector output (Q4).
   - ADR 0010 says the UCUM candidate was "not adopted". ADR 0028, decided later, now requires UCUM units. This spec follows ADR 0028 and borrows UCUM codes only, without implementing UCUM, as ADR 0010's "vocabulary, not the machinery" requires.
 - **`docs/drafts/contract.md` is PROPOSED material.** Its §11 recommendations are cited only as the origin of defaults. ADRs 0022–0029 settled several of its questions:
   - item 14 (drift rules) by ADR 0027;
@@ -143,8 +143,8 @@ Priority: 2
   - In `Cargo.lock`, every `[[package]]` other than `portulan-core` has `source = "registry+https://github.com/rust-lang/crates.io-index"` and a `checksum` line.
   - `git diff <base> -- deny.toml` is empty: no licence exception is added. If a transitive crate needs one, the Builder stops and reports.
 - [ ] AC3 — **Supply-chain checks still pass.**
-  - `bash tools/supply-chain/check-all.sh` exits 0, and every `AC<n>` and `PY-AC<n>` line reads PASS.
-  - AC1, AC2 and AC3 of that script are amended as Q1's default describes: one workspace member `portulan-core`, of kind lib; its direct dependencies are exactly `serde` and `serde_json`; every non-workspace lock entry comes from crates.io with a checksum; the AC3 manifest edit still triggers the lockfile refusal.
+  - `bash tools/supply-chain/check-all.sh` exits 0, and its last line is `check-all: PASS`.
+  - AC1, AC2 and AC3 of that script are amended as Q1's default describes: one workspace member `portulan-core`, which has a lib target; its direct dependencies are exactly `serde` and `serde_json`; every non-workspace lock entry comes from crates.io with a checksum; the AC3 manifest edit still triggers the lockfile refusal.
 - [ ] AC4 — **Entity types.** Test `entity_type_wire_names` passes. It asserts the following:
   - the four types serialise to `"equipment"`, `"guest"`, `"service"` and `"network"`;
   - any other string is rejected, including `"Equipment"`, `"port"` and `""`.
@@ -212,7 +212,7 @@ Priority: 2
     - the schema holds no enumeration and no pattern that names a measure, a state, a word, a dataset, a field, a link type or an identifier scheme.
 - [ ] AC18 — **Golden fixtures.**
   - Tests `golden_valid_documents_round_trip` and `golden_invalid_documents_rejected` pass.
-    - Every file in the `valid/` data dirs deserialises. Serialised again and parsed as a `serde_json::Value`, it equals the file's own `Value`.
+    - Every file in the `valid/` data dirs deserialises. Serialised again and parsed as a `serde_json::Value`, it equals the file's own `Value`, numbers being compared by their f64 value (`123` and `123.0` are equal).
     - Every file in the `invalid/` data dirs is rejected.
   - `valid/collector-output/` holds at least one document that contains all four entity types, at least one software item per level, at least one `not_provided` entry, at least one state of each value type, at least one record and at least one link.
   - Every file in `invalid/` is named `ac<N>-<slug>.json`, where N is the criterion it exercises. AC4 to AC16, AC24 and AC25 each have at least one such file, except AC12, AC13 and AC14 (functions, not documents).
@@ -289,7 +289,7 @@ Priority: 2
   - (c) Move them to a new spec.
 
   Default: (a). The amended checks require:
-  - `ac1`: exactly one workspace member `portulan-core` of kind lib, whose direct dependencies are exactly `serde` and `serde_json`. The "only `//!` lines" condition is dropped.
+  - `ac1`: exactly one workspace member `portulan-core` that has a lib target (later specs add a binary and integration tests, which are other target kinds), whose direct dependencies are exactly `serde` and `serde_json`. The "only `//!` lines" condition is dropped.
   - `ac2`: `Cargo.lock` is tracked; it holds `portulan-core`; every other entry comes from crates.io with a checksum.
   - `ac3`: it adds a dependency line under the existing `[dependencies]` table instead of appending a new header.
 
@@ -305,7 +305,7 @@ Priority: 2
   - (b) Use the host's cargo.
   - (c) Add a `--update-lock` option to `fetch.sh`.
 
-  Default: (a). The exact `docker run` command is documented in `docs/supply-chain.md`, and `fetch.sh` is then run, so the yanked check covers the result. This adds no new tooling and stays within ADR 0016's "network but no secrets".
+  Default: (a), through `bash tools/supply-chain/lock.sh`, which SPEC-rust-supply-chain-corrections delivers (its SC-AC37). `bash tools/supply-chain/fetch.sh` is then run, so the yanked check covers the result. This stays within ADR 0016's "network but no secrets".
 - Q4 — Schema dialect and location. The ADRs are silent; draft C1.3 is open.
 
   Default: JSON Schema draft 2020-12, hand-written, in a root `schemas/` directory, one self-contained file: `collector-output.schema.json`. The state model is not published, because no document carries it yet.
@@ -352,7 +352,7 @@ Priority: 2
   A providable field must be either present or listed, never both and never neither. An entity may also list `measures.<measure name>` or `states.<state name>`, for a measure or a state the collector cannot provide for that entity (for example a millivolt sensor). That entry must not match a measure or a state that is present. A record field that is not provided for a row is absent from that row (decided, ADR 0038: "Absence means not provided"). It is not listed: the dataset's declaration already names every field, so the absent ones can be derived, and a row carries no list of its own. The declaration has no "required" marker. Whole records are not listed either: a dataset with no row for an entity is simply empty, and whether "empty" or "could not be read" is meant is carried by a state the module declares.
 - Q15 — Software item details. ADR 0003 and ADR 0028 do not fix the representation.
 
-  Default:
+  Default: every point of the list below.
   - `level` is one of `firmware_os`, `package`, `application`, `container_image`.
   - `channel` is one envelope, the channel as reported. The draft's `{vendor, stability}` object (§11 item 22) is left open.
   - `series` holds `name` and `maintenance`, with `maintenance` one of `maintained` and `end_of_life`. That is the binary of ADR 0003; the draft's `security_only` is not adopted.
@@ -364,7 +364,7 @@ Priority: 2
   Default: RFC 3339 in UTC with a `Z` suffix and optional fractional seconds, validated without a date crate (Q2).
 - Q17 — State-model details that ADR 0020 does not settle.
 
-  Default:
+  Default: every point of the list below.
   - The wire values are `unreachable`, `alert`, `warning`, `stale`, `unknown`, `information`, `nothing_to_report` and `fine`.
   - In a tie between warning and stale, the worst-of function returns `warning`, because a stale source "is a warning".
   - An empty input returns "none".
