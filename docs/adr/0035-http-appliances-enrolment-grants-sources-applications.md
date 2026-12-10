@@ -3,6 +3,7 @@
 - Status: Accepted
 - Decided by: the maintainer, 10 December 2026
 - Complements: ADR 0025, ADR 0026, ADR 0028, ADR 0029
+- Complemented by: ADR 0038 (certificate of an internet destination; application modules verified first)
 
 ## Context
 

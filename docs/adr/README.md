@@ -45,4 +45,7 @@ Anything not yet decided goes in [`../open-questions.md`](../open-questions.md).
 | [0033](0033-front-end-phone-menu-and-theme.md) | Front end: drawer menu on a phone; light or dark follows the system |
 | [0034](0034-http-credential-header-and-accepted-methods.md) | HTTP collection: a generic credential header, and accepted request methods as a per-module setting |
 | [0035](0035-http-appliances-enrolment-grants-sources-applications.md) | Appliances read over HTTP: enrolment, Proxmox VE grant, OPNsense latest version, first application modules |
-| [0036](0036-executor-protocol-base-profile.md) | Executor protocol: base wire profile (**Proposed**) |
+| [0036](0036-executor-protocol-base-profile.md) | Executor protocol: base wire profile |
+| [0037](0037-request-methods-declared-and-opt-in.md) | Request methods: declared by the manifest, opt-in beyond GET |
+| [0038](0038-collection-details-roots-package-manager-absent-fields-applications.md) | Collection details: public roots for internet destinations, latest version from the package manager, absent record fields, application modules |
+| [0039](0039-rust-supply-chain-corrections.md) | Rust supply chain: corrections after review |
