@@ -32,8 +32,12 @@ Priority: 3
     - the 64-file cap stops silently (l. 356);
     - `read_file` collections report `"exit_code":0` although no process ran (l. 341, 388).
 - **The prototype is not in git.** `prototypes/` is excluded through `.git/info/exclude`, so a fresh clone or worktree does not contain it (Q13).
-- **Wire profile status.** The elements the need lists come from the PROPOSED `docs/drafts/contract.md`, §11 item 8 (a): newline-delimited JSON, one request per session allowed, a 64 KiB request floor, a strict JSON profile, an `error` type with `executor.policy_unavailable` / `executor.policy_invalid`, the fields `exit_code` / `truncated` / `timed_out`, and "the core enforces a deadline by closing the session". The text rules come from §11 item 7 (a), and C5.33 / C5.34 cover the codes, fields and deadlines. No Accepted ADR records any of them. In this spec they rest on the maintainer's need (Q6).
+- **Wire profile status.** The wire-profile elements of this spec come from the PROPOSED `docs/drafts/contract.md`, §11 item 8 (a): newline-delimited JSON, one request per session allowed, a 64 KiB request floor, a strict JSON profile, an `error` type with `executor.policy_unavailable` / `executor.policy_invalid`, the fields `exit_code` / `truncated` / `timed_out`, and "the core enforces a deadline by closing the session". The text rules come from §11 item 7 (a), and C5.33 / C5.34 cover the codes, fields and deadlines. No Accepted ADR records any of them, and the maintainer was never asked about them: the request that produced this spec was written by the orchestrating session, not by him. They are this spec's proposals until an ADR exists (Q6).
 - The `docs/protocol/` and `executors/` directories do not exist yet. `docs/open-questions.md` keeps U3 (shell feasibility) and U4 (Dropbear options) as Unverified.
+- **One protocol text for every executor.** `docs/protocol/executor-base.md`, written by this spec, is the only statement of the base wire profile. SPEC-http-executor depends on this spec and refers to that document instead of restating it.
+- **ADR 0025 names what an executor declares "capabilities"** (a mandatory base, then independent capabilities). The prototype's `hello` calls that list `levels`. This spec renames it `capabilities`, and SPEC-module-runtime uses the same words (`base`, `http`) in a manifest.
+- **ADR 0028's untrusted-text envelope is not applied by an executor.** SPEC-core-model-and-collector-output and SPEC-module-runtime place it in the core, where the module runtime wraps every string. This spec calls the outer object of a protocol message the "message frame", so that "envelope" keeps one meaning.
+- **SPEC-module-runtime Q20** (may a module script ask for further collections?) changes nothing here: either way the executor receives one `collect` request per collection, with a name and typed parameters.
 
 ## Scope
 
@@ -49,7 +53,7 @@ Priority: 3
    - a rotating target-side log;
    - stream mode, plus a one-request-per-session mode with bounded input;
    - a per-step deadline that does not depend on `timeout(1)`.
-2. **The wire profile** as stated in the need: newline-delimited JSON, strict JSON, an `error` message type distinct from `refused`, and the result fields `exit_code`, `truncated` and `timed_out`.
+2. **The wire profile** (proposed by this spec, Q6): newline-delimited JSON, strict JSON, an `error` message type distinct from `refused`, and the result fields `exit_code`, `truncated` and `timed_out`.
 3. **`executors/shell/policy.example.json`** and **`executors/shell/README.md`**: usage, required tools, known limits.
 4. **The test bench** in `executors/shell/tests/`. It mirrors the prototype's matrix (busybox, openwrt, dash, dash-jq, ash-jq), with images pinned by digest, run through Docker with `--network none`. It has:
    - a separate network fetch step, `executors/shell/tests/fetch.sh`;
@@ -107,7 +111,7 @@ Priority: 3
   - In stream mode the first output line is a `hello` with `"re":null`.
   - Every input line, blank or garbage lines included, gets exactly one response line.
   - At end of input the executor exits 0.
-- [ ] AC9 — **Envelope.** [bench, plus the verifier]
+- [ ] AC9 — **Message frame.** [bench, plus the verifier]
   - Every response is one object with exactly the keys `v`, `id`, `type`, `re` and `body`.
   - `v` is `"0.1"`, and `id` is unique within the session.
   - `type` is one of `hello`, `collected`, `refused` or `error`.
@@ -141,7 +145,7 @@ Priority: 3
   - A `hello` request gets a `hello` answer with `re` set.
 - [ ] AC15 — **hello body.** [bench] It contains:
   - `executor.name` `"portulan-executor-sh"`, `executor.version`, and `executor.implementation` `"posix-sh"`;
-  - `contract_versions` `["0.1"]` and `levels` `["base"]`;
+  - `contract_versions` `["0.1"]` and `capabilities` `["base"]` (ADR 0025);
   - `posture` (taken from the policy, otherwise `null`);
   - `policy.state` set to `ok`, `missing` or `invalid`;
   - `policy.digest` set to `"sha256:<64 hex>"` when `sha256sum` exists, otherwise `null`;
@@ -234,7 +238,7 @@ Priority: 3
   - status and sources;
   - terms, each with its source in the order of ADR 0010: JSON from RFC 8259, UTF-8 from RFC 3629, timestamps from RFC 3339, "newline-delimited JSON" as open-source usage, and Portulan terms flagged;
   - transport independence and framing (stream mode and one-request mode);
-  - the envelope;
+  - the message frame (`v`, `id`, `type`, `re`, `body`);
   - the strict JSON profile;
   - each message type (`hello`, `collect`, `collected`, `refused`, `error`);
   - the order in which a request is checked (size, JSON, `id`, version, type, policy state, name, parameters);
@@ -246,7 +250,7 @@ Priority: 3
   - deadlines: the executor's per-step deadline, its limit on grandchildren, and the core closing the session;
   - logging and rotation;
   - fail-closed;
-  - security properties: argv only, no shell, only `id` echoed, values are untrusted text (Q7);
+  - security properties: argv only, no shell, only `id` echoed, values are untrusted text that the core wraps (ADR 0028);
   - conformance.
 - [ ] AC29 — **Numbered, covered rules.**
   - Every normative statement in the document has an ID `EB-<n>`.
@@ -301,7 +305,7 @@ Priority: 3
   - (b) keep all three behind an option;
   - (c) awk by default, the others for diagnosis only.
 
-  Default: (a). The need asks for strict JSON. The prototype README shows that `jq` and `jsonfilter` accept duplicate keys and drop `\u0000`, which is the parser differential a strict profile exists to prevent, and awk is mandatory anyway. The dash-jq, ash-jq and openwrt labels are kept, to show that the presence of those tools changes nothing.
+  Default: (a). The prototype README shows that `jq` and `jsonfilter` accept duplicate keys and drop `\u0000`, which is the parser differential a strict profile exists to prevent, and awk is mandatory anyway. The dash-jq, ash-jq and openwrt labels are kept, to show that the presence of those tools changes nothing.
 - Q2 — How does the executor receive its configuration (policy path, log path override, request cap)? Options:
   - (a) `PORTULAN_*` environment variables, as in the prototype;
   - (b) command-line options, fixed by the forced command, with the environment ignored;
@@ -313,7 +317,7 @@ Priority: 3
   - (b) use `timeout(1)` where present, declare "cannot enforce" in `hello` otherwise;
   - (c) rely only on the core.
 
-  Default: (a). The need asks for deadline handling without `timeout(1)`. Draft §11 item 8 (a) already has "the core enforces a deadline by closing the session". `exit_code` is `null` because the prototype saw 124 or 143 depending on the image, so the value would depend on the tool. An absent `limits.timeout_s` means 10 s, as in the prototype.
+  Default: (a). The OpenWrt root filesystem tested has no `timeout(1)`, and OpenWrt is a first-version target (ADR 0014, ADR 0029), so a deadline that depends on it would not hold there. Draft §11 item 8 (a) already has "the core enforces a deadline by closing the session". `exit_code` is `null` because the prototype saw 124 or 143 depending on the image, so the value would depend on the tool. An absent `limits.timeout_s` means 10 s, as in the prototype.
 - Q4 — Result fields for `read_file`, and truncation across a glob. Options:
   - (a) `exit_code:null` for `read_file`; `truncated:true` if any file was cut or more than 64 files matched;
   - (b) keep the prototype (`exit_code:0`; `truncated` from the last file only; silent stop at 64 files).
@@ -327,15 +331,13 @@ Priority: 3
   - (b) the document is published as PROPOSED until an ADR exists.
 
   Default: (a). It follows the precedent of `specs/SPEC-rust-supply-chain-safeguards.md` Q21 (the main session writes the ADR, the Builder never touches `docs/adr/`) and CLAUDE.md §1. The rules concerned: the strict profile, the `error` type and codes, `exit_code` / `truncated` / `timed_out`, the deadline split, the text rules and the 64 KiB floor.
-- Q7 — Does the untrusted-text envelope of ADR 0028 apply to `collected` values on the executor wire? Options: (a) no, the document states that every `value` and `path` is untrusted text and that the core wraps it per ADR 0028; (b) yes, the executor emits the envelope.
+- Q7 — *(Answered by SPEC-core-model-and-collector-output and SPEC-module-runtime: the executor does not emit the ADR 0028 envelope. The protocol text states that every `value` and `path` is untrusted text, and the module runtime in the core wraps it.)*
+- Q8 — The names the prototype invented: `limits.max_output_bytes`, `limits.timeout_s`, `log.path` / `max_bytes` / `keep`, `policy.state`, `executor.policy_unavailable`, `executor.policy_invalid`. Options: (a) keep them, flag them as Portulan terms in the document, and leave the glossary to the main session; (b) rename them now. (`levels` is renamed `capabilities`: ADR 0025 already gives the word.)
 
-  Default: (a). ADR 0028 is titled "What every collector emits" and governs the data model, and a `provenance` that the executor builds would only be its own word (ADR 0008: trust comes from the OS, not the executor).
-- Q8 — The names the prototype invented: `limits.max_output_bytes`, `limits.timeout_s`, `log.path` / `max_bytes` / `keep`, `policy.state`, `executor.policy_unavailable`, `executor.policy_invalid`, `levels`. Options: (a) keep them, flag them as Portulan terms in the document, and leave the glossary to the main session; (b) rename them now.
-
-  Default: (a). The need asks to promote, not reinvent. The prototype README (l. 105) says they are not contract text yet. ADR 0010 requires them to be flagged, which the document does.
+  Default: (a). Renaming without a source would only invent other names. The prototype README (l. 105) says they are not contract text yet. ADR 0010 requires them to be flagged, which the document does.
 - Q9 — The derived jq images install jq through `apt` or `apk` at fetch time. Options: (a) keep the prototype's recipe, run in the fetch step only, and print the installed jq version; (b) also pin the package version, accepting that the fetch fails when the mirror drops it; (c) drop the dash-jq and ash-jq labels.
 
-  Default: (a). The need says to mirror the prototype's matrix. jq is never run by the executor (AC6), so its exact version cannot change a result, and the risk is listed.
+  Default: (a). jq is never run by the executor (AC6), so its exact version cannot change a result, and the risk is listed.
 - Q10 — What goes into the target log, and what happens when writing fails? Options: (a) one line per request, collections included, without parameter values; a write failure neither blocks nor changes the answer; (b) also log parameter values; (c) a write failure turns the answer into an `error`.
 
   Default: (a). It is the prototype's behaviour. It logs a superset of "every action" (ADR 0008) whatever the reading of contract question C5.22, and at base level there is no action whose effect a lost log line would hide.

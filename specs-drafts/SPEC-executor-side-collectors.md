@@ -1,7 +1,7 @@
 # SPEC — First executor-side collector modules (generic Linux host, NFS server, OpenMediaVault with SnapRAID, OpenWrt) run by the shell executor
 Status: PROPOSED
-Blocking questions: Q4
-Files scope: modules/linux-host/**, modules/nfs-server/**, modules/openmediavault/**, modules/openwrt/**, tools/modules/**
+Blocking questions: Q27 (SPEC-module-runtime Q20, `docs/open-questions.md` O21)
+Files scope: modules/linux_host/**, modules/nfs_server/**, modules/openmediavault/**, modules/openwrt/**, tools/modules/**
 Depends on: SPEC-module-runtime, SPEC-shell-executor
 Priority: 7
 
@@ -35,9 +35,11 @@ Priority: 7
   - ADR 0026:
     - OpenMediaVault is read "by an executor on the NAS over SSH, under an unprivileged account … sudo is limited to exact commands (`smartctl`, `snapraid`)";
     - a generic Linux host module covers "CPU, memory, disks, temperature and package versions";
-    - "SnapRAID is not backup": it is shown as "parity only".
+    - "SnapRAID is not backup": it is shown as "parity only", and a pool protected only by SnapRAID still counts as not backed up;
+    - the OpenMediaVault RPC API is not used;
+    - applications installed outside packages are read through each application's own API, one module per application. No specification covers those modules yet (`docs/open-questions.md`, O23), and this one does not.
   - ADR 0027:
-    - drift 2 uses the declared clients, or else clients that are retired, unreachable or unknown;
+    - drift 2: when the user has declared which clients need a share, any difference is an alert; otherwise a retired, unreachable or unknown client is a warning, and no observed use is information;
     - root reads go through sudo rules limited to exact commands;
     - "NFSv4 clients are not read";
     - "A SnapRAID older than version 14 reports its status as 'unknown'".
@@ -48,16 +50,18 @@ Priority: 7
     - "Sensor channels reported in millivolts are 'not provided'";
     - a value that is not provided is absent, and its dotted path is listed in `not_provided`;
     - each module declares the coverage degree it brings;
-    - "each collector fetches the latest version of its own product".
+    - "each collector fetches the latest version of its own product", and the internet access this needs is made visible;
+    - for a distribution package, "same channel" is the repository the package comes from.
   - ADR 0029: on OpenWrt, "the shell executor runs under a dedicated account that is kept across upgrades. This is subject to a live test on a real router."
-- **Maintainer decision of 2026-12-10 (ADR 0030, pending; the main session writes it).**
-  1. A module is a directory. It holds a manifest, with declarative mappings for the simple cases, and optionally one JavaScript script for what the manifest cannot express. The script runs in a QuickJS engine (crate `rquickjs`) embedded in the core. Recorded fixtures and tests are written in JavaScript and run offline by the test subcommand of the Portulan binary.
-  2. Shipped modules are written exactly like third-party ones. There is no Rust code per module and no Cargo change for a module.
-  3. The engine is bounded: memory, time, and no I/O. Scripts receive the executor's collected results and return data.
-
-  This settles the former questions on where the mapping lives and how the core runs it without recompiling (ADR 0004).
+- **ADR 0030 and ADR 0031 (Accepted, 10 December 2026).**
+  1. A module is a directory. It holds a declarative manifest, which is enough for the simple cases, and a JavaScript script for what the manifest cannot express. The script runs in QuickJS, embedded in the core. Tests are written in JavaScript.
+  2. Shipped modules are written exactly like third-party ones. There is no Rust code per module.
+  3. The engine is bounded: a memory limit, a maximum time per script, and no access to the system.
+  4. The core stays agnostic: the names of what a module reports are declared by its manifest, never fixed in the core.
+  5. YAML manifests are read with `yaml-rust2` (ADR 0031).
+- **Not decided: whether a script only transforms one result, or may also ask for further collections.** An earlier version of this spec gave "scripts receive the executor's collected results and return data" as the maintainer's decision. He was not asked. It is SPEC-module-runtime Q20 (open question O21), and it blocks this spec: see Q27.
 - **Specs this one builds on (drafts, not yet in `specs/`):**
-  - `SPEC-module-runtime` (Priority 5, being drafted in parallel) delivers four things: the loader, the declarative mapping forms of the manifest, the script host API, and the test subcommand. This spec refers to them **by role only**. Everything it assumes about them is listed under Risks.
+  - `SPEC-module-runtime` (Priority 5, drafted) delivers four things: the loader, the declarative mapping forms of the manifest, the script host API, and the test subcommand (`portulan module test <dir>`, tests in `tests/*.test.js`, recorded answers in `testdata/`). This spec refers to them **by role only**. Everything it assumes about them is listed under Risks.
   - `SPEC-shell-executor` delivers:
     - `executors/shell/executor.sh`;
     - the policy format: `policy_version` `"0.1"`, `capabilities` of `kind: collect`, `params` typed `integer` or `string` with a pattern, `steps` `run` (argv) and `read_file` (optional glob), the extractors `whole` / `line` / `field` / `key_value`, `limits.max_output_bytes`, `limits.timeout_s`, `log`;
@@ -73,7 +77,8 @@ Priority: 7
     - the closed unit list (`By`, `KiBy`, `mCel`, `Cel`, `s`, `%`, `1` and the others);
     - per-entity and per-software-item `not_provided` relative paths, including `measures.<name>`;
     - the software `level` values;
-    - strict rejection of unknown fields.
+    - strict rejection of unknown fields;
+    - **what is not a number**: *states* (one typed value on an entity: boolean, word, text or timestamp), *records* (rows of a dataset the module declares, each field typed) and *links*. Every such name is declared in the module's manifest (`returns`); none is fixed in the core. This is what an earlier version of this spec called "facts" and had no way to carry (Q4, now answered).
 - **Proposals this spec draws on (not decisions).**
   - `docs/drafts/contract.md` is PROPOSED. Its §5.6 gives a policy shape with `grants`.
   - `docs/drafts/collectors-v1.md` §4 (OpenWrt) and `docs/drafts/collectors-v1-targets.md` §3–§4 (OMV, SnapRAID, NFS) list candidate files and argv. Many of them are marked UNVERIFIED: file modes, whether commands run unprivileged, ubus access for a non-root account, and how sudoers handles `>&1`.
@@ -84,27 +89,29 @@ Priority: 7
 - **Current repository state, from reading it:**
   - there is no `modules/`, no `executors/` and no `tools/modules/`;
   - `tools/supply-chain/container/run.sh` (build mode) runs the probe, the audit, clippy, build and `cargo test` on a read-only `/src`;
-  - `docs/open-questions.md` keeps U3, U4 and U9 as Unverified, and O15 (temperature sources) as Open.
+  - `docs/open-questions.md` keeps U3, U4 and U9 as Unverified, and O15 (temperature sources) as Open;
+  - `tools/supply-chain/check-all.sh` function `ac15` fails if the root build log contains the string `fixture`. Recorded answers live under `testdata/`, and no path or test name of this spec contains that word.
 
 ## Scope
 
 1. Four modules, one directory each, written exactly as a third-party module would be (ADR 0004, ADR 0030):
-   - `modules/linux-host/`: CPU, memory, disks and the root filesystem, temperature, package versions.
-   - `modules/nfs-server/`: exports and allowed clients from `/etc/exports`, `/etc/exports.d/*.exports` and `/var/lib/nfs/etab`.
+   - `modules/linux_host/`: CPU, memory, disks and the root filesystem, temperature, package versions.
+   - `modules/nfs_server/`: exports and allowed clients from `/etc/exports`, `/etc/exports.d/*.exports` and `/var/lib/nfs/etab`.
    - `modules/openmediavault/`: the OMV version; SMART through `smartctl`; SnapRAID status through `snapraid`, with an exact sudo rule for each. The SnapRAID version is read without sudo (Q7).
    - `modules/openwrt/`: `ubus` board and system information, `opkg` installed packages, board and release files.
 2. Each module directory holds:
-   - (a) a manifest. It declares the named collections and what each returns, `touches`, the coverage degree, and the declarative mappings in the forms SPEC-module-runtime defines.
+   - (a) a manifest, in the format SPEC-module-runtime fixes (`manifest.yaml`). It declares the named collections with their request (`read_file` or `run`), what each returns (`returns`: measures, states with their type and words, datasets with their fields, link types, identifier schemes, software levels), `touches`, the coverage degree, and the declarative mappings.
    - (b) at most one JavaScript mapping script, for what the declarative forms cannot express;
    - (c) the policy fragment that the pasted enrolment command installs, with its `grants`. For OpenMediaVault, the grants include the exact sudoers lines.
-   - (d) recorded fixtures of executor results, each one marked as synthetic or captured;
+   - (d) recorded answers of the executor under `testdata/`, each one marked as synthetic or captured;
    - (e) JavaScript tests, run offline by the runtime's test subcommand.
-3. One executor-matrix test under `tools/modules/`. It runs the unmodified shell executor against each module's fragment in the pinned busybox, dash and OpenWrt images, with `--network none`. It touches no live device.
+3. **Inputs for the drifts, and no rule.** These modules deliver what ADR 0027's drifts read: the exports and their allowed clients (drift 2), the usage of `/` (drift 4), and the "parity only" protection of a SnapRAID array (drift 3 at pool level). The rules, their thresholds and their evaluation belong to a drift-evaluation specification that is not written yet (`docs/open-questions.md`, O22).
+4. One executor-matrix test under `tools/modules/`. It runs the unmodified shell executor against each module's fragment in the pinned busybox, dash and OpenWrt images, with `--network none`. It touches no live device.
 
 ## Acceptance criteria
 
 **Shared definitions.**
-- `<base>` is the commit the Builder starts from. `<name>` ranges over `linux-host`, `nfs-server`, `openmediavault` and `openwrt`.
+- `<base>` is the commit the Builder starts from. `<name>` ranges over `linux_host`, `nfs_server`, `openmediavault` and `openwrt`.
 - `<module-tests>` is the runtime's test subcommand, run on every `modules/<name>/` inside the offline build container (no network), through the entry point Q26 settles.
 - "Test `X` of `<name>` passes" means three things:
   - `<module-tests>` reports the JavaScript test named `X` in `modules/<name>/` as passed;
@@ -118,7 +125,7 @@ Priority: 7
 - [ ] AC1 — **Layout.** Each `modules/<name>/` contains:
   - the manifest (Q3);
   - the policy fragment `policy-fragment.json`;
-  - `fixtures/`, with its provenance file (Q20);
+  - `testdata/`, with its index (Q20);
   - the JavaScript tests, where the runtime's test subcommand reads them;
   - at most one `.js` mapping script.
 
@@ -126,17 +133,17 @@ Priority: 7
 - [ ] AC2 — **Loaded like a third-party module** (ADR 0004).
   - The runtime's loader accepts each `modules/<name>/`.
   - Each module directory, copied alone into an empty directory outside the repository and given to the test subcommand there, gives the same list of passed tests as in place.
-  - For each module, `grep -rn` of the ids of the other three modules over its directory finds nothing.
+  - For each module, `grep -rn` of the names of the other three modules over its directory finds nothing.
 - [ ] AC3 — **Manifest content.** Test `manifest_is_complete` of each `<name>` passes. It checks that the manifest declares:
-  - the module id (Q1), the version, and the licence `AGPL-3.0-or-later`;
-  - the executor requirement `base` only;
-  - one entry per named collection. Each name has the form `<module id>/<collection>`. Each entry says what the collection returns: measures with names in the core's measure-name grammar and units from its closed list, software items, or the facts that Q4 settles;
-  - `touches`: the files read, the argv run, and the privileges;
+  - the module name (Q1) and the version;
+  - `capability: base` on every collection;
+  - one entry per named collection. Each entry says in `returns` what the collection gives: measures with names in the core's measure-name grammar and units from its closed list, software levels, states (type, and words for a `word`), datasets with their fields, link types and identifier schemes;
+  - `touches`: the files read and the argv run. Sudo rules have no key in the runtime's `touches` (`files_read`, `commands_run`, `http_get`, `credentials`): see Q28;
   - the coverage degree the module brings (Q22).
 - [ ] AC4 — **Manifest and fragment agree.** Test `manifest_and_fragment_agree` of each `<name>` passes. It checks three things:
   - the set of collection names in the manifest equals the set of capability names in the fragment;
   - every `read_file` path or glob and every `run` argv in the fragment appears in the manifest's `touches`;
-  - every grant in the fragment appears in the manifest's declared privileges.
+  - every grant in the fragment appears in what the manifest declares (Q28).
 
 **Policy fragments**
 
@@ -150,71 +157,71 @@ Priority: 7
   - every parameter has a type;
   - every `string` parameter has a pattern anchored with `^` and `$`;
   - no pattern accepts any of these hostile values: `-x`, `../etc/shadow`, `/dev/sda;id`, `$(id)`, a value that contains a newline, and a 300-byte value;
-  - every fixture value used for a parameter is accepted.
+  - every recorded value used for a parameter is accepted.
 - [ ] AC7 — **Exact sudoers lines (OpenMediaVault).** The fragment's grants contain only sudoers lines (Q5–Q7).
-  - Test `omv_sudoers_lines_are_exact` passes. After expansion with fixture values, it checks every line:
+  - Test `omv_sudoers_lines_are_exact` passes. After expansion with the recorded values, it checks every line:
     - (a) the line grants only to the executor account, and runs as root;
     - (b) its command is the absolute path of `smartctl` or `snapraid`, followed by a complete, fixed argument list;
     - (c) it contains no `*`, `?`, `[` or `!`, no `ALL` in the command field, no `sudoedit`, and no tag other than `NOPASSWD`. `SETENV` in particular is refused;
     - (d) the number of lines equals the number of expanded values.
-  - Test `omv_policy_argv_matches_sudoers` passes. It checks that every `run` step that uses sudo starts with `sudo -n`. After substitution with the same fixture value, the rest of its argv equals one expanded sudoers command byte for byte.
+  - Test `omv_policy_argv_matches_sudoers` passes. It checks that every `run` step that uses sudo starts with `sudo -n`. After substitution with the same recorded value, the rest of its argv equals one expanded sudoers command byte for byte.
 - [ ] AC8 — **No other privilege.** Test `grants_are_minimal` of each `<name>` passes. It checks that:
-  - the `linux-host` and `nfs-server` fragments have empty `grants`;
+  - the `linux_host` and `nfs_server` fragments have empty `grants`;
   - the `openwrt` fragment has no sudo line, and its only grants are those of Q17 and Q18.
 
 **Mappings** (each test feeds recorded executor results to the module's mapping, declarative and script, through the runtime's test subcommand)
 
-- [ ] AC9 — **Generic Linux host.** These tests of `linux-host` pass:
-  - `memory_used_is_total_minus_available`. From a `/proc/meminfo` fixture:
+- [ ] AC9 — **Generic Linux host.** These tests of `linux_host` pass:
+  - `memory_used_is_total_minus_available`. From a recorded `/proc/meminfo`:
     - `memory.total` is `MemTotal`;
     - `memory.used` is `MemTotal` − `MemAvailable`;
     - both are in `KiBy`.
 
     If `MemAvailable` is missing, `memory.used` is absent and `measures.memory.used` is in `not_provided`.
-  - `root_filesystem_from_df`: a `df -P -k` fixture yields `filesystem.size` and `filesystem.used` in `KiBy`, for the component `/` and for every other mount point (Q13).
+  - `root_filesystem_from_df`: a recorded `df -P -k` yields `filesystem.size` and `filesystem.used` in `KiBy`, for the component `/` and for every other mount point (Q13).
   - `temperature_millidegrees`: a `temp1_input` of `47500` is emitted as `temperature` with value `47500` and unit `mCel`. The core's conversion turns this into 47.5 Cel.
   - `millivolt_channel_not_provided`: a channel identified as millivolt (Q14) yields no temperature value, and its path is listed in `not_provided`.
-  - `cpu_load_and_utilisation`: a `/proc/loadavg` fixture yields the load measures of Q12, and `measures.cpu.utilisation` is listed in `not_provided`.
-  - `package_versions_dpkg`: a `dpkg-query` fixture yields one `package`-level software item per package, with `installed.version` set (Q10).
-  - `block_devices_listed`: a `/sys/block` fixture yields one disk component per device.
-- [ ] AC10 — **NFS server** (drift 2, ADR 0027). These tests of `nfs-server` pass:
-  - `exports_parsed`: an `/etc/exports` fixture with comments, continuation lines and several clients per line yields one export per path. Each client carries its option list and one kind among host, network, wildcard, netgroup and anonymous.
+  - `cpu_load_and_utilisation`: a recorded `/proc/loadavg` yields the load measures of Q12, and `measures.cpu.utilisation` is listed in `not_provided`.
+  - `package_versions_dpkg`: a recorded `dpkg-query` yields one `package`-level software item per package, with `installed.version` set (Q10).
+  - `block_devices_listed`: a recorded `/sys/block` yields one record per device, in a dataset the module declares, with its size as a `quantity`.
+- [ ] AC10 — **NFS server** (inputs of drift 2, ADR 0027). These tests of `nfs_server` pass:
+  - `exports_parsed`: a recorded `/etc/exports` with comments, continuation lines and several clients per line yields one record per export path and client, in a dataset the module declares. Its fields are the path (text), the client (text), the client's kind (a declared word among host, network, wildcard, netgroup and anonymous) and the option list (text).
   - `exports_d_included`: only the `*.exports` files under `/etc/exports.d/` are taken into account.
-  - `configured_vs_effective`: an `etab` fixture that differs from `/etc/exports` yields both lists, each one labelled.
+  - `configured_vs_effective`: a recorded `etab` that differs from `/etc/exports` yields both lists, as two declared datasets (configured, effective).
   - `empty_is_not_missing`:
-    - an empty `/etc/exports` yields "no exports", with the source available;
-    - a missing or unreadable file yields the runtime's error result for that collection. It never yields an empty list, and never "nothing to report".
+    - an empty `/etc/exports` yields no record, and a boolean state the module declares says the source was read (SPEC-core-model-and-collector-output Q14);
+    - a missing or unreadable file ends in the runtime's failure outcome for that collection. It never yields an empty list, and never "nothing to report".
   - `no_nfsv4_client_read`: no capability in the fragment reads anything under `/proc/fs/nfsd/`.
 - [ ] AC11 — **OpenMediaVault and SnapRAID.** These tests of `openmediavault` pass:
-  - `omv_version`: the OMV version is read from its fixture (level: Q24).
-  - `smart_ata_and_nvme`: an ATA fixture and an NVMe fixture of `smartctl --json` each yield the overall SMART state.
-  - `smart_standby_not_failed`: a fixture with `exit_code` 2 for a disk in standby yields the SMART state as not provided, never as failed.
-  - `snapraid_below_14_unknown`: version fixtures for 12.4 and 13.x yield the status `unknown`, and the status output is not parsed.
-  - `snapraid_14_tags`: a fixture for version 14 or later yields the tags of Q8.
+  - `omv_version`: the OMV version is read from its recorded answer (level: Q24).
+  - `smart_ata_and_nvme`: a recorded ATA answer and a recorded NVMe answer of `smartctl --json` each yield one disk record whose health field is a declared word.
+  - `smart_standby_not_failed`: a recorded answer with `exit_code` 2 for a disk in standby never yields the word for "failed": the health is given as not read.
+  - `snapraid_below_14_unknown`: recorded versions 12.4 and 13.x yield the SnapRAID status state with the declared word `unknown` (ADR 0027), and the status output is not parsed.
+  - `snapraid_14_tags`: a recorded answer of version 14 or later yields the tags of Q8.
   - `snapraid_unparseable_version_unknown`: an unparseable version yields the status `unknown`.
-  - `snapraid_is_parity_only`: every array is emitted with the protection "parity only", and no emitted value states that a pool is backed up.
+  - `snapraid_is_parity_only`: every array is emitted with a protection state whose only declared word is `parity_only`, and no emitted value states that a pool is backed up (ADR 0026).
 - [ ] AC12 — **OpenWrt.** These tests of `openwrt` pass:
-  - `ubus_system_board`: model, board name and release fields come from a `ubus call system board` fixture.
-  - `ubus_system_info`: memory, root filesystem and uptime come from a `ubus call system info` fixture. The source unit of each field is cited in the test, from procd `system.c` as `collectors-v1.md` references it.
+  - `ubus_system_board`: model, board name and release fields come from a recorded `ubus call system board`.
+  - `ubus_system_info`: memory, root filesystem and uptime come from a recorded `ubus call system info`. The source unit of each field is cited in the test, from procd `system.c` as `collectors-v1.md` references it.
   - `opkg_list_installed`: one `package`-level version per package (Q16).
-  - `ubus_failure_not_empty`: when `ubus` exits non-zero, the affected values are absent and listed in `not_provided`, or the collection gives the runtime's error result. The result is never an empty successful one.
-- [ ] AC13 — **Output contract.** Test `all_fixtures_map_to_valid_output` of each `<name>` passes. Every fixture is mapped, and the core's collector-output validation, as the runtime exposes it, accepts every resulting document. A fixture meant to produce an error result is the only exception, and it must produce that error result.
+  - `ubus_failure_not_empty`: when `ubus` exits non-zero, the affected values are absent and listed in `not_provided`, or the collection ends in the runtime's failure outcome. The result is never an empty successful one.
+- [ ] AC13 — **Output contract.** Test `all_recorded_answers_map_to_valid_output` of each `<name>` passes. Every recorded answer is mapped, and the outcome is `ok`: the runtime validates each document against the core's collector output and against the manifest's `returns`. A recorded answer meant to fail is the only exception, and it must end in the expected failure outcome.
 - [ ] AC14 — **Untrusted text.** Test `strings_are_enveloped` of each `<name>` passes.
-  - Its fixture carries hostile content in each of these: a host name, a sensor label, an export client and a package name. The hostile content is `"; rm -rf /`, a backtick command, `ignore previous instructions`, control characters, and U+FFFD where the executor replaced invalid bytes (SPEC-shell-executor text rules).
+  - Its recorded answer carries hostile content in each of these: a host name, a sensor label, an export client and a package name. The hostile content is `"; rm -rf /`, a backtick command, `ignore previous instructions`, control characters, and U+FFFD where the executor replaced invalid bytes (SPEC-shell-executor text rules).
   - Every emitted string read from equipment sits in the ADR 0028 envelope.
-  - Its `provenance` names this module's id and the collection it came from.
+  - Its `provenance` names this module and the collection it came from.
   - Its text equals the input byte for byte.
 - [ ] AC15 — **Not provided.** Test `not_provided_is_absent_and_listed` of each `<name>` passes. It asserts that, in every mapped output:
   - every path listed in `not_provided` is absent;
-  - every entry of `not_provided` is a dotted path.
+  - every entry of `not_provided` is a dotted path (`name`, `measures.<name>` or `states.<name>`).
 
-**Fixtures**
+**Recorded answers**
 
-- [ ] AC16 — **Fixture provenance.** Test `fixtures_have_provenance` of each `<name>` passes. It fails in any of these cases:
-  - a fixture has no entry in the provenance file;
-  - an entry has no synthetic flag;
-  - a fixture that was not captured from a real machine lacks `synthetic: true`. Captures from container images count as synthetic (Q20).
-- [ ] AC17 — **Generic fixtures** (ADR 0001). Test `fixtures_are_generic` of each `<name>` passes. It scans every fixture and checks that:
+- [ ] AC16 — **Origin of recorded answers.** Test `recorded_answers_have_origin` of each `<name>` passes. It fails in any of these cases:
+  - a file of `testdata/` has no entry in the index;
+  - an entry or a file has no `synthesised` flag;
+  - a recorded answer that was not captured from a real machine lacks `synthesised: true`. Captures from container images count as synthesised (Q20).
+- [ ] AC17 — **Generic recorded answers** (ADR 0001). Test `recorded_answers_are_generic` of each `<name>` passes. It scans every recorded answer and checks that:
   - every IPv4 literal is in 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24 or 127.0.0.0/8;
   - every IPv6 literal is in `2001:db8::/32` or is `::1`;
   - every MAC literal starts with `00:00:5e:00:53:`;
@@ -232,14 +239,14 @@ Priority: 7
   - (c) each capability, called with valid parameters, answers `collected`. It never answers `refused`. Where the command is absent, the result is `exit_code` 127;
   - (d) an unknown collection name answers `policy.action_not_permitted`;
   - (e) each hostile value of AC6 answers `policy.param_invalid`, and no command runs;
-  - (f) a `read_file` collection whose fixture content is bind-mounted read-only at its absolute path returns that content, under the executor's text rules;
+  - (f) a `read_file` collection whose recorded content is bind-mounted read-only at its absolute path returns that content, under the executor's text rules;
   - (g) every response line passes SPEC-shell-executor's strict host verifier.
 
   The command prints one `PASS` or `FAIL` line per module × image, and exits 0 only if all 12 pass.
 - [ ] AC20 — **Real container capture.**
-  - In the dash (Debian 12) image, the `linux-host` package-version collection answers `collected`, with `exit_code` 0, `truncated` `false`, and at least one line.
+  - In the dash (Debian 12) image, the `linux_host` package-version collection answers `collected`, with `exit_code` 0, `truncated` `false`, and at least one line.
   - `<matrix>` saves that answer outside the repository tree.
-  - Given that saved answer, the runtime's test subcommand (or its role for mapping one recorded result) yields at least one package version through the `linux-host` mapping.
+  - Given that saved answer, the runtime's test subcommand (or its role for mapping one recorded result) yields at least one package version through the `linux_host` mapping.
 - [ ] AC21 — **Isolation of the matrix.** Every `docker run` under `tools/modules/` carries:
   - `--network none` and `--pull never`;
   - an image referenced as `@sha256:` followed by 64 hex characters;
@@ -253,14 +260,15 @@ Priority: 7
 - [ ] AC22 — **Scope and decisions untouched.**
   - `git diff --name-only <base>` lists only paths that match the Files scope.
   - Nothing changes in any of these: `CLAUDE.md`, `docs/adr/`, `docs/open-questions.md`, `docs/drafts/`, `Cargo.toml`, `Cargo.lock`, `core/`, `executors/`, `tools/supply-chain/`.
-  - No file under `core/` contains a module id.
+  - No file under `core/` contains a module name of this spec.
 - [ ] AC23 — **Committed.** At hand-back, `git status --porcelain` in the Builder's worktree is empty, and the HEAD of its `factory/<slug>` branch contains every change.
 
 ## Out of scope
 
 - The module runtime itself: the loader, the engine and its bounds, the declarative mapping forms, the host API, and the test subcommand (SPEC-module-runtime). Any Rust code or Cargo change.
-- Evaluating drift rules (ADR 0027). These modules supply facts: exports, allowed clients, root filesystem usage, "parity only". The rules belong to the core.
-- Fetching the latest version of each product (ADR 0028). This spec reads installed versions only (Q11).
+- Drift rules and their evaluation (ADR 0027; `docs/open-questions.md`, O22). No specification covers them yet. These modules supply inputs only: exports, allowed clients, root filesystem usage, "parity only". No rule, no threshold and no shared "common" name is delivered here.
+- Application modules for applications installed outside packages (ADR 0026; `docs/open-questions.md`, O23).
+- Fetching the latest version of each product, unless the maintainer answers Q11 otherwise. ADR 0028 requires it of each collector; leaving it out is a gap this spec declares, not a decision.
 - The enrolment command itself: account creation, executor installation, printing the host key (ADR 0029 pinning). This spec delivers only the fragment that the command installs.
 - Any test on a live device or over a real SSH or Dropbear session, including the ADR 0029 live test of the OpenWrt account and U4.
 - Excluded reads:
@@ -274,15 +282,15 @@ Priority: 7
 
 ## Risks
 
-- **Assumptions about SPEC-module-runtime, which is drafted in parallel.** This spec assumes the runtime provides each of the following. If one differs, AC1–AC4, AC9–AC18 and AC20 change:
+- **Assumptions about SPEC-module-runtime.** This spec assumes the runtime provides each of the following. If one differs, AC1–AC4, AC9–AC18 and AC20 change:
   - a loader that takes a module directory with a manifest and at most one script;
   - declarative mapping forms in the manifest;
-  - scripts that receive a collection's `collected` result (`items`, `exit_code`, `truncated`, `timed_out`) and return output data, **with no state kept between collections**;
-  - an error result that a mapping can return for a collection;
+  - scripts that receive one collection's `collected` result (`items`, `exit_code`, `truncated`, `timed_out`) and return output data, with no state kept between calls (its AC16). Whether a script may also ask for another collection is Q27;
+  - a failure outcome that a mapping can end in for a collection;
   - a test subcommand that:
     - runs JavaScript tests per module, offline;
     - reports each test by name as passed, failed or skipped;
-    - gives the tests read access to the module's own manifest, fragment and fixtures as data (Q25);
+    - gives the tests read access to the module's own manifest, fragment and `testdata/` list as data. **It does not**: its test API is closed to `collect`, `equal`, `assert` and `fail` (Q25);
     - validates mapping output against the core's collector-output contract;
     - can map one recorded result given from outside (AC20).
 - **Assumptions about SPEC-core-model-and-collector-output** (PROPOSED):
@@ -291,7 +299,7 @@ Priority: 7
   - the `not_provided` paths;
   - the software levels.
 
-  That draft has **no slot for non-measure facts**: export clients, SMART state, SnapRAID status and protection (Q4).
+  That spec now carries what is not a number as states, records and links (Q4). A record cannot be listed in `not_provided`; whether a record field may be absent ("health not read") is a request to that spec.
 - **Stateless scripts and CPU.** A script with no state cannot compute utilisation from two `/proc/stat` samples. `cpu.utilisation` stays not provided until the runtime or the core offers a rate (Q12).
 - **Patterns run on two regex engines.** The executor applies patterns with `grep -E` (POSIX ERE). The JavaScript tests apply them with QuickJS `RegExp`. A pattern whose meaning differs between the two can pass AC6 and fail AC19 (e). Patterns must stay within the common subset (anchors, bracket classes, `{m,n}`, `|`), and AC19 (e) is the authority.
 - **Engine bounds versus large outputs.** A full package list may approach the engine's memory or time bound, as well as the executor's 64 KiB default cap (Q21).
@@ -306,7 +314,7 @@ Priority: 7
   - whether `snapraid --version` and `dpkg-query` run without root;
   - the format of the ubusd ACL file, and whether a non-root account can call `ubus` (Q17);
   - the `kB` of `/proc/meminfo` meaning KiB (general knowledge).
-- **Every fixture is synthetic.** Real output formats may differ: SnapRAID tags below 14, smartctl JSON across versions, `ubus` field names across OpenWrt releases.
+- **Every recorded answer is synthetic.** Real output formats may differ: SnapRAID tags below 14, smartctl JSON across versions, `ubus` field names across OpenWrt releases.
 - **The images do not represent the targets.**
   - The OpenWrt image is 23.05.5, which uses `opkg`. From 25.12 on, releases use `apk` (`collectors-v1.md` §4.2, from source).
   - `sudo`, `smartctl`, `snapraid`, and a working `ubus` are absent from the images. The matrix therefore proves policy handling and file reads, not the commands themselves.
@@ -315,29 +323,26 @@ Priority: 7
 
 ## Open questions
 
-- Q1 — Module ids and directory names. Options:
-  - (a) `portulan.linux-host`, `portulan.nfs-server`, `portulan.openmediavault` and `portulan.openwrt`, in directories named without the prefix;
-  - (b) ids without the `portulan.` prefix.
-
-  Default: (a). These are the working names of the drafts. Whether the prefix is reserved (contract C3.14) stays open, and nothing treats the prefix as proof of origin (ADR 0004: no privilege for shipped modules).
+- Q1 — Module names.
+  Default: `linux_host`, `nfs_server`, `openmediavault` and `openwrt`. The directory name is the module name, in the grammar SPEC-module-runtime fixes (`[a-z][a-z0-9_]*`: no hyphen, no dot). There is no `portulan.` prefix: a reserved prefix would be a mark only shipped modules carry (ADR 0004).
 - Q2 — Are OpenMediaVault and SnapRAID one module or two? Options:
   - (a) one module, `openmediavault`, with the SnapRAID collections inside;
   - (b) two modules, `openmediavault` and `snapraid`.
 
   Default: (a). The need groups them, and SnapRAID is read here only through the OMV access path of ADR 0026.
-- Q3 — File format and schema of the manifest and the fragment. ADR 0025 allows YAML and JSON, and `contract.md` is PROPOSED.
+- Q3 — File format of the manifest and the fragment.
+  - *Manifest: answered* by SPEC-module-runtime and ADR 0031: `manifest.yaml`, with the keys that spec fixes.
+  - *Fragment: open.* SPEC-module-runtime puts "generating the target's policy from the manifest" out of its scope, and SPEC-shell-executor puts privilege grants (sudo rules) out of its own. No specification owns the fragment or `grants`.
 
-  Default:
-  - the manifest uses the file name and schema that SPEC-module-runtime's loader reads, in JSON if the loader accepts both;
-  - the fragment is `policy-fragment.json`, in SPEC-shell-executor's capability format, plus a `grants` list as in contract §5.6.
+  Default: the fragment is `policy-fragment.json`, in SPEC-shell-executor's capability format, plus a `grants` list as in contract §5.6 (PROPOSED). What reaches the target is JSON (ADR 0025). Any field invented here is listed in the delivery report as an invention. If a later specification generates the policy from the manifest, the hand-written fragment goes away and AC4 becomes its test.
+- Q4 — How are values that are neither measures nor software items carried? *(Answered by the revised SPEC-core-model-and-collector-output, scope 3a to 3c; no longer blocking.)* They are states, records and links whose names each module declares in its manifest:
+  - exports and their clients: records (AC10);
+  - configured versus effective exports: two datasets;
+  - a disk's SMART health: a `word` field of a disk record;
+  - the SnapRAID status: a `word` state, with `unknown` among its words; its tags: record fields or states;
+  - the protection "parity only": a `word` state.
 
-  What reaches the target is JSON anyway, and JSON needs no YAML parser. Any field invented here is listed in the delivery report as an invention, not as contract text.
-- Q4 — **Blocking.** How are facts that are not measures or software items carried? These facts are exports and their clients (kind and options), configured versus effective exports, the overall SMART state, the SnapRAID status and tags, and the protection "parity only". SPEC-core-model-and-collector-output has only entities, measures, software items and `not_provided`, and it rejects unknown fields. Options:
-  - (a) a core-model amendment (states or facts on entities) lands before this spec is built;
-  - (b) SPEC-module-runtime defines a fact output that the core validates;
-  - (c) encode what fits as numeric measures, for example a count of exports, and drop the rest. This loses the clients that drift 2 needs.
-
-  No default is defensible. Drift 2 (ADR 0027) needs the clients, and inventing an output field would contradict the strict contract. The `linux-host` and `openwrt` mappings do not depend on this question.
+  The names are the module's own. Which names several modules must share for a drift rule is for the drift-evaluation specification (O22).
 - Q5 — The executor account and the sudoers file.
 
   Default:
@@ -360,18 +365,20 @@ Priority: 7
   - (a) no;
   - (b) yes, with its own sudo rule.
 
-  Default: (a). The need grants sudo only to OMV, and ADR 0026 names the exact commands for OMV only.
+  Default: (a). ADR 0026 names the exact sudo commands for OpenMediaVault only. "Disks" on the generic host (ADR 0026) is then the list of block devices and their size, without health.
 - Q10 — Package versions on a generic Linux host. Options:
   - (a) `dpkg-query -W -f=${Package}\t${Version}\n` only;
   - (b) also `apk` and `rpm`.
 
-  Default: (a). OMV and the targets named so far are Debian-based. On other hosts, the collection gives the runtime's error result, never an empty list.
-- Q11 — The latest version (ADR 0028: "each collector fetches the latest version of its own product"). Options:
+  Default: (a). OMV and the targets named so far are Debian-based. On other hosts, the collection ends in the runtime's failure outcome, never in an empty list. The channel of each package (ADR 0028: the repository it comes from) is not given by `dpkg-query`; it is listed as not provided unless Q11 adds a reading.
+- Q11 — **For the maintainer.** The latest version (ADR 0028: "each collector fetches the latest version of its own product"). ADR 0028 is Accepted, so leaving it out is his call, not this spec's. Options:
   - (a) installed versions only in this spec, with a follow-up spec for the latest version;
   - (b) read a local package index where that has no side effect, for example OMV's `upgradeindex.json`.
 
-  Default: (a). The need asks only for package versions. `latest.version` is listed in `not_provided` on every software item, and no internet access is made. ADR 0028 is deferred, not contradicted.
-- Q12 — The CPU measure, given that scripts keep no state between collections (ADR 0030).
+  - (c) read what the host's own package manager already knows, without refreshing it (for example `apt-cache policy`, `opkg list-upgradable`): no internet access from the collector, but the answer is only as fresh as the host's last index update.
+
+  Recommendation: (c) for packages, since it also gives the repository (the "same channel" of ADR 0028), and (a) for what (c) cannot give. Until he answers, the spec is written for (a): `latest.version` is listed in `not_provided` on every software item and no internet access is made. That leaves ADR 0028 unmet for these four modules.
+- Q12 — The CPU measure, given that a script keeps no state between calls (SPEC-module-runtime AC16; ADR 0030 does not say it).
 
   Default:
   - `/proc/loadavg` gives `cpu.load_1m`, `cpu.load_5m` and `cpu.load_15m`, in unit `1`;
@@ -399,12 +406,12 @@ Priority: 7
   - if `etab` cannot be read, the effective exports are unknown, and the configured exports are still reported.
 - Q16 — The OpenWrt package manager.
 
-  Default: `opkg list-installed` only, as the need says. On releases that use `apk`, the collection gives the runtime's error result until a follow-up.
+  Default: `opkg list-installed` only, as the need says. On releases that use `apk`, the collection ends in the runtime's failure outcome until a follow-up.
 - Q17 — `ubus` access for the dedicated OpenWrt account (ADR 0029). Options:
   - (a) the fragment grants a ubusd ACL file limited to the `system` object's methods `board` and `info`;
   - (b) no ACL; if `ubus` fails, the values are not provided.
 
-  Default: (a). The file is `/usr/share/acl.d/portulan.json`, for user `portulan`, and the manifest lists it among the privileges. Its location and format are UNVERIFIED pending the ADR 0029 live test.
+  Default: (a). The file is `/usr/share/acl.d/portulan.json`, for user `portulan`, and the manifest declares it (Q28). Its location and format are UNVERIFIED pending the ADR 0029 live test.
 - Q18 — How the OpenWrt account survives upgrades (ADR 0029).
 
   Default: the fragment lists the paths that the enrolment command appends to `/etc/sysupgrade.conf`: the account's `.ssh/authorized_keys`, the policy and the ACL file. UNVERIFIED pending the ADR 0029 live test.
@@ -414,36 +421,51 @@ Priority: 7
   - `tools/modules/test-executor-matrix.sh`, in bash like `tools/supply-chain/`;
   - it reuses `executors/shell/tests/images.env` and SPEC-shell-executor's strict verifier, and adds no image;
   - an absent command must give `exit_code` 127 (AC19 (c));
-  - `read_file` steps use fixture content bind-mounted read-only at the absolute path;
+  - `read_file` steps use recorded content bind-mounted read-only at the absolute path;
   - no stub binary is installed, so the matrix never fakes `sudo`, `smartctl`, `snapraid` or `ubus`.
-- Q20 — Fixture provenance format.
+- Q20 — Origin of recorded answers.
 
-  Default: `modules/<name>/fixtures/provenance.json` maps each relative fixture path to `{"synthetic": true|false, "source": "…"}`. If the runtime's fixture layout reserves that name, the file moves next to it under a name the runtime ignores. A capture from a container image counts as synthetic and records the image digest. In this cycle every fixture is synthetic.
+  Default: `modules/<name>/testdata/INDEX.json` lists each file of `testdata/` with the `synthesised` flag and `source` that the file itself carries in `about` (SPEC-module-runtime Q14). A capture from a container image counts as synthesised and records the image digest. In this cycle every recorded answer is synthesised.
 - Q21 — Output beyond the executor's output cap, for example large package lists.
 
   Default:
   - if SPEC-shell-executor allows a per-capability `max_output_bytes`, the package collections raise it;
-  - otherwise a result with `truncated: true` gives the runtime's error result for package versions, and is never presented as a complete list.
+  - otherwise a result with `truncated: true` ends in the runtime's failure outcome for package versions, and is never presented as a complete list.
 - Q22 — Which coverage degree do the modules declare (ADR 0019, ADR 0028)?
 
   Default: `module_in_read` for the equipment each module runs on. NFS export clients are emitted as untrusted strings with their kind, and no entity is created for them in this spec.
 - Q23 — Which identifiers does each module emit for its equipment entity?
 
   Default:
-  - `linux-host`, `nfs-server` and `openmediavault`: `machine_id` from `/etc/machine-id` and `hostname` from `/proc/sys/kernel/hostname`, both read without privilege and both enveloped, so that the core can merge the entities of modules running on the same host without any module naming another;
+  - `linux_host`, `nfs_server` and `openmediavault`: `machine_id` from `/etc/machine-id` and `hostname` from `/proc/sys/kernel/hostname`, both read without privilege and both enveloped, so that the core can merge the entities of modules running on the same host without any module naming another. These are two more reads next to each collection's own: see Q27;
   - `openwrt`: `hostname` from `ubus call system board`, with `machine_id` listed as absent where the file does not exist (UNVERIFIED on OpenWrt).
 - Q24 — The software level of the OMV version and of the OpenWrt release (ADR 0003 levels). Options:
   - (a) OMV `application`, OpenWrt `firmware_os`;
   - (b) both `firmware_os`.
 
   Default: (a). OMV is installed as the `openmediavault` package on a Debian base (`collectors-v1-targets.md` §3), whereas the OpenWrt release is the router's firmware.
-- Q25 — Where do the static checks run if the runtime's test host API cannot read a module's own manifest, fragment and fixture list as data? The static checks are `manifest_is_complete`, `manifest_and_fragment_agree`, `fragment_is_base_level`, `params_are_anchored`, `omv_sudoers_lines_are_exact`, `omv_policy_argv_matches_sudoers`, `grants_are_minimal`, `fixtures_have_provenance` and `fixtures_are_generic`. Options:
-  - (a) they stay JavaScript tests, as ADR 0030 asks;
+- Q25 — Where do the static checks run if the runtime's test host API cannot read a module's own manifest, fragment and `testdata/` list as data? The static checks are `manifest_is_complete`, `manifest_and_fragment_agree`, `fragment_is_base_level`, `params_are_anchored`, `omv_sudoers_lines_are_exact`, `omv_policy_argv_matches_sudoers`, `grants_are_minimal`, `recorded_answers_have_origin` and `recorded_answers_are_generic`. Options:
+  - (a) they stay JavaScript tests, which needs SPEC-module-runtime to add read-only test functions (the loaded manifest, the files of the module directory);
   - (b) they move to `tools/modules/check-modules.sh`, with the same names, run offline.
 
-  Default: (a) if the host API allows it, otherwise (b), recorded in the delivery report.
+  Default: (b). SPEC-module-runtime's test API, as written, does not allow (a). They keep the same names.
 - Q26 — The entry point of `<module-tests>`. Options:
   - (a) the one SPEC-module-runtime wires into the offline build (`tools/supply-chain/build.sh`);
   - (b) `tools/modules/test-modules.sh`, which runs the built binary's test subcommand in the same offline container with `--network none`.
 
   Default: (a) if SPEC-module-runtime delivers it, otherwise (b). `tools/supply-chain/` is outside this spec's Files scope.
+- Q27 — **BLOCKING. Readings that need a value from an earlier answer, or several results for one output.** This is SPEC-module-runtime Q20 (`docs/open-questions.md`, O21): does a script only transform one result, or may it ask for further collections its manifest declares? This spec does not design the mechanism. It lists what depends on it:
+  - **openmediavault:**
+    - `smartctl` runs once per disk, so it needs the disk names that a listing of block devices gives;
+    - `snapraid status` needs the configuration path (`<conf>`), which only a listing of `/etc/snapraid/` gives;
+    - the status is parsed only if the version, read by another collection, is 14 or later (ADR 0027).
+  - **linux_host:** telling a millivolt channel apart (Q14) needs a hwmon chip's `name` next to its `temp*_input`: two reads for one output.
+  - **every module:** each output document identifies its equipment by `machine_id` and `hostname` (Q23), which are two reads besides the collection's own.
+  - **nfs_server** and **openwrt:** nothing needs an earlier answer. Their file globs are served by the executor's `read_file`.
+
+  Sudoers lines expanded at enrolment (Q5) fix which values are allowed. They do not say what calls the collection once per value.
+- Q28 — **Where does the manifest declare a privilege grant?** ADR 0004 requires the manifest to declare everything the module touches, and the user to see it before activating. ADR 0026 and ADR 0027 require exact sudo rules for `smartctl` and `snapraid`. SPEC-module-runtime's `touches` has `files_read`, `commands_run`, `http_get` and `credentials`, and nothing for a sudo rule, a ubusd ACL file (Q17) or lines added to `/etc/sysupgrade.conf` (Q18). Options:
+  - (a) SPEC-module-runtime adds a `touches` key for what the enrolment command installs on the target;
+  - (b) a `commands_run` entry that starts with `sudo -n` is the declaration, and the README lists the sudoers lines.
+
+  Recommendation: (a). A user must see a sudoers line or an ACL file before pasting the command, and (b) hides the ACL file and the upgrade list. The change is in SPEC-module-runtime.
