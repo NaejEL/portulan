@@ -108,6 +108,37 @@ sc_host_gateway() {
   printf '%d.%d.%d.%d\n' "0x${hex:6:2}" "0x${hex:4:2}" "0x${hex:2:2}" "0x${hex:0:2}"
 }
 
+# sc_run_fetch_container NETWORK PROJECT_DIR [ARGS...]
+# Runs /sc/fetch.sh inside the fetch container. fetch.sh always passes NETWORK=bridge
+# and no ARGS. check-all.sh passes NETWORK=none and the explicit options of
+# container/fetch.sh (synthetic index and lockfiles) to test the yanked block.
+# Network on (when asked), but: no host mount except the read-only sources copy
+# (without .git), the cache and the read-only scripts/policy; no secret, no socket;
+# same four environment variables as the build.
+sc_run_fetch_container() {
+  local network="$1" project="$2"; shift 2
+  local image stage rc=0
+  image="$(sc_image_id)"
+  mkdir -p "$STORE"
+  stage="$(sc_stage "$project")"
+  trap 'rm -rf "$stage"' EXIT INT TERM
+  docker run --rm --network "$network" --read-only --cap-drop ALL \
+    --security-opt no-new-privileges \
+    --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,exec,mode=1777 \
+    -v "$stage:/src:ro" \
+    -v "$SC_DIR/container:/sc:ro" \
+    -v "$REPO/deny.toml:/policy/deny.toml:ro" \
+    -v "$STORE:/cache:rw" \
+    -w /src \
+    --entrypoint env "$image" \
+    -i PATH=/opt/toolchain/bin:/opt/tools/bin:/usr/bin:/bin HOME=/tmp/home \
+    CARGO_HOME=/tmp/cargo-home CARGO_TARGET_DIR=/tmp/target \
+    bash /sc/fetch.sh "$@" || rc=$?
+  rm -rf "$stage"
+  trap - EXIT INT TERM
+  return "$rc"
+}
+
 # sc_run_container NETWORK PROJECT_DIR MODE [ARGS...]
 # Runs /sc/run.sh MODE inside the isolated container. The build and audit scripts
 # always pass NETWORK=none. Sources are a read-only copy without .git, the cache is

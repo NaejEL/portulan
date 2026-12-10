@@ -1,0 +1,8 @@
+# Synthetic lockfile: a version that the synthetic index does not list for the crate.
+version = 4
+
+[[package]]
+name = "fixture-crate"
+version = "9.9.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3333333333333333333333333333333333333333333333333333333333333333"
