@@ -35,3 +35,6 @@ Anything not yet decided goes in [`../open-questions.md`](../open-questions.md).
 | [0024](0024-api-credentials.md) | API credentials on appliances |
 | [0025](0025-policy-delivery-format-capabilities-extraction.md) | Policy delivery, file format, executor capabilities, extraction |
 | [0026](0026-first-collectors-access.md) | First collectors: access paths and scope |
+| [0027](0027-drift-rules-and-privileged-reads.md) | First-version drift rules and privileged reads |
+| [0028](0028-collector-output-conventions.md) | What every collector emits |
+| [0029](0029-access-pinning-login.md) | OPNsense and OpenWrt access, pinning, interface login |
