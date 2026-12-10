@@ -45,7 +45,8 @@ remove_fixture_volumes() {
     v="$(sc_target_volume "$d")"
     remove_target_volume "$v" >/dev/null 2>&1
   done
-  for v in "$(sc_target_volume "$REPO")" "$(sc_target_volume "$CACHE/ac3-scratch")" "$(sc_target_volume "$OV")"; do
+  # (the scratch directories are gone by now: the volume name is derived quietly)
+  for v in "$(sc_target_volume "$REPO")" "$(sc_target_volume "$CACHE/ac3-scratch" 2>/dev/null)" "$(sc_target_volume "$OV" 2>/dev/null)"; do
     ids="$(docker ps -aq --filter "volume=$v" 2>/dev/null)"
     [ -z "$ids" ] || docker rm -f $ids >/dev/null 2>&1
   done
