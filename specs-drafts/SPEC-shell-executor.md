@@ -1,6 +1,6 @@
 # SPEC — Reference minimal shell executor (base level) and its protocol text
 Status: PROPOSED
-Blocking questions: none
+Blocking questions: Q6 (the maintainer asked for the ADR first: ADR 0036 must be settled before this spec is approved)
 Files scope: executors/shell/**, docs/protocol/executor-base.md
 Depends on: none
 Priority: 3
@@ -37,7 +37,8 @@ Priority: 3
 - **One protocol text for every executor.** `docs/protocol/executor-base.md`, written by this spec, is the only statement of the base wire profile. SPEC-http-executor depends on this spec and refers to that document instead of restating it.
 - **ADR 0025 names what an executor declares "capabilities"** (a mandatory base, then independent capabilities). The prototype's `hello` calls that list `levels`. This spec renames it `capabilities`, and SPEC-module-runtime uses the same words (`base`, `http`) in a manifest.
 - **ADR 0028's untrusted-text envelope is not applied by an executor.** SPEC-core-model-and-collector-output and SPEC-module-runtime place it in the core, where the module runtime wraps every string. This spec calls the outer object of a protocol message the "message frame", so that "envelope" keeps one meaning.
-- **SPEC-module-runtime Q20** (may a module script ask for further collections?) changes nothing here: either way the executor receives one `collect` request per collection, with a name and typed parameters.
+- **ADR 0032** lets a module script request further collections through the host. Nothing changes here: the executor still receives one `collect` request per collection, with a name and typed parameters. The same ADR keeps "no language is imposed" for executors and for the part of a module that runs on a target.
+- **ADR 0036 (Proposed, not decided)** is the draft decision on the base wire profile, written from this spec. It lists the genuine choices as questions for the maintainer. Until he settles it, every wire-profile rule here remains a proposal (Q6).
 
 ## Scope
 
@@ -326,11 +327,12 @@ Priority: 3
 - Q5 — Does one-request mode send a `hello` first? Options: (a) no, exactly one answer line, as in the prototype; (b) `hello`, then the answer.
 
   Default: (a). It mirrors the prototype. A core that wants the `hello` sends `hello` as the single request.
-- Q6 — How do the wire-profile rules that no ADR records become decisions? Options:
-  - (a) the document marks them as coming from this spec, and the main session asks the maintainer and writes an ADR before the pull request is merged;
-  - (b) the document is published as PROPOSED until an ADR exists.
+- Q6 — How do the wire-profile rules that no ADR records become decisions? The maintainer answered "ADR first": `docs/adr/0036-executor-protocol-base-profile.md` drafts the decision with `Status: Proposed` and puts its choices to him as questions. Consequences for this spec:
+  - This spec is not approved before the maintainer has settled ADR 0036. It is then revised to match what he decided (the defaults of Q3, Q4, Q5 and Q11 are among the points concerned), and `docs/protocol/executor-base.md` cites ADR 0036 for the rules it backs.
+  - A rule that neither ADR 0036 nor another Accepted ADR backs is still marked as coming from this specification and pending an ADR (AC31).
+  - The Builder never touches `docs/adr/`.
 
-  Default: (a). It follows the precedent of `specs/SPEC-rust-supply-chain-safeguards.md` Q21 (the main session writes the ADR, the Builder never touches `docs/adr/`) and CLAUDE.md §1. The rules concerned: the strict profile, the `error` type and codes, `exit_code` / `truncated` / `timed_out`, the deadline split, the text rules and the 64 KiB floor.
+  The rules concerned: the framing, the strict profile, the `error` type and the codes, `exit_code` / `truncated` / `timed_out`, the deadline split, the text rules and the 64 KiB floor.
 - Q7 — *(Answered by SPEC-core-model-and-collector-output and SPEC-module-runtime: the executor does not emit the ADR 0028 envelope. The protocol text states that every `value` and `path` is untrusted text, and the module runtime in the core wraps it.)*
 - Q8 — The names the prototype invented: `limits.max_output_bytes`, `limits.timeout_s`, `log.path` / `max_bytes` / `keep`, `policy.state`, `executor.policy_unavailable`, `executor.policy_invalid`. Options: (a) keep them, flag them as Portulan terms in the document, and leave the glossary to the main session; (b) rename them now. (`levels` is renamed `capabilities`: ADR 0025 already gives the word.)
 

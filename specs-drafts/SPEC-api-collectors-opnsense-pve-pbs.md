@@ -1,6 +1,6 @@
 # SPEC — First API collector modules: OPNsense, Proxmox VE, Proxmox Backup Server
 Status: PROPOSED
-Blocking questions: Q18 (SPEC-module-runtime Q20, `docs/open-questions.md` O21), Q19
+Blocking questions: Q19
 Files scope: modules/opnsense/**, modules/proxmox_ve/**, modules/proxmox_backup/**
 Depends on: SPEC-module-runtime, SPEC-http-executor
 Priority: 6
@@ -12,7 +12,14 @@ Priority: 6
   2. The engine is bounded: a memory limit, a maximum time per script, and no access to the system.
   3. The core stays agnostic: the names of what a module reports are declared by the module's manifest, never fixed in the core.
   4. YAML manifests are read with `yaml-rust2` (ADR 0031).
-- **Not decided: whether a script only transforms data, or may also ask for further collections.** An earlier version of this spec gave "scripts receive collected raw data and return data" as the maintainer's decision. He was not asked. It is SPEC-module-runtime Q20 (open question O21), and it blocks this spec: see Q18.
+- **ADR 0032, ADR 0034 and ADR 0035 (Accepted, 10 December 2026).**
+  - ADR 0032: a script may request the collections its own manifest declares, through a host function. Each request still goes through the executor and its local policy. This spec uses the host request function of SPEC-module-runtime, `host.collect(name, parameters)`. An earlier version of this spec was blocked on that point.
+  - ADR 0034: the credential header is generic: the executor's policy describes the header's name and its prefix, and the http executor knows no product. The accepted request methods are a setting of each module, with no product-specific exception. What that setting looks like is open (`docs/open-questions.md`, O24).
+  - ADR 0035:
+    - an appliance read over HTTP is enrolled by creating the key on the appliance and pasting it into Portulan together with the TLS fingerprint. No command is pasted on these three appliances;
+    - the Proxmox VE grant is the role `PVEAuditor` on `/`, for a privilege-separated token with an expiry;
+    - the OPNsense latest version is read from endoflife.date, and shown to the user as an internet access. What that site publishes is untrusted text;
+    - the first application modules are Lidarr, Navidrome and slskd. They are specified in SPEC-application-modules, not here.
 - **How this spec carries what is not a number** (SPEC-core-model-and-collector-output, scope 3a to 3c). An earlier version spoke of "facts" and "common attributes" that the core model could not carry. They are now:
   - **states**: one typed value on an entity (boolean, word, text, timestamp), for example whether a guest is covered by a backup job;
   - **records**: rows of a dataset the module declares, for example one row per datastore or per backup group;
@@ -36,7 +43,7 @@ Priority: 6
   - ADR 0020: a service has an administration page link. The address a module discovers is used unless the user declares one, and the declared address wins.
   - ADR 0022: the manifest declares the named collections and what each returns.
   - ADR 0023: an "http" executor runs next to the core. The credential comes from the vault with each request.
-  - ADR 0024: an API token must have a read-only role, and must expire when the product allows it. Each collector documents its role and whether expiry is available.
+  - ADR 0024, as amended by ADR 0034: an API token must have a read-only role, and must expire when the product allows it. Each collector documents its role and whether expiry is available.
   - ADR 0025: manifests are YAML or JSON, and what reaches a target is JSON. The executor has four minimal extractors (whole output, line, field, key=value). Everything else is extracted by the core.
   - ADR 0026: the PBS token gets `Audit` on `/` without propagation, `Audit` on `/system`, and `DatastoreAudit` on `/datastore`. If a live test shows that is not enough, fall back to `Audit` on `/`.
   - ADR 0027:
@@ -55,10 +62,10 @@ Priority: 6
     - each collector fetches the latest version of its own product, and internet access for that is made visible;
     - "same channel" means the package's repository;
     - PBS dates are the package-history install date and the changelog date, each labelled as such.
-  - ADR 0029: the OPNsense key holds "Lobby: Dashboard" only, and Portulan sends GET requests only. "Status: Services" is an option, with a warning that it can also start and stop services.
+  - ADR 0029, as amended by ADR 0034: the OPNsense key holds "Lobby: Dashboard" only. "Status: Services" is an option, with a warning that it can also start and stop services. "Only GET requests to OPNsense" is expressed through the module's accepted-methods setting (ADR 0034), not as a special case in the executor or the core.
 - **Proposed material, not decisions:** `docs/drafts/collectors-v1.md` (§2 OPNsense, §3 Proxmox VE, §9 sources) and `docs/drafts/collectors-v1-targets.md` (§2 PBS, §5 OPNsense refresh, §8 sources).
   - They supply the endpoint lists, permissions, field names and source tags ([OPN-SYS], [OPN-DISK], [OPN-ACL], [OPN-DASH], [OPN-SVC], [PVE-API], [PVE-UM], [PBS-API], [PBS-UM], [PBS-DSCFG], …) that the recorded answers must follow.
-  - Facts they mark UNVERIFIED stay UNVERIFIED here, as does O11 in `docs/open-questions.md`, with the exceptions listed next.
+  - Facts they mark UNVERIFIED stay UNVERIFIED here, with the exceptions listed next.
 - **OPNsense facts that are established and need no new research** (the maintainer, 8 December 2026: the OPNsense reading work is already done and is not to be redone):
   - **URL spelling.** The router camelises each URL segment, so `system_resources` and `systemResources` reach the same handler, and since the 25.7 series the default ACLs spell the URLs in snake_case (release notes of the 25.7 series, https://docs.opnsense.org/releases/CE_25.7.html). This spec uses snake_case. The drafts' "snake_case routing UNVERIFIED" is lifted.
   - **The four system readings answer on a live firewall.** `system_resources`, `system_temperature`, `system_time` and `system_disk` were read on a live OPNsense 26.7 by the maintainer in October 2026. `system_time` returns five text fields: `uptime` (for example `"17 days, 23:24:10"`), `datetime`, `boottime` and `config` (wall-clock text with a time-zone abbreviation), and `loadavg` (for example `"0.07, 0.14, 0.15"`). None is a number.
@@ -85,36 +92,91 @@ Priority: 6
    - a `README.md`.
 
    The directories are `modules/opnsense/`, `modules/proxmox_ve/` and `modules/proxmox_backup/`. Names: Q1. Manifest format, file names and test location are those of SPEC-module-runtime (Q2). There is no Rust code, no Cargo manifest and no build script in any of them.
-2. **Manifests.** A manifest declares only GET collections, which the http executor runs (ADR 0023). Path parameters are typed. Each manifest also declares:
-   - its touches: network destinations, credential kind, and what it writes to the inventory;
+2. **Manifests.** Each collection is one request, which the http executor runs (ADR 0023). Every collection of these three modules uses the GET method. That is each module's own declared value, under the per-module setting of ADR 0034; it is not a rule of the executor. Where and how the manifest writes it follows SPEC-module-runtime and SPEC-http-executor once O24 is answered; this spec fixes only the value. Path and query parameters are typed. Each manifest also declares:
+   - its touches: network destinations, the credential and its scheme (below), and what it writes to the inventory;
    - the coverage degree it brings per entity type;
    - in `returns`, every measure, state (with its type and words), dataset (with its fields), link type, identifier scheme and software level it emits;
    - what it never provides.
 
    Mappings go into the manifest's declarative forms wherever those forms can express them. The script handles only the rest.
 
-   **The table below groups requests by purpose. It is not yet a manifest layout.** SPEC-module-runtime, as written, gives one request to one collection, and several requests below need a value that only an earlier answer gives. How these groups become collections depends on Q18. Requests (path prefix `/api2/json` for PVE and PBS; UNVERIFIED for PBS, see Q8):
+   **Credential scheme per module (ADR 0034).** The manifest states the scheme, and the executor's policy carries the header's name and prefix. The vendor formats below come from the drafts' sources and are not tested live.
 
-   | Module | Collection | GET requests |
+   | Module | Scheme | Header name | Prefix | Value from the vault |
+   |---|---|---|---|---|
+   | opnsense | Basic (RFC 7617) | — | — | key and secret |
+   | proxmox_ve | generic header | `Authorization` | `PVEAPIToken=` | `<user>@<realm>!<token id>=<secret>` [PVE-API] |
+   | proxmox_backup | generic header | `Authorization` | `PBSAPIToken=` | `<token id>:<secret>` (`collectors-v1-targets.md` §2.1) |
+
+   **Collections, and which ones the script requests (ADR 0032).** A reading starts with one collection that the core runs. Its script then requests the other collections of the same manifest through `host.collect(name, parameters)`, with values taken from the answers it already has. Several readings may start with the same request under different collection names: a collection is a name, and each reading has its own cadence (Q16). Paths have the prefix `/api2/json` for PVE and PBS (UNVERIFIED for PBS, see Q8). `{node}` of PBS is set at enrolment (Q8); every other parameter value comes from an earlier answer.
+
+   *opnsense.* No collection needs an earlier answer, so the script requests nothing.
+
+   | Collection the core runs | GET request |
+   |---|---|
+   | `system_resources` | `api/diagnostics/system/system_resources` |
+   | `system_temperature` | `api/diagnostics/system/system_temperature` |
+   | `system_disk` | `api/diagnostics/system/system_disk` |
+   | `system_time` | `api/diagnostics/system/system_time` |
+   | `system_information` | `api/diagnostics/system/system_information` |
+   | `service_search` (optional, needs "Status: Services") | `api/core/service/search` |
+   | `latest_version` | the endoflife.date entry for OPNsense (Q6); another destination, declared as internet access, with no credential |
+
+   *proxmox_ve.*
+
+   | Collection the core runs | GET request | Collections the script requests |
    |---|---|---|
-   | opnsense | `health` | `api/diagnostics/system/system_resources`, `system_temperature`, `system_disk`, `system_time` |
-   | opnsense | `identity` | `api/diagnostics/system/system_information` |
-   | opnsense | `services` (optional, needs "Status: Services") | `api/core/service/search` |
-   | opnsense | `latest` (Q6) | the upstream source of the latest version, declared as internet access |
-   | proxmox_ve | `health` | `/nodes`, `/nodes/{node}/status`, `/nodes/{node}/storage` |
-   | proxmox_ve | `disks` | `/nodes/{node}/disks/list`, `/nodes/{node}/disks/zfs` |
-   | proxmox_ve | `guests` | `/nodes/{node}/qemu`, `/nodes/{node}/lxc`, `/nodes/{node}/qemu/{vmid}/config`, `/nodes/{node}/lxc/{vmid}/interfaces` |
-   | proxmox_ve | `backup` | `/cluster/backup`, `/cluster/backup-info/not-backed-up`, `/storage` |
-   | proxmox_ve | `freshness` | `/version`, `/nodes/{node}/apt/versions`, `/nodes/{node}/apt/update`, `/nodes/{node}/apt/repositories` |
-   | proxmox_backup | `node_status` | `/nodes/{node}/status` |
-   | proxmox_backup | `disks` | `/nodes/{node}/disks/list`, `/nodes/{node}/disks/zfs` |
-   | proxmox_backup | `identity` | `/version`, `/nodes/{node}/identity` |
-   | proxmox_backup | `services` | `/nodes/{node}/services` |
-   | proxmox_backup | `apt_state` | `/nodes/{node}/apt/versions`, `…/apt/update`, `…/apt/repositories`, `…/apt/history`, `…/apt/installed-changelog?name={package}` |
-   | proxmox_backup | `datastores` | `/config/datastore`, `/admin/datastore`, `/status/datastore-usage` |
-   | proxmox_backup | `jobs` | `/admin/gc` |
-   | proxmox_backup | `groups` | `/admin/datastore/{store}/namespace`, `/admin/datastore/{store}/groups?ns={ns}` |
+   | `health` | `/nodes` | per online node: `node_status {node}`, `node_storage {node}` |
+   | `disks` | `/nodes` | per online node: `disks_list {node}`, `disks_zfs {node}` |
+   | `guests` | `/nodes` | per online node: `qemu {node}`, `lxc {node}`; per guest: `qemu_config {node, vmid}` or `lxc_interfaces {node, vmid}` |
+   | `backup` | `/cluster/backup` | `not_backed_up`, `storage_config` |
+   | `freshness` | `/nodes` | `version`; per online node: `apt_versions {node}`, `apt_update {node}`, `apt_repositories {node}` |
 
+   | Requested collection | GET request |
+   |---|---|
+   | `node_status {node}` | `/nodes/{node}/status` |
+   | `node_storage {node}` | `/nodes/{node}/storage` |
+   | `disks_list {node}`, `disks_zfs {node}` | `/nodes/{node}/disks/list`, `/nodes/{node}/disks/zfs` |
+   | `qemu {node}`, `lxc {node}` | `/nodes/{node}/qemu`, `/nodes/{node}/lxc` |
+   | `qemu_config {node, vmid}` | `/nodes/{node}/qemu/{vmid}/config` |
+   | `lxc_interfaces {node, vmid}` | `/nodes/{node}/lxc/{vmid}/interfaces` |
+   | `not_backed_up` | `/cluster/backup-info/not-backed-up` |
+   | `storage_config` | `/storage` |
+   | `version` | `/version` |
+   | `apt_versions {node}`, `apt_update {node}`, `apt_repositories {node}` | `/nodes/{node}/apt/versions`, `…/apt/update`, `…/apt/repositories` |
+
+   *proxmox_backup.*
+
+   | Collection the core runs | GET request | Collections the script requests |
+   |---|---|---|
+   | `node_status {node}` | `/nodes/{node}/status` | none |
+   | `disks {node}` | `/nodes/{node}/disks/list` | `disks_zfs {node}` |
+   | `identity {node}` | `/nodes/{node}/identity` | `version` |
+   | `services {node}` | `/nodes/{node}/services` | none |
+   | `apt_state {node}` | `/nodes/{node}/apt/versions` | `apt_update {node}`, `apt_repositories {node}`, `apt_history {node}`, `apt_installed_changelog {node, package}` |
+   | `datastores` | `/config/datastore` | `datastore_status`, `datastore_usage`, `gc_status` |
+   | `groups` | `/config/datastore` | per datastore: `namespaces {store}`, `groups_root {store}`; per namespace: `groups_in_namespace {store, ns}` |
+
+   | Requested collection | GET request |
+   |---|---|
+   | `disks_zfs {node}` | `/nodes/{node}/disks/zfs` |
+   | `version` | `/version` |
+   | `apt_update {node}`, `apt_repositories {node}`, `apt_history {node}` | `/nodes/{node}/apt/update`, `…/apt/repositories`, `…/apt/history` |
+   | `apt_installed_changelog {node, package}` | `/nodes/{node}/apt/installed-changelog?name={package}` |
+   | `datastore_status`, `datastore_usage`, `gc_status` | `/admin/datastore`, `/status/datastore-usage`, `/admin/gc` |
+   | `namespaces {store}` | `/admin/datastore/{store}/namespace` |
+   | `groups_root {store}` | `/admin/datastore/{store}/groups` |
+   | `groups_in_namespace {store, ns}` | `/admin/datastore/{store}/groups?ns={ns}` |
+
+   **Parameter types.** The patterns are defaults to be checked against each vendor's API schema ([PVE-API], [PBS-API]); they are UNVERIFIED.
+
+   | Parameter | Type | Default pattern or range |
+   |---|---|---|
+   | `node` | string | `^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$` |
+   | `vmid` | integer | 100 to 999999999 |
+   | `store` | string | `^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$` |
+   | `ns` | string | one to seven components of `[A-Za-z0-9][A-Za-z0-9_-]{0,31}`, joined by `/`; the root namespace has its own collection, `groups_root`, so `ns` is never empty |
+   | `package` | string | `^[a-z0-9][a-z0-9+.-]{1,63}$` |
 3. **Mapping** from the collected raw data to the collector output contract of SPEC-core-model-and-collector-output (ADR 0028). The mapping covers:
    - entities with identifiers;
    - measures with UCUM units;
@@ -174,15 +236,15 @@ Notation used below:
   - In each module, the manifest and the script contain none of the other two modules' ids, as set in Q1. This is checked with `grep -F` (ADR 0004).
 - [ ] AC5 — **Offline build and tests.**
   - `<build>` exits 0.
-  - Its log shows the test subcommand run over all three modules with zero failed tests, and shows every named test of AC6 to AC32 as passed.
+  - Its log shows the test subcommand run over all three modules with zero failed tests, and shows every named test of AC6 to AC33 as passed.
   - `<check-all>` exits 0 and prints no `FAIL` line.
 
 **Manifests**
 
 - [ ] AC6 — **Valid manifest.** In each module:
   - the runtime's loader accepts the module directory, with no loader error in the log of `<build>`;
-  - test `manifest_declares_collections` passes. It asserts that the loaded manifest declares exactly the collections and GET requests of the Scope table for that module, and a coverage degree for every entity type the module emits.
-- [ ] AC7 — **GET only, never-call list.** In each module, test `manifest_requests_are_get_only` passes. It asserts that every request has method GET, and that no request path matches the module's never-call list:
+  - test `manifest_declares_collections` passes. It asserts that the loaded manifest declares exactly the collections, requests and typed parameters of the Scope tables for that module, and a coverage degree for every entity type the module emits.
+- [ ] AC7 — **GET as the module's declared value, never-call list.** In each module, test `manifest_requests_are_get_only` passes. It asserts that the manifest's accepted methods (ADR 0034; form: O24) are GET and nothing else, that every request uses GET, and that no request path matches the module's never-call list:
   - **OPNsense:**
     - `api/core/firmware/` (any path under it);
     - `api/core/dashboard/product_info_feed`, `api/core/dashboard/saveWidgets`, `api/core/dashboard/restoreDefaults`;
@@ -199,11 +261,11 @@ Notation used below:
     - carries a warning text that contains "start" and "stop" (ADR 0029).
 - [ ] AC9 — **Typed parameters.** In each module, test `params_reject_traversal` passes.
   - It passes each of these values as every declared path or query parameter (`node`, `vmid`, `store`, `ns`, `package`): `../x`, `%2e%2e`, `a;b`, `a/b`, an empty string and a 300-character string.
-  - Validation uses the declared parameter type, through the validation the runtime's test API exposes. Every one of those values is refused.
+  - Validation uses the declared parameter type, through the validation the runtime's test API exposes. Every one of those values is refused. The one exception is `a/b` for `ns`, which is a valid nested namespace and is accepted; `a//b`, `/a` and `a/` are refused for it.
   - One valid value per parameter, taken from the recorded answers, is accepted.
 - [ ] AC10 — **Touches are complete.** In each module, test `manifest_touches_declared` passes. It asserts the following:
-  - The target is the only network destination. The one exception is the OPNsense upstream source of Q6, which is listed as an internet destination (ADR 0028 consequence).
-  - Exactly one credential is declared, of kind API key or token.
+  - The target is the only network destination. The one exception is endoflife.date for the OPNsense `latest_version` collection, which is listed as an internet destination (ADR 0028, ADR 0035).
+  - Exactly one credential is declared, of kind API key or token, with the scheme, header name and prefix of the Scope table (ADR 0034). It applies to the target only: the `latest_version` collection declares no credential.
   - Every measure, state, word, dataset, field, link type and identifier scheme that appears in any expected output of the module (AC12) is declared in `returns`. The runtime refuses an undeclared one anyway (SPEC-module-runtime AC19); this test shows the declaration is not wider than what is emitted: every declared name appears in at least one expected output.
 
 **Recorded answers**
@@ -212,6 +274,7 @@ Notation used below:
   - Every file under `modules/<m>/testdata/`, except `INDEX.json` and `expected/`, appears exactly once in `INDEX.json`.
   - Each entry has these fields:
     - `collection`;
+    - `parameters` (the typed values the answer was recorded for; empty when the collection has none);
     - `request` (the GET path);
     - `variant`;
     - `origin`, equal to `"synthetic"` (no file in this spec may carry another value); the file's own `about.synthesised` is `true` (SPEC-module-runtime Q14);
@@ -233,7 +296,7 @@ Notation used below:
     - `system_time`: normal, and with `loadavg` `"N/A"`;
     - `system_information`: normal, and with an unparseable `versions[0]`;
     - `service_search`;
-    - the Q6 upstream response, with a development tag newer than the stable one.
+    - the endoflife.date answer (Q6): normal, with a series newer than the installed one, and a `hostile` one.
   - **PVE:**
     - `nodes`: two nodes, one of them offline;
     - `node_status`: normal, and with rootfs at 85 %;
@@ -293,10 +356,11 @@ Notation used below:
 - [ ] AC20 — Test `opnsense_freshness` passes. It asserts the following:
   - The installed version `26.7.9` is parsed from `"OPNsense 26.7.9-amd64"`. The unparseable variant puts `installed.version` in `not_provided`.
   - `installed.version_published` and `installed.installed_at` are in `not_provided`.
-  - With the Q6 recorded answer:
-    - `latest` is the newest version on the community stable channel;
-    - the development tag is never chosen (ADR 0003);
-    - a business-edition version gives `latest` in `not_provided`.
+  - With the endoflife.date recorded answer (Q6):
+    - `latest` is the newest version the answer gives for the community edition;
+    - a version text that does not parse as a version is never chosen, and never copied outside an envelope (ADR 0035: the site is untrusted);
+    - a business-edition version gives `latest` in `not_provided`;
+    - when the `latest_version` collection fails, `latest` is in `not_provided` and every other value of the module is unaffected.
 - [ ] AC21 — Test `opnsense_services` passes. It asserts the following:
   - Without the `services` collection, exactly one service entity is emitted: the web interface, with discovered administration URL `https://<target address>/`.
   - With `service_search`, one service is emitted per entry. Its run state is a state of type `word` with the declared words `running` and `stopped`, taken from the `running` field. Each service is linked to the firewall by a link type the manifest declares.
@@ -313,7 +377,7 @@ Notation used below:
 - [ ] AC23 — Test `pve_cluster_nodes` passes. It asserts the following for the `nodes` variant:
   - the offline node carries a boolean state, declared by the module, saying it is not online;
   - the other node carries the same state with the opposite value;
-  - the offline node gets no measures.
+  - the offline node gets no measures, and the script requests no collection for it.
 - [ ] AC24 — Test `pve_guests` passes. It asserts the following:
   - each qemu and lxc entry becomes a `guest`, linked to its node by a link type the manifest declares (working name `hosted_on`);
   - the `smbios1` uuid is emitted under an identifier scheme the manifest declares. It is weak, as SPEC-core-model-and-collector-output Q10 makes every scheme outside ADR 0006's five (Q15);
@@ -367,23 +431,31 @@ Notation used below:
   - one datastore with an estimated full date.
 
   No rule and no threshold appears in the module: 80 %, 14 days and 30 days belong to the drift-evaluation specification (O22).
+- [ ] AC33 — **Requested collections (ADR 0032).** In `proxmox_ve` and `proxmox_backup`, test `script_requests_are_declared` passes. With the recorded answers arranged through the runtime's test API, it asserts the following:
+  - the collections the script requests for each reading, and their parameter values, are exactly those of the Scope tables: one request per online node, per guest, per datastore and per namespace of the recorded answers;
+  - every requested name is a collection of the same manifest;
+  - when one requested collection fails (the runtime's failure outcome for it), the values that depended on it are absent and listed in `not_provided`, or the reading ends in the failure outcome. An empty list is never emitted in its place (ADR 0002).
+
+  In `opnsense`, test `script_requests_nothing` passes: no reading requests a collection.
 - [ ] AC32 — **The READMEs are complete.**
   - **`modules/opnsense/README.md`** contains:
     - "Lobby: Dashboard" as the default privilege;
     - "Status: Services" as an option, with a warning that contains "start" and "stop";
-    - the statement that the dashboard privilege can also save dashboard widgets into the configuration ([OPN-DASH]), and that Portulan sends GET requests only (ADR 0029);
+    - the statement that the dashboard privilege can also save dashboard widgets into the configuration ([OPN-DASH]), and that this module declares GET as its only accepted method (ADR 0029, ADR 0034);
     - "GET";
     - the never-call list of AC7;
-    - the internet destination of Q6;
+    - "endoflife.date" as an internet access, with the statement that no credential is sent to it;
     - whether key expiry is available, or "UNVERIFIED".
   - **`modules/proxmox_backup/README.md`** contains:
     - the grant `Audit` on `/` without propagation, `Audit` on `/system` and `DatastoreAudit` on `/datastore`;
     - the fallback `Audit` on `/` (ADR 0026);
     - that tokens have an expiry field;
     - the never-call list;
-    - the `{node}` value of Q8.
-  - **`modules/proxmox_ve/README.md`** contains the Q7 role, path, privilege separation and expiry, and the never-call list.
+    - the `{node}` value of Q8;
+    - the credential header name `Authorization` and prefix `PBSAPIToken=` (ADR 0034).
+  - **`modules/proxmox_ve/README.md`** contains `PVEAuditor`, the path `/`, privilege separation and expiry (ADR 0035), the credential header prefix `PVEAPIToken=`, and the never-call list.
   - **Every README:**
+    - describes enrolment as ADR 0035 decides it: create the key or token on the appliance, then paste it into Portulan together with the appliance's TLS fingerprint; it says that no command is pasted on the appliance;
     - lists what the module never provides (temperature for PVE and PBS, SMART for OPNsense, and so on);
     - says that every recorded answer is synthetic;
     - says that the module contains no compiled code.
@@ -401,8 +473,8 @@ Notation used below:
   - **Drift 1:** no schedule at 80 % gives an alert, and at 79 % none; GC scheduled, last run 15 days ago, usage 85 % gives an alert, and with 13 days none; an estimated full date in 29 days gives a warning, in 31 days none; a threshold changed to 90 % with usage at 85 % gives no alert. Whether "GC never ran" counts as "not run for 14 days" is not said by ADR 0027.
   - **Drift 3:** a storage match makes the guest covered; no matching group gives a finding; with no storage match and a single PVE source, matching by VM ID applies; with two PVE sources and no mapping, coverage is not known and is never reported as "not covered"; a user mapping overrides the last two.
   - **Drift 4:** ADR 0027 sets no threshold for it.
-- **Application modules** for applications installed outside packages (ADR 0026; `docs/open-questions.md`, O23). No specification covers them, and this one does not.
-- Any live device, network access or real recording. Enrolment commands, policy delivery (ADR 0025) and fingerprint display (ADR 0029).
+- **Application modules** for applications installed outside packages (ADR 0026, ADR 0035: Lidarr, Navidrome and slskd). They are specified in SPEC-application-modules.
+- Any live device, network access or real recording. The enrolment screen where the key and the TLS fingerprint are pasted (ADR 0035), policy delivery (ADR 0025) and fingerprint display (ADR 0029). The READMEs document the steps on the appliance only.
 - Module distribution: link, archive, hash pinning, opt-in update (ADR 0004 safeguards beyond the manifest).
 - The other first-version modules: OpenMediaVault, SnapRAID, NFS, the generic Linux host, OpenWrt.
 - On-device paths (for example hwmon on the PVE or PBS host), SMART attribute detail (`disks/smart`), PBS prune, verify and sync jobs, and the PVE guest agent.
@@ -412,6 +484,9 @@ Notation used below:
 ## Risks
 
 - **This spec asks more of the runtime's test API than SPEC-module-runtime gives.** That spec's test API is closed: `collect`, `equal`, `assert`, `fail`, over `testdata/` (its Q13). Several criteria here need a test to read the loaded manifest, to list the files of `testdata/`, or to check a value against a declared parameter type: AC6, AC7, AC8, AC9, AC10, AC11 and AC13. See Q19.
+- **How a reading starts is fixed by SPEC-module-runtime, not here.** The Scope tables assume that the core runs one collection per reading, that its script then calls `host.collect`, that the script sees the parameters of the collection it handles, and that two collections may carry the same request. They also assume the test API can arrange the answer of each requested collection per parameter value. If the runtime differs, the tables and AC6, AC11 and AC33 follow it.
+- **Number of requests per reading.** `guests` makes one request per guest, and `groups` one per namespace. A site with many guests may reach whatever bound the runtime puts on the requests or the time of one script run. Whether the time limit counts only script time is for SPEC-module-runtime.
+- **The accepted-methods setting has no form yet** (O24). These modules need only GET, whatever the answer, but AC7's check of the manifest depends on where the setting is written.
 - **Engine bounds.** Large answers (a long `apt/history`, many guests) may hit the memory or time bounds that the runtime sets. Real devices may produce larger data than the synthetic recorded answers do.
 - **Raw data shape.** The http executor has only four extractors (ADR 0025), so a collection uses `whole` with `decode: json`, and the runtime hands the decoded answer to the mapping or the script. The untrusted envelope is built by the runtime's `host.untrusted` (SPEC-module-runtime Q8), with the provenance the runtime sets.
 - **Parameters.** SPEC-http-executor allows "a GET path template with typed parameters and optional fixed query". Two requests carry a parameter in the query, which that wording may not allow: `installed-changelog?name={package}` and `groups?ns={ns}`. This is a request to that spec.
@@ -423,8 +498,8 @@ Notation used below:
   - the PVE `storage` fields for a `pbs` storage;
   - whether PVE and PBS report CPU as a fraction and memory in bytes;
   - the direction of the wear-out value.
-- **"Lobby: Dashboard" is not purely a read privilege** ([OPN-DASH]). The GET-only bound lives on the core side, not on the firewall (ADR 0029 accepts this).
-- **The OPNsense latest version needs internet access** (Q6), from a third-party source whose availability and rate limits are outside Portulan's control. If the http executor requires a pinned certificate for every target, certificate rotation upstream will break this collection.
+- **"Lobby: Dashboard" is not purely a read privilege** ([OPN-DASH]). What keeps the module from writing is its own accepted-methods setting (ADR 0034), not the firewall. Whether the executor's policy enforces that setting is part of O24.
+- **The OPNsense latest version needs internet access** (ADR 0035), from a third-party site whose availability and rate limits are outside Portulan's control. The http executor's policy must allow that destination, and must send it no credential. If the http executor requires a pinned certificate for every destination, each certificate renewal of the site will break this collection: how a public site's certificate is checked is a request to SPEC-http-executor (Q20).
 - **PBS `status.cpu` is measured "since last query",** so it depends on other pollers.
 - **Drift 3 relies on weak identifiers** (VMID, server address). Wrong matches give false "covered" results.
 - **Lists filtered by permission** (PVE storages and guests, PBS datastores) cannot prove absence (contract C2.49).
@@ -453,17 +528,11 @@ Notation used below:
   Default:
   - `memory.used` on OPNsense and PBS, OPNsense `uptime` and the OPNsense processor measure are listed in `not_provided`. This follows ADR 0028 and "say so instead of guessing" (ADR 0003). Each README says so.
   - PBS `cpu.utilisation` is emitted, and the README notes the caveat.
-- Q6 — Source of the OPNsense latest version. **For the maintainer** (`docs/open-questions.md`, O11). ADR 0028 says the collector fetches it and that its internet access is visible. No read-only source exists on the firewall: `firmware/info` is an action, and "System: Firmware" is not granted (ADR 0029). Which upstream source is read is not decided. Options:
-  - (a) the endoflife.date JSON API for `opnsense` (latest per series, with its date);
-  - (b) the upstream tags Atom feed (needs XML parsing in the script, and includes development tags);
-  - (c) `not_provided` in this version.
-
-  Default until he answers: (a). It is a third-party site, not the vendor's. The request runs through the http executor as collection `latest` and is declared as an internet destination in the touches (ADR 0028 consequence). It applies to the community edition only; a business edition gets `latest` in `not_provided`.
-- Q7 — Read-only grant for Proxmox VE. **For the maintainer.** No ADR sets it (ADR 0026 sets the PBS grant only), and ADR 0024 requires a read-only role, documented.
-  Default: the `PVEAuditor` role on `/`, for a privilege-separated token (`-privsep 1`) with an expiry, as `collectors-v1.md` §3.5 proposes. Several endpoints check `Sys.Audit` on `/` [PVE-API]. The README marks the exact privilege list of PVEAuditor as UNVERIFIED.
+- Q6 — Source of the OPNsense latest version. *(Answered by ADR 0035: endoflife.date, shown as an internet access.)* No read-only source exists on the firewall: `firmware/info` is an action, and "System: Firmware" is not granted (ADR 0029). The request runs through the http executor as collection `latest_version`, and the manifest declares endoflife.date as an internet destination in its touches. What the site answers is untrusted text. It applies to the community edition only; a business edition gets `latest` in `not_provided`. The exact request path and the field names of the site's JSON are UNVERIFIED: the Builder cites the site's API documentation in the recorded answer's `source`.
+- Q7 — Read-only grant for Proxmox VE. *(Answered by ADR 0035.)* The role `PVEAuditor` on `/`, for a privilege-separated token with an expiry. The exact privilege list of PVEAuditor stays UNVERIFIED, and the README says so.
 - Q8 — The PBS `{node}` value and URL prefix, both UNVERIFIED.
   Default:
-  - `{node}` is a typed parameter set at enrolment;
+  - `{node}` is a typed parameter that the user enters in Portulan at enrolment, with the token and the TLS fingerprint (ADR 0035);
   - the README states the expected value (`localhost`, marked UNVERIFIED) and how to check it;
   - the prefix is `/api2/json`, marked UNVERIFIED for PBS.
 - Q9 — Where do drift rules live, and which spec owns evaluation and the drift-3 matcher? *(Moved.)* SPEC-core-model-and-collector-output Q18 moves the rule format to the specification that evaluates rules. That specification does not exist (`docs/open-questions.md`, O22). This spec ships no rule.
@@ -494,27 +563,21 @@ Notation used below:
   - inventory: 15 min;
   - disks: 6 h;
   - freshness: 6 h;
-  - PBS datastores: 15 min;
-  - jobs and groups: 1 h;
-  - OPNsense upstream latest: once a day.
+  - PBS datastores, with the garbage-collection status: 15 min;
+  - PBS groups: 1 h;
+  - OPNsense latest version (endoflife.date): once a day.
 - Q17 — Who makes `<build>` run the test subcommand over `modules/`? SPEC-module-runtime runs it on its own example module only, and creates no `modules/` directory.
   Default: a request to SPEC-module-runtime (one repository test that runs the subcommand over every directory of `modules/`, so the results appear in the log of `<build>`). The change is in `core/` or `tools/`, outside this spec's files scope. If it is not there, the Builder stops and reports instead of editing outside the scope.
-- Q18 — **BLOCKING. Which requests need a value from an earlier answer, and several requests per reading.** This is SPEC-module-runtime Q20 (`docs/open-questions.md`, O21): does a script only transform one answer, or may it ask for further collections its manifest declares? This spec does not design the mechanism. It lists what depends on it:
-  - **OPNsense:** nothing needs an earlier answer. `health` still reads four endpoints for one output.
-  - **Proxmox VE:**
-    - every `/nodes/{node}/…` request needs the node names that `/nodes` returns;
-    - `/nodes/{node}/qemu/{vmid}/config` and `/nodes/{node}/lxc/{vmid}/interfaces` need the guest ids that `/nodes/{node}/qemu` and `/nodes/{node}/lxc` return;
-    - `backup` joins three answers (`/cluster/backup`, `/cluster/backup-info/not-backed-up`, `/storage`).
-  - **Proxmox Backup Server:**
-    - `/admin/datastore/{store}/namespace` needs the datastore names that `/config/datastore` returns;
-    - `/admin/datastore/{store}/groups?ns={ns}` needs those and the namespaces the previous request returns;
-    - `apt_state` joins `apt/history` with `apt/installed-changelog` for one package;
-    - `{node}` is the one parameter that can be set at enrolment (Q8).
-
-  Until the maintainer answers, the manifests cannot be laid out, and AC6's "exactly the collections of the Scope table" cannot be written precisely.
+- Q18 — Requests that need a value from an earlier answer, and several requests per reading. *(Answered by ADR 0032: a script may request the collections its manifest declares, through the host.)* The Scope tables give, per module, the collection the core runs and the collections the script requests with `host.collect`, with their typed parameters. What still depends on SPEC-module-runtime is listed under Risks.
 - Q19 — **BLOCKING. Checks the runtime's test API cannot do** (see Risks). Options:
   - (a) SPEC-module-runtime adds read-only test functions: the loaded manifest as data, the list of `testdata/` files, and validation of a value against a declared parameter;
   - (b) the static criteria (AC6, AC7, AC8, AC9, AC10, AC11, AC13) are checked by a repository test in `core/`, written once for every module directory;
   - (c) they are dropped, and only the mapping criteria remain.
 
   Recommendation: (b) for what applies to every module (index complete, generic values, GET only, parameters refuse traversal), since a third-party module deserves the same checks; (a) only for what is specific to one module. Either way the change is in SPEC-module-runtime, not here.
+- Q20 — How does the http executor check the certificate of endoflife.date? This is a request to SPEC-http-executor; it does not block the three modules, since `latest_version` failing only puts `latest` in `not_provided` (AC20). ADR 0029 pins a fingerprint for an appliance the user enrols. A public site renews its certificate every few weeks. Options:
+  - (a) ordinary certificate validation against a set of public roots for a destination declared as internet access, and a pin for every appliance;
+  - (b) a pin for every destination, the public site included, re-entered by the user at each renewal;
+  - (c) `latest` stays `not_provided` until this is settled.
+
+  Recommendation: (a). It is the only one that works unattended, at the cost of one more dependency (a root set) to weigh under the supply-chain rules.

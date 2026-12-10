@@ -96,7 +96,7 @@ Priority: 2
    The document also holds links between its entities (3c). This item also includes a pure function that converts a value in a listed unit to the canonical unit of its dimension.
 
    - **3a. States** (ADR 0005 "measures and states"). A state is a dotted name and one typed, non-numeric value about the entity: for example whether a garbage collection is scheduled, or the overall SMART result. The name and, for a `word`, the allowed words are the module's. The core knows only the value types (Q25).
-   - **3b. Records.** A record is one row of a dataset the module declares (ADR 0005: "every declared dataset can be queried"): a dataset name and a set of named, typed fields. Records carry what has several values per entity, for example one row per client a share is exported to. The dataset name and the field names are the module's.
+   - **3b. Records.** A record is one row of a dataset the module declares (ADR 0005: "every declared dataset can be queried"): a dataset name and a set of named, typed fields. Records carry what has several values per entity, for example one row per client a share is exported to. The dataset name and the field names are the module's. A row need not carry every field its dataset declares (Q14).
    - **3c. Links** (ADR 0005, ADR 0006). A link relates two entities of the same document: a link type (a word the module declares) and the document-local keys of its two ends. For example a service running on a guest, or a guest hosted by an equipment. Merging and linking across documents stay out of scope.
    - **3d. Declaration check.** A Rust type describes what a collection declares it returns: measure names with units, state names with types and words, datasets with their fields, link types, software levels, and the coverage degree per entity type. A pure function checks a collector output against a declaration and names the first mismatch. The manifest file format that produces a declaration belongs to SPEC-module-runtime, not to this spec.
 4. **Software (freshness) item** (ADR 0003):
@@ -238,6 +238,7 @@ Priority: 2
 - [ ] AC24 — **Records.** Test `record_shape` passes. It asserts the following:
   - a record is `{dataset, fields}`; the dataset name follows the measure-name grammar, and each field name matches `[a-z][a-z0-9_]*`;
   - a field value is `{type, value}` with the Q25 types, plus `quantity` (`{type: "quantity", value: <finite number>, unit: <closed unit>}`);
+  - a record that carries only some of the fields its dataset declares is accepted by the declaration check, and a record with a field the dataset does not declare is refused;
   - a record with no field, a field given as a bare JSON value, and a `quantity` with a unit outside the closed list are rejected;
   - several records of the same dataset on one entity are accepted and keep their order through a round trip.
 - [ ] AC25 — **Links.** Test `link_shape` passes. It asserts the following:
@@ -348,7 +349,7 @@ Priority: 2
   - entity: `name`;
   - software item: `channel`, `series.name`, `series.maintenance`, `installed.version`, `installed.version_published`, `installed.installed_at`, `latest.version`, `latest.version_published`.
 
-  A providable field must be either present or listed, never both and never neither. An entity may also list `measures.<measure name>` or `states.<state name>`, for a measure or a state the collector cannot provide for that entity (for example a millivolt sensor). That entry must not match a measure or a state that is present. Records are not listed: a dataset with no row for an entity is simply empty, and whether "empty" or "could not be read" is meant is carried by a state the module declares.
+  A providable field must be either present or listed, never both and never neither. An entity may also list `measures.<measure name>` or `states.<state name>`, for a measure or a state the collector cannot provide for that entity (for example a millivolt sensor). That entry must not match a measure or a state that is present. A record field that is not provided for a row is absent from that row. It is not listed: the dataset's declaration already names every field, so the absent ones can be derived, and a row carries no list of its own. The declaration has no "required" marker. (The alternative, a `not_provided` list on every row, follows ADR 0028's wording more literally and costs one list per row.) Whole records are not listed either: a dataset with no row for an entity is simply empty, and whether "empty" or "could not be read" is meant is carried by a state the module declares.
 - Q15 — Software item details. ADR 0003 and ADR 0028 do not fix the representation.
 
   Default:
