@@ -3,6 +3,7 @@
 Each record states its context, the decision and its consequences.
 
 - `Status: Accepted`: decided by the maintainer. Only he accepts a record.
+- `Status: Proposed`: drafted by an agent for the maintainer to settle. It binds nobody.
 - `Status: Superseded by NNNN`: replaced by a later record. Never edit an accepted decision in place.
 
 Anything not yet decided goes in [`../open-questions.md`](../open-questions.md).
@@ -38,3 +39,13 @@ Anything not yet decided goes in [`../open-questions.md`](../open-questions.md).
 | [0027](0027-drift-rules-and-privileged-reads.md) | First-version drift rules and privileged reads |
 | [0028](0028-collector-output-conventions.md) | What every collector emits |
 | [0029](0029-access-pinning-login.md) | OPNsense and OpenWrt access, pinning, interface login |
+| [0030](0030-module-model-manifest-and-embedded-javascript.md) | Modules: a declarative manifest, plus JavaScript run by an engine embedded in the core |
+| [0031](0031-yaml-manifests-read-with-yaml-rust2.md) | The core reads YAML manifests with yaml-rust2 |
+| [0032](0032-module-scripts-requests-language-names.md) | Module scripts may request collections; scope of "no language imposed"; module names |
+| [0033](0033-front-end-phone-menu-and-theme.md) | Front end: drawer menu on a phone; light or dark follows the system |
+| [0034](0034-http-credential-header-and-accepted-methods.md) | HTTP collection: a generic credential header, and accepted request methods as a per-module setting |
+| [0035](0035-http-appliances-enrolment-grants-sources-applications.md) | Appliances read over HTTP: enrolment, Proxmox VE grant, OPNsense latest version, first application modules |
+| [0036](0036-executor-protocol-base-profile.md) | Executor protocol: base wire profile |
+| [0037](0037-request-methods-declared-and-opt-in.md) | Request methods: declared by the manifest, opt-in beyond GET |
+| [0038](0038-collection-details-roots-package-manager-absent-fields-applications.md) | Collection details: public roots for internet destinations, latest version from the package manager, absent record fields, application modules |
+| [0039](0039-rust-supply-chain-corrections.md) | Rust supply chain: corrections after review |

@@ -3,6 +3,8 @@
 - Status: Accepted
 - Decided by: the maintainer, 8 December 2026
 - Clarified by: ADR 0017 (the base level runs the command the local policy maps to a named collection)
+- Clarified by: ADR 0025 (a mandatory base plus independent capabilities)
+- Amended by: ADR 0032 ("No language is imposed" holds for executors and for the part of a module that runs on a target)
 
 ## Context
 

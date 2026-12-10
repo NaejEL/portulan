@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Decided by: the maintainer, 9 December 2026
+- Amended by: ADR 0039 (the audit tools are cargo-deny and two Python scripts; fetch, staged copy and default-route rules)
 
 ## Context
 

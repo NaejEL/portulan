@@ -8,6 +8,7 @@
 - **Reference conventions (added after review).** Section numbers are written with `§`; question ids without it (K1, C2.10). Findings in §8 are cited as **KF-n**; findings in `contract.md` §9 as **CF-n**. A cross-reference table of questions asked in more than one draft is at the end.
 - **Nothing was tested on live equipment.** Vendor facts come from the research files or from primary sources (vendor documentation, published API schema, vendor source code on the `master`/`main` branch) read on 9 December 2026, cited as listed in §9. Source code on a development branch is not a release: a claim read in source is "verified in source, not live". Anything else is marked **UNVERIFIED**.
 - **Updated 10 December 2026** against ADRs 0017–0021 (Accepted 9 December 2026) and the shell-executor feasibility prototype (`prototypes/shell-executor/README.md`, containers only, cited as "prototype"). Questions those ADRs answer are marked **Answered by ADR NNNN** and kept. **ADR 0018 widens the first version**: besides OPNsense, Proxmox VE and OpenWrt, it adds a backup-server collector and a NAS / NFS collector, with first targets Proxmox Backup Server, OpenMediaVault including SnapRAID, and NFS. This draft details only the three original collectors; §10 lists what the added ones must provide and the questions they raise. They have not been researched.
+- **Updated 10 December 2026 (second pass)** against ADRs 0022–0031 (Accepted 10 December 2026). Questions those ADRs answer in full or in part (K1, K2, K3, K5, K6, K8, K11, K14, K20–K24, K26–K29) are marked **Answered by ADR NNNN** or **Partly answered by ADR NNNN** and kept with their options; defaults and statements they overtake (the separate version-source module, the core computing the coverage degree, comparing rather than copying the fingerprint, the `untrusted: true` marking, §10's "not researched") are marked **Overtaken by ADR NNNN** in place; the §1.1 worst-state order was corrected to ADR 0020's text. The targets ADR 0018 added are now researched in `docs/drafts/collectors-v1-targets.md` (PROPOSED), and ADR 0026 adds a generic Linux host module and per-application modules that no draft details yet. Where this draft and an Accepted ADR differ, the ADR wins.
 - All examples are generic. Addresses come from RFC 5737 (`192.0.2.0/24`, `198.51.100.0/24`) and RFC 7042 (`00:00:5e:00:53:xx`). Names (`fw-1`, `pve-a`, `router-1`) describe no real installation (ADR 0001).
 
 ## Contents
@@ -38,11 +39,17 @@
 - (Added 10 Dec 2026.) The core sends only a collection name and typed parameters; the executor's local policy maps the name to what it runs; an unknown name is refused (ADR 0017).
 - (Added 10 Dec 2026.) The first version also includes a backup-server collector and a NAS / NFS collector, so that it detects all four drifts of ADR 0002 (ADR 0018).
 - (Added 10 Dec 2026.) Every entity has a coverage degree, guests, services and networks included, with the same four degrees as equipment (ADR 0019).
-- (Added 10 Dec 2026.) A stale source (it answers, but its data is old) is a warning and still counts as answering; an entity's worst state is ordered unreachable > alert > warning > stale > unknown > information > nothing to report > fine (ADR 0020).
+- (Added 10 Dec 2026.) A stale source (it answers, but its data is old) is a warning and still counts as answering; an entity's worst state is ordered unreachable > alert > warning = stale (same rank) > unknown > information > nothing to report > fine (ADR 0020; corrected in the second pass of 10 Dec 2026: this line first read "warning > stale", which is not what ADR 0020 says).
+- (Added 10 Dec 2026, second pass.) An "http" executor runs next to the core, with its own local policy, and performs HTTP API collections; the credential reaches it from the vault with each request; an executor on the device itself remains possible (ADR 0023).
+- (Added 10 Dec 2026, second pass.) API keys and tokens are allowed for API collection when the credential has a read-only role, expires when the product allows it, and is shown as weaker than an SSH key; SSH access stays by key only (ADR 0024).
+- (Added 10 Dec 2026, second pass.) Executor capabilities are a mandatory base (named collection, file read, simple extraction) plus independent capabilities (scripts, actions, streams, http); four minimal extractors run on the executor (whole output, line, field, key=value) and everything else is extracted by the core; in the first version the interface gives a command to paste on the target at each module installation or update (ADR 0025).
+- (Added 10 Dec 2026, second pass.) Every string read from equipment is wrapped in an envelope with a `provenance` field; measures have dotted names and a closed list of UCUM units, converted by the core; memory used = total − available; millivolt sensor channels are "not provided"; a value not provided is absent and listed in `not_provided`, with no separate "not applicable" state; each module declares the coverage degree it brings to each entity; each collector fetches the latest version of its own product and makes that internet access visible (ADR 0028).
+- (Added 10 Dec 2026, second pass.) OPNsense: the API key holds "Lobby: Dashboard" only by default and Portulan sends only GET requests. OpenWrt: the shell executor runs under a dedicated account kept across upgrades, subject to a live test on a real router. Pinning: the pasted command prints the SSH or TLS fingerprint and the user copies it into the interface; a fingerprint that changes is an alert (ADR 0029).
+- (Added 10 Dec 2026, second pass.) A module is a directory with a declarative manifest, a JavaScript script run by an engine embedded in the core for what the manifest cannot express, and tests; the names of what a module reports are declared by its manifest, never a list fixed in the core (ADR 0030). The first version also has a generic Linux host module (ADR 0026).
 
 ### 1.2 Proposed shape common to all three
 
-**One module per product**, each a `collector` kind, each declaring the executor capability it needs (assumes C3.8 and C5.12 defaults):
+**One module per product**, each a `collector` kind, each declaring the executor capability it needs (assumes C3.8 and C5.12 defaults): **C5.8 and C5.12 are answered by ADR 0023 and ADR 0025** (10 December 2026): an "http" executor runs next to the core, and capabilities are a mandatory base plus independent capabilities (scripts, actions, streams, http). The closed kinds list of C3.8 is not closed by any ADR (ADR 0030).
 
 | Module (working id, assumes C3.3 default) | Executor capability required | Usual executor placement |
 |---|---|---|
@@ -50,23 +57,23 @@
 | `portulan.proxmox-ve` | `http`; optionally `base` for an on-node part (see 3.1) | executor next to the core; optional executor on the node |
 | `portulan.openwrt` | `base` only | executor on the router, over SSH |
 
-**Value states** (assumes C2.32 default (a) and the contract's §2.10 table; corrected after review: "C2.10" is the question on imported declarations, not the table): a value; `not_provided` (field absent and listed); `unknown` (tried, could not determine); source not `available` (no values, dataset carries the source state); empty list with source `available` (nothing to report).
+**Value states** (assumes C2.32 default (a) and the contract's §2.10 table; corrected after review: "C2.10" is the question on imported declarations, not the table): a value; `not_provided` (field absent and listed); `unknown` (tried, could not determine); source not `available` (no values, dataset carries the source state); empty list with source `available` (nothing to report). **C2.32 is answered by ADR 0028** (10 December 2026): the field is absent and listed in a `not_provided` list of dotted paths; there is no separate "not applicable" state. The `unknown` value status and the source states below are still proposals.
 
 **Source availability** is per module × target (assumes C2.34 default (b)), with the states of C2.35 default (a): `available`, `degraded`, `unreachable`, `refused`, `error`, `disabled`, `pending`. Each collector section below maps its own failures onto these.
 
-**Units** are UCUM codes from a closed list (assumes C2.27 default (b)); the core converts with a declared `scale` (assumes C2.28 default (c)). Codes used in this draft: `%`, `1`, `By`, `KiBy`, `Cel`, `s`, `h`. UCUM itself is still candidate, not adopted (ADR 0010, U2). `KiBy` is **valid UCUM** (checked by the review against the UCUM essence table and specification: `Ki` is the UCUM kibi prefix and `By` a metric unit, review F18), with UCUM's own caveat that the binary prefixes reflect "proposed prefixes which are not yet standardized". The earlier UNVERIFIED mark is lifted.
+**Units** are UCUM codes from a closed list (assumes C2.27 default (b)); the core converts with a declared `scale` (assumes C2.28 default (c)). Codes used in this draft: `%`, `1`, `By`, `KiBy`, `Cel`, `s`, `h`. UCUM itself is still candidate, not adopted (ADR 0010, U2). `KiBy` is **valid UCUM** (checked by the review against the UCUM essence table and specification: `Ki` is the UCUM kibi prefix and `By` a metric unit, review F18), with UCUM's own caveat that the binary prefixes reflect "proposed prefixes which are not yet standardized". The earlier UNVERIFIED mark is lifted. **Overtaken by ADR 0028**: measures use a closed list of UCUM units and the core converts units; which codes are in the list, and the `scale` mechanism, are not stated by the ADR.
 
-**Measure names** follow the contract draft's table (§2.9) where it has one (assumes C2.31 default, itself conditional on reading OpenTelemetry conventions). Measures the table lacks are flagged "new" and raised in §8.
+**Measure names** follow the contract draft's table (§2.9) where it has one (assumes C2.31 default, itself conditional on reading OpenTelemetry conventions). Measures the table lacks are flagged "new" and raised in §8. **Overtaken in part by ADR 0028 and ADR 0030**: measure names are dotted names (ADR 0028), declared by the module's manifest and never a list fixed in the core (ADR 0030); the contract draft's table is therefore not a closed core list.
 
 **Freshness** uses the `software_item` common type of contract §2.12. The three ADR 0003 dates map to `installed.version_published`, `installed.installed_at`, `latest.version_published`. `latest.checked_at` assumes C2.40 default (a). Channel assumes C2.38 default (c): a vendor string plus a stability class. Software identifier assumes C2.39 default (d): a name, plus purl when one exists (see K10: none of the three firmwares has an obvious purl type). ⚠ K10 then suggests CPE 2.3, which is C2.39 option (b), not (d): this draft is inconsistent with the default it assumes (review X9). Both are left visible; see K10 and the cross-reference table.
 
-**Who provides "latest" and "series maintenance".** ADR 0003: "Finding the latest version is the job of a module: the device itself, an upstream source or a dedicated version-source module." This draft keeps the device-side collectors to what the device says about itself, and puts upstream reads (endoflife.date, vendor feeds) in a **separate version-source module** that names no collector (ADR 0004); the core joins installed and latest by software identifier (contract §2.12). See K8–K10.
+**Who provides "latest" and "series maintenance".** ADR 0003: "Finding the latest version is the job of a module: the device itself, an upstream source or a dedicated version-source module." This draft keeps the device-side collectors to what the device says about itself, and puts upstream reads (endoflife.date, vendor feeds) in a **separate version-source module** that names no collector (ADR 0004); the core joins installed and latest by software identifier (contract §2.12). See K8–K10. **Overtaken by ADR 0028**: "each collector fetches the latest version of its own product", and a collector that fetches it from the internet makes that access visible to the user. Every "via version-source module" or "version-source module" cell in §2.3, §3.3 and §4.3 is to be read as "fetched by this collector". Which upstream source each collector reads stays open (O10, O11, K9).
 
 **Cadence** suggestions (see K12): health measures every 60 s; inventory facts (identifiers, guests, interfaces) every 15 min; device-side freshness every 6 h; upstream version sources once a day.
 
-**Generated policy and refusals** follow ADR 0017 (this was "assumes C5.4 default (b)" before 10 Dec 2026): the core sends a collection name and typed parameters; the description lives in the executor's generated policy; anything else is refused with the contract refusal codes (contract §5.5). How the descriptions reach the policy is still open (contract C5.5, C5.31).
+**Generated policy and refusals** follow ADR 0017 (this was "assumes C5.4 default (b)" before 10 Dec 2026): the core sends a collection name and typed parameters; the description lives in the executor's generated policy; anything else is refused with the contract refusal codes (contract §5.5). How the descriptions reach the policy is still open (contract C5.5, C5.31). **Answered by ADR 0025** (10 December 2026): in the first version, the interface gives the user a command to paste on the target at each module installation or update, and the user sees what changes before running it.
 
-**Coverage degree** (ADR 0019, added 10 Dec 2026). Proposed degrees for what these collectors describe, computed by the core (assumes contract C2.25 (a)): the firewall, the PVE node and the router are "module in read". A PVE guest known only from the hypervisor's API is either "module in read" or "seen from outside", depending on contract C2.54, which ADR 0019's examples do not settle. A gateway deduced from the PVE node's network configuration is "seen from outside" (contract C2.24, default changed 10 Dec 2026). VLANs seen on PVE bridges also get a degree now that ADR 0019 names networks; which one is contract C2.54.
+**Coverage degree** (ADR 0019, added 10 Dec 2026). Proposed degrees for what these collectors describe, computed by the core (assumes contract C2.25 (a)): the firewall, the PVE node and the router are "module in read". A PVE guest known only from the hypervisor's API is either "module in read" or "seen from outside", depending on contract C2.54, which ADR 0019's examples do not settle. A gateway deduced from the PVE node's network configuration is "seen from outside" (contract C2.24, default changed 10 Dec 2026). VLANs seen on PVE bridges also get a degree now that ADR 0019 names networks; which one is contract C2.54. **Overtaken by ADR 0028**: "each module declares the degree it brings to each entity"; the core does not compute it. Which degree a module declares in the cases named here (contract C2.54) is not stated by the ADR.
 
 ---
 
@@ -90,13 +97,13 @@
 - `GET /api/core/firmware/status` without POST runs no probe; it returns `product_latest` from the local changelog index, **same series only**, and `product_check` from the cached result of the last check, or `status: none` if no check was ever made (factual-open-questions O11; re-read in [OPN-FW]).
 - **"Status: Interfaces"** grants `api/interfaces/overview/*` [OPN-ACL]. That pattern includes `reloadInterface`, which reconfigures an interface on POST [OPN-IF]. Same lesson as Firmware: a read privilege that also grants a write.
 - Authentication scheme (key and secret as HTTP Basic credentials) is general knowledge from the OPNsense API documentation, **UNVERIFIED** in this run.
-- TLS: the web GUI certificate is commonly self-signed (general knowledge, **UNVERIFIED**); assumes C5.11 default (a): fingerprint pinned at enrolment.
+- TLS: the web GUI certificate is commonly self-signed (general knowledge, **UNVERIFIED**); assumes C5.11 default (a): fingerprint pinned at enrolment. ADR 0029 (10 December 2026) settles how: the command pasted on the target prints the TLS fingerprint and the user copies it into the interface.
 
-**Where the executor runs (path A).** Assumes C5.8 default (d): an executor with the `http` capability, next to the core, under its own unprivileged account. The credential is sent per request from the vault (assumes C5.9 default (a)). The exchange is HTTPS, so not "in clear" (ADR 0011); if the user configures plain HTTP, the product shows it (assumes C5.10 default (a)).
+**Where the executor runs (path A).** Assumes C5.8 default (d): an executor with the `http` capability, next to the core, under its own unprivileged account. The credential is sent per request from the vault (assumes C5.9 default (a)). The exchange is HTTPS, so not "in clear" (ADR 0011); if the user configures plain HTTP, the product shows it (assumes C5.10 default (a)). **Now ADR 0023** (10 December 2026): an "http" executor runs next to the core with its own local policy, and the credential reaches it from the vault with each request; these two are no longer assumptions. C5.10 is not answered.
 
 ### 2.2 What is read
 
-Privilege column: **D** = "Lobby: Dashboard", **I** = "Status: Interfaces", **F** = "System: Firmware". v1 proposal: **D only** (see K2).
+Privilege column: **D** = "Lobby: Dashboard", **I** = "Status: Interfaces", **F** = "System: Firmware". v1 proposal: **D only** (see K2). **Now ADR 0029** (10 December 2026): the key holds "Lobby: Dashboard" only by default and Portulan sends only GET requests. Rows marked I or F below are outside that default; ADR 0029 names only "Status: Services" as an offered option.
 
 | Measure / state / fact | Source (path A) | Privilege | Unit, scale | Cadence | Attaches to | Note |
 |---|---|---|---|---|---|---|
@@ -145,7 +152,7 @@ Example (D only, upstream module active; values generic):
 }
 ```
 
-The `installed.version_published` would be filled by the version-source module if it reads the tags feed; it is shown here as not provided to illustrate the honest default.
+The `installed.version_published` would be filled by the version-source module if it reads the tags feed; it is shown here as not provided to illustrate the honest default. **Overtaken by ADR 0028** on two points: the collector itself fetches the latest version (no separate version-source module), and a string read from equipment travels in an envelope with a `provenance` field, not with the `"untrusted": true` marking used in this example and in §4.3; the envelope's exact shape is not given by the ADR (O14).
 
 ### 2.4 "Not provided" and "unreachable"
 
@@ -155,7 +162,7 @@ The `installed.version_published` would be filled by the version-source module i
 | `memory.used` is "N/A" | `{"value": null, "status": "unknown"}` |
 | No SMART, no serial | `not_provided`, permanently, listed in the manifest as "not offered by this module" |
 | TCP timeout, DNS failure, connection refused | source `unreachable`, reason `transport.timeout` / `transport.refused` |
-| TLS fingerprint differs from the pinned one | source `refused`, reason `transport.tls_pin_mismatch` (new code, K14); no data is read; the UI shows it as a security event, not an outage |
+| TLS fingerprint differs from the pinned one | source `refused`, reason `transport.tls_pin_mismatch` (new code, K14); no data is read; the UI shows it as a security event, not an outage. **ADR 0029** (10 December 2026): "A fingerprint that changes is an alert." The state and reason code proposed here are not from the ADR. |
 | HTTP 401 (bad key) or 403 (privilege missing on one endpoint) | 401 → `refused` for the whole source; 403 on one endpoint while others answer → `degraded`, with the missing privilege named (the endpoint-to-privilege table above is in the manifest) |
 | HTTP 200 with a body that is not the expected JSON | `error` for that collection, `degraded` for the source |
 | `firmware/status` returns `status: none` ("requires to check for update first") [OPN-FW] | latest = `not_provided`, with reason "device never checked"; not an error |
@@ -178,7 +185,7 @@ The executor's policy forbids every method other than GET and every path outside
 **Enrolment (draft, to be tested; nothing here was run).** OPNsense user and API key creation is done in the web GUI in the documentation read (factual-open-questions U6 cites the API how-to); no CLI equivalent was found in this run (**UNVERIFIED** that none exists). The product would show these steps:
 
 1. In the GUI: System → Access → Users → add a user, e.g. `portulan-observer`, with no shell and a long random password nobody keeps (OPNsense requires one; **UNVERIFIED**).
-2. Effective privileges: **Lobby: Dashboard** only. (Optionally, with the warning above: Status: Interfaces; System: Firmware.)
+2. Effective privileges: **Lobby: Dashboard** only. (Optionally, with the warning above: Status: Interfaces; System: Firmware.) **ADR 0029** (10 December 2026) makes "Lobby: Dashboard" only the default and offers "Status: Services" as an option, with a warning that it can also start and stop services. It does not name "Status: Interfaces" or "System: Firmware"; offering them is still a proposal (K2).
 3. Optionally restrict the user's group to the core's network (`192.0.2.50/32` in the example), per the group network constraint; that this applies to API keys is **UNVERIFIED** (factual-open-questions U6).
 4. Create an API key for that user; paste key and secret into the Portulan UI, which stores them in the vault.
 5. Pin the TLS certificate: on the firewall console (option 8, shell), print the GUI certificate fingerprint. The certificate path is **UNVERIFIED**; draft command, to be tested:
@@ -188,9 +195,9 @@ The executor's policy forbids every method other than GET and every path outside
    openssl x509 -in /var/etc/cert.pem -noout -fingerprint -sha256
    ```
 
-   The user compares the printed fingerprint with the one the UI shows on first connection (assumes C5.25 default (b) applied to TLS, K14).
+   The user compares the printed fingerprint with the one the UI shows on first connection (assumes C5.25 default (b) applied to TLS, K14). **Overtaken by ADR 0029**: the pasted command prints the fingerprint and the user copies it into the interface; nothing is taken from the first connection.
 
-This flow involves no SSH key. ADR 0008's "SSH key only" and "the product gives the CLI commands" do not fit an API-key appliance (KF-2, now numbered as K21).
+This flow involves no SSH key. ADR 0008's "SSH key only" and "the product gives the CLI commands" do not fit an API-key appliance (KF-2, now numbered as K21). **Answered by ADR 0024** (10 December 2026): API keys and tokens are allowed for API collection, with a read-only role, an expiry when the product allows it, and shown as weaker than an SSH key.
 
 ### 2.6 Acceptance drifts (ADR 0002) and reference topologies (ADR 0006)
 
@@ -348,7 +355,7 @@ Path prefix `/api2/json` is general knowledge, **UNVERIFIED** here. Every non-GE
 
 **Posture.** Observation only. PVEAuditor is "read only access" by the vendor's own description [PVE-UM]. Unlike OPNsense, PVE separates read (`*.Audit`) from write (`*.Modify`, `*.PowerMgmt`) privileges [PVE-API], so the credential can actually match the posture.
 
-**Enrolment, path A (draft, to be tested; paste on the node as root).** Option spelling follows the vendor examples [PVE-UM]. **Update (review F11):** the PVE chapter now says "Set an expire timestamp (Unix epoch seconds) when creating a token", so the expiry **format** is documented; the exact option spelling on `pveum user token add` was not re-read. The draft below sets no expiry, although ADR 0008 says "Ideally, keys rotate or expire regularly" and PVE tokens have a native mechanism; see K26.
+**Enrolment, path A (draft, to be tested; paste on the node as root).** Option spelling follows the vendor examples [PVE-UM]. **Update (review F11):** the PVE chapter now says "Set an expire timestamp (Unix epoch seconds) when creating a token", so the expiry **format** is documented; the exact option spelling on `pveum user token add` was not re-read. The draft below sets no expiry, although ADR 0008 says "Ideally, keys rotate or expire regularly" and PVE tokens have a native mechanism; see K26. **Overtaken by ADR 0024**: an API credential "expires when the product allows it"; PVE allows it, so the enrolment command needs an expiry (duration not decided, K26).
 
 ```sh
 # Draft — not tested. Creates a user with no password and a privilege-separated, read-only token.
@@ -364,6 +371,7 @@ openssl x509 -in /etc/pve/local/pve-ssl.pem -noout -fingerprint -sha256
 - `token add` prints the secret once (general knowledge, **UNVERIFIED**); the user pastes it into the UI, which stores it in the vault.
 - The certificate path is general knowledge, **UNVERIFIED**; a custom certificate lives elsewhere (`pveproxy-ssl.pem`, **UNVERIFIED**). `/nodes` also returns `ssl_fingerprint` [PVE-API], useful to show but not independent (it arrives over the connection being checked).
 - That a `pve`-realm user created without a password cannot log in by password is **UNVERIFIED**.
+- **Overtaken by ADR 0029** (the "to compare with the one shown in the Portulan UI" comment in the block above): the user copies the printed fingerprint into the interface; it is not compared with one the UI obtained by itself.
 
 **Enrolment, path B (optional, draft, to be tested; paste on the node as root).** Depends on the executor packaging and policy format (C5.17, C5.21, C5.28), not settled:
 
@@ -385,10 +393,10 @@ ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 
 | Drift | v1 contribution |
 |---|---|
-| 1. GC never configured on a backup server filling up | **Partial at most.** A PBS storage seen from the node shows its usage (`/nodes/{node}/storage`, `type` and `used`). GC configuration lives on the backup server, which is not a v1 collector. Cannot detect "never configured". |
+| 1. GC never configured on a backup server filling up | **Partial at most.** A PBS storage seen from the node shows its usage (`/nodes/{node}/storage`, `type` and `used`). GC configuration lives on the backup server, which is not a v1 collector. Cannot detect "never configured". **Overtaken by ADR 0018**: the first version includes a backup-server collector (first target Proxmox Backup Server); the drift 1 rule is in ADR 0027. |
 | 2. NFS export still open to a machine that no longer needs it | **No.** The node sees NFS storages it **mounts** (client side). Exports live on the NFS server. At best a hint: a declared "node X no longer needs share Y" vs an observed active NFS storage on X; that is the reverse case. |
-| 3. Storage pool no backup covers | **Partial.** `not-backed-up` gives guests not covered by any job (a vendor-computed answer, so no rule needed). A **pool** (ZFS pool, storage) "covered" by backup is not a PVE notion: a rule would need "every guest disk on pool P belongs to a guest with `backed_up_by`" (contract C2.11), plus guest disk-to-storage placement from `qemu/{vmid}/config` disk lines (format general knowledge, **UNVERIFIED**). |
-| 4. Root filesystem of a remote server filling up | **Yes** for PVE nodes (`rootfs`). For other servers: only if they are PVE nodes or OpenWrt/OPNsense. A generic Linux server collector is not in ADR 0014. |
+| 3. Storage pool no backup covers | **Partial.** `not-backed-up` gives guests not covered by any job (a vendor-computed answer, so no rule needed). A **pool** (ZFS pool, storage) "covered" by backup is not a PVE notion: a rule would need "every guest disk on pool P belongs to a guest with `backed_up_by`" (contract C2.11), plus guest disk-to-storage placement from `qemu/{vmid}/config` disk lines (format general knowledge, **UNVERIFIED**). **ADR 0027** (10 December 2026) settles the guest-level matching: through the Proxmox VE storage that points at the backup datastore; failing that, by VM ID when there is a single Proxmox VE source; failing that, by a mapping the user declares. |
+| 4. Root filesystem of a remote server filling up | **Yes** for PVE nodes (`rootfs`). For other servers: only if they are PVE nodes or OpenWrt/OPNsense. A generic Linux server collector is not in ADR 0014. **Overtaken by ADR 0026**: the first version has a generic Linux host module (CPU, memory, disks, temperature, package versions), "so that a plain NFS server is covered for drift 4". |
 
 | Topology | v1 contribution |
 |---|---|
@@ -499,14 +507,14 @@ This is the ADR 0003 alert case: up to date within its series, but the series is
 | No thermal zone, no hwmon temperature | `temperature` in `not_provided` (K11) |
 | Glob matches files but a read fails (driver returns an error) | that component `unknown` |
 | SSH connect timeout / host unreachable | `unreachable` |
-| Host key differs from the pinned one | `refused`, reason `transport.host_key_mismatch`; no session |
+| Host key differs from the pinned one | `refused`, reason `transport.host_key_mismatch`; no session. **ADR 0029** (10 December 2026): a fingerprint that changes is an alert. |
 | Key rejected (e.g. line discarded because of an unsupported option) | `refused`, reason `auth.publickey`; the UI suggests "check the key line has no `from=`" because that is the known silent failure (U4) |
 | Executor answers `refused` (`policy.action_not_permitted`) | source `degraded` (one collection) or `refused` (all), with the code |
 | Executor binary missing / forced command fails | `error`, reason `executor.unavailable` (new code) |
 
 ### 4.5 Policy, capabilities, posture, enrolment
 
-**Capabilities** in the router's generated policy (follows ADR 0017; assumes C5.6 (c), C3.7):
+**Capabilities** in the router's generated policy (follows ADR 0017; assumes C5.6 (c), C3.7): **C5.6 and C3.7 are answered by ADR 0025** (10 December 2026): four minimal extractors on the executor (whole output, line, field, key=value); everything else is extracted by the core.
 
 | Capability | Steps |
 |---|---|
@@ -521,7 +529,7 @@ None needs a privilege: these files are world-readable on Linux in general (gene
 
 **Posture.** Observation only. No action capability.
 
-**Account.** ADR 0008 requires a dedicated unprivileged account. OpenWrt images ship with `root` as the only login user and without `useradd` (general knowledge, **UNVERIFIED**); whether Dropbear on OpenWrt reads `~/.ssh/authorized_keys` for a non-root user, given the `100-pubkey_path.patch` (not read, U4), is **UNVERIFIED**. Hence K6.
+**Account.** ADR 0008 requires a dedicated unprivileged account. OpenWrt images ship with `root` as the only login user and without `useradd` (general knowledge, **UNVERIFIED**); whether Dropbear on OpenWrt reads `~/.ssh/authorized_keys` for a non-root user, given the `100-pubkey_path.patch` (not read, U4), is **UNVERIFIED**. Hence K6. **ADR 0029** (10 December 2026): the shell executor runs under a dedicated account that is kept across upgrades, subject to a live test on a real router; the unverified points below are what that test must show.
 
 **Enrolment (draft, to be tested; paste on the router as root).** Every line is a hypothesis to test on 24.10 and 25.12:
 
@@ -601,14 +609,14 @@ The VM UUID would only become useful once a collector inside the guest reads its
 |---|---|---|---|---|
 | 1. GC never configured, backup storage filling | — | storage usage of a PBS storage only | — | Not detectable by these three. **ADR 0018 adds a backup-server collector (Proxmox Backup Server)** for it; see §10 |
 | 2. NFS export open to a machine that no longer needs it | — | client-side NFS mounts only | — | Not detectable by these three. **ADR 0018 adds a NAS / NFS collector (OpenMediaVault, NFS)**; see §10, K27, K28 |
-| 3. Storage pool no backup covers | — | guests not covered (vendor endpoint); pool-level needs a rule over guest disks | — | **Partial** with these three; PBS and OpenMediaVault pools come from §10; SnapRAID question K29 |
-| 4. Root filesystem of a remote server filling | own fs (shape unverified) | node rootfs | overlay | **Yes** for these three device kinds; not for arbitrary servers |
+| 3. Storage pool no backup covers | — | guests not covered (vendor endpoint); pool-level needs a rule over guest disks | — | **Partial** with these three; PBS and OpenMediaVault pools come from §10; SnapRAID question K29 (**answered by ADR 0026**: SnapRAID is not backup) |
+| 4. Root filesystem of a remote server filling | own fs (shape unverified) | node rootfs | overlay | **Yes** for these three device kinds; not for arbitrary servers. **Overtaken by ADR 0026**: a generic Linux host module is in the first version |
 
 ### 5.3 Reference topology matrix (ADR 0006)
 
 | Topology | v1 can show | v1 cannot show |
 |---|---|---|
-| Flat behind ISP box | health/freshness of a PVE node and/or OpenWrt device; deduced gateway if PVE `network.gateway` is read | the box itself (only deduced, coverage `deduced`/`seen_from_outside`) |
+| Flat behind ISP box | health/freshness of a PVE node and/or OpenWrt device; deduced gateway if PVE `network.gateway` is read | the box itself (only deduced, coverage `deduced`/`seen_from_outside`; ⚠ second pass, 10 Dec 2026: "deduced" is not one of the four degrees of ADR 0006, and under ADR 0028 the degree is the one a module declares) |
 | Firewall with VLANs | firewall health/freshness; PVE bridge VLANs and guest tags | firewall VLAN list (needs privilege I), switch port VLANs |
 | Two sites, tunnel | each site's devices | the tunnel as a network (C2.18) |
 | No hypervisor | OPNsense + OpenWrt, nothing assumes PVE | — |
@@ -638,6 +646,7 @@ Each has options, trade-offs and a **suggested default, which is only a suggesti
 - (c) (a) for OPNsense, (b) or (a) for PVE at the user's choice.
 - *Suggested default: (a)*, the only option that needs no executor on FreeBSD for v1.
 - Note (10 Dec 2026): under every option here an executor runs the pull, so ADR 0017 applies: its local policy holds each URL and method, and the core sends a collection name. ADR 0018's Proxmox Backup Server and OpenMediaVault collectors raise the same question (§10).
+- **Answered by ADR 0023** (10 December 2026): an "http" executor runs next to the core, with its own local policy, and performs HTTP API collections; the credential reaches it from the vault with each request; an executor on the device itself remains possible. This is (a), with (b) left possible.
 
 **K2. Which OPNsense privileges does v1 ask for?**
 - (a) "Lobby: Dashboard" only. Health without write power; installed version only as a display string; no latest, no MACs.
@@ -645,12 +654,14 @@ Each has options, trade-offs and a **suggested default, which is only a suggesti
 - (c) Dashboard + "Status: Interfaces". MACs and VLANs (merging, placement); the key can also reload interfaces.
 - (d) Dashboard over the API, plus SSH path B read-only file reads of `/usr/local/opnsense/version/core` and the changelog index for freshness. Read-only freshness; needs a FreeBSD executor and an SSH user on the firewall (whose `authorized_keys` handling on OPNsense is **UNVERIFIED**).
 - *Suggested default: (a)* for v1, with (b) and (c) offered behind an explicit "this key can also modify the firewall" warning. It is the only choice consistent with posture "observation only".
+- **Answered by ADR 0029** (10 December 2026): the API key holds the "Lobby: Dashboard" privilege only by default, and Portulan sends only GET requests; "Status: Services" is offered as an option, with a warning that it can also start and stop services. That is (a) as the default. The ADR does not name "System: Firmware" or "Status: Interfaces", so whether (b) and (c) are offered stays open; U6 is still untested live.
 
 **K3. OPNsense installed version and latest (O11).**
 - (a) Parse `system_information.versions[0]`; latest from upstream (version-source module). No write privilege; display-string parsing; upstream ≠ the device's mirror/edition.
 - (b) `firmware/status` GET (needs F). Structured, same-series, possibly stale.
 - (c) Both, the device side winning when present.
 - *Suggested default: (a)* with a strict parser that yields `unknown` on any unexpected shape; (b) only if the user chose K2 (b).
+- **Partly answered by ADR 0028** (10 December 2026): each collector fetches the latest version of its own product, so the "version-source module" of (a) is overtaken: the OPNsense collector itself reads upstream, with its internet access made visible. Which upstream source it reads (O11) and how the installed version is parsed stay open.
 
 **K4. PVE node temperature (O15).**
 - (a) Not in v1: `not_provided` with an explanation.
@@ -664,12 +675,14 @@ Each has options, trade-offs and a **suggested default, which is only a suggesti
 - (c) Temporary agentless mode: the forced command is a fixed read-only script installed by the enrolment command, answering one fixed collection (C5.1 one-shot). No generic executor; not "an implementation of the contract" in full.
 - *Suggested default: (a)*, with (c) as the fallback worth prototyping alongside U3.
 - Update (10 Dec 2026): the U3 prototype now exists and reports "feasible with conditions" in containers (OpenWrt 23.05.5 x86-64 rootfs among them): `awk` required, input bounded only one request per session or by an OS limit, `timeout(1)` absent from that image, nothing run on a real router or through Dropbear (§4.1). So (a) is no longer blocked on *a* prototype, but on the part a container cannot show: a run on the target router (speed, memory, Dropbear `command=` and `restrict`, which is also U4). Ranked in `contract.md` §11 (question 11).
+- **Partly answered by ADR 0029** (10 December 2026): on OpenWrt the shell executor runs under a dedicated account that is kept across upgrades, subject to a live test on a real router. The ADR does not say what happens if that test fails; (b) and (c) stay open as fallbacks (U3).
 
 **K6. OpenWrt account.**
 - (a) Dedicated unprivileged account (draft above). ADR 0008-compliant; unverified on Dropbear; may not survive sysupgrade.
 - (b) `root` with forced command and `restrict`. Works with the stock layout; contradicts ADR 0008 ("dedicated unprivileged account") and so needs the maintainer, not a default.
 - (c) (a), plus the enrolment command adds the account files to `/etc/sysupgrade.conf` so they survive upgrades (mechanism general knowledge, **UNVERIFIED**).
 - *Suggested default: (c)*, pending the U4 live test extended to a non-root user. Review note: (a) and (c) rest on two unverified facts (Dropbear on OpenWrt reads a non-root user's `~/.ssh/authorized_keys`; `/home` and extra `/etc/passwd` lines survive sysupgrade). If either is false, ADR 0008's dedicated account is not achievable on OpenWrt with this enrolment; both are research tasks before this question can be settled.
+- **Answered by ADR 0029** (10 December 2026): the shell executor runs under a dedicated account that is kept across upgrades, subject to a live test on a real router. This excludes (b); the mechanism that keeps the account across upgrades (the `/etc/sysupgrade.conf` of (c) or another) is not stated and depends on the live test.
 
 **K7. OpenWrt: files or ubus?**
 - (a) Files and `/proc` only. Base level, no ubus ACL question; more parsing.
@@ -681,8 +694,9 @@ Each has options, trade-offs and a **suggested default, which is only a suggesti
 - (b) Each collector reads its vendor's upstream itself. Simpler; mixes device reads and internet reads in one module, and duplicates logic.
 - (c) No upstream in v1: "latest" only from the device (OPNsense with F, PVE apt index, OpenWrt nothing).
 - *Suggested default: (a)*, opt-in, because it makes the core (or its executor) reach the internet, which some users refuse. Where that egress runs and how it is shown is K24.
+- **Answered by ADR 0028** (10 December 2026): each collector fetches the latest version of its own product; a collector that fetches it from the internet makes that access visible to the user. This is (b); the suggested default (a), a separate opt-in version-source module, is overtaken. Whether the fetch can be turned off is not stated by the ADR.
 
-**K9. Which upstream sources (O10, O11)?** Options are those of factual-open-questions O10 (endoflife.date alone, per-vendor sources, a local mirror, user-declared, mix).
+**K9. Which upstream sources (O10, O11)?** Options are those of factual-open-questions O10 (endoflife.date alone, per-vendor sources, a local mirror, user-declared, mix). (Second pass, 10 Dec 2026: ADR 0028 settles who fetches, each collector for its own product; which sources stays open, and "the module's manifest" below is each collector's own.)
 - *Suggested default:* endoflife.date for OPNsense, PVE and OpenWrt series and latest-per-series, Debian `debian.csv` for the PVE base, user declaration as override; state in the module's manifest that endoflife.date is a Beta API, that its release data is in MIT-licensed repository files while descriptions are CC BY-SA 3.0 (not to be copied), and that it answers `429 Too Many Requests` with an optional `Retry-After` and no published numeric limit (complements §5; this replaces the earlier "no stated data licence or rate limit"). ⚠ Weak for PVE: endoflife.date's `latest` is at minor granularity (review F20, K25). ⚠ Its dates can differ from the vendor's by a day (OpenWrt 24.10.8, review F21).
 
 **K10. Software identifier for firmwares (C2.39).** purl has no evident type for "OPNsense firmware" or "OpenWrt release" (purl types read: deb, rpm, apk, docker, npm, cargo… vocabulary-mapping §4.3).
@@ -695,6 +709,7 @@ Each has options, trade-offs and a **suggested default, which is only a suggesti
 - (a) `not_provided` for the measure on that entity. Honest: no sensor ≠ "no temperature problem".
 - (b) Nothing to report.
 - *Suggested default: (a).*
+- **Partly answered by ADR 0028** (10 December 2026): a value a collector does not provide is absent and listed in a `not_provided` list of dotted paths, and there is no separate "not applicable" state. The ADR does not say that an empty sensor list is such a case; (a) is consistent with it but stays a proposal.
 
 **K12. Cadences.** 60 s health / 15 min inventory / 6 h device freshness / 24 h upstream, all user-overridable per target. *Suggested default:* these, with a lower bound per module in the manifest so a router is not polled every second.
 
@@ -707,6 +722,7 @@ Each has options, trade-offs and a **suggested default, which is only a suggesti
 - (a) Pin the certificate fingerprint printed on the device at enrolment (commands above), compare on every connection; new reason codes `transport.tls_pin_mismatch` and `transport.host_key_mismatch`.
 - (b) Pin on first use.
 - *Suggested default: (a)*, mirroring C5.25 (b). Same question as contract C5.11 and C5.25. Whether a pin mismatch is a distinct state or a `refused` reason is part of contract C2.35 / KF-15.
+- **Answered by ADR 0029** (10 December 2026): the command pasted on the target prints the SSH or TLS fingerprint, and the user copies it into the interface; a fingerprint that changes is an alert. This is (a), with "copy" in place of "compare"; (b), pin on first use, is excluded. The reason codes stay proposals.
 
 **K15. Parsing display strings (OPNsense `uptime`, `boottime`, `versions`).**
 - (a) Parse with strict formats; any mismatch → `unknown`.
@@ -730,6 +746,7 @@ Each has options, trade-offs and a **suggested default, which is only a suggesti
 **K19. PVE SMART polling.** Whether SMART reads wake sleeping disks is unverified (a research task to run before this is settled). *Suggested default:* `skipsmart=1` on the frequent disk list; SMART every 6 h; user can disable per node.
 
 **K20. Measures missing from the contract draft table.** `memory.zfs_arc`, storage usage per storage id, `updates.pending`. *Suggested default:* add storage usage as a common measure (component = storage id), keep the other two as module-own types (C2.2 (c)). Also to settle (review F5): what `memory.used` means across vendors (OPNsense's page-count formula vs Linux `MemTotal − MemAvailable` vs PVE `memory.used`). Same question as contract C2.31 and KF-11.
+- **Partly answered by ADR 0028 and ADR 0030** (10 December 2026): memory used = total − available (ADR 0028); the names of what a module reports are declared by its manifest and are never a list fixed in the core (ADR 0030), so a measure "missing from the contract table" is declared by the module. How OPNsense's own `memory.used` (§2.2) and PVE's `memory.used` (§3.2) map onto total − available, and which measures are common types (ADR 0005), stay open.
 
 ### Questions added after the review (9 Dec 2026)
 
@@ -740,23 +757,27 @@ No suggested default is given for these; they record gaps the review found that 
 - (b) They are outside ADR 0008's wording; a superseding ADR adds an "API credential" section (what kind, who creates it, expiry, how the product guides the user).
 - (c) API-only appliances are reached only through an on-device executor over SSH (path C for OPNsense, path B/C for PVE), so ADR 0008 applies unchanged.
 Same question as contract C5.5's consequence and the review's consolidated question 3.
+- **Answered by ADR 0024** (10 December 2026): API keys and tokens are allowed for API collection, on condition that the credential has a read-only role, expires when the product allows it, and is shown in the interface as weaker than an SSH key; SSH access stays by key only, never by password. This is closest to (b), recorded as an ADR that complements ADR 0008; (c) is not required.
 
 **K22. Where does "the list of permitted actions lives on the target" live when the executor runs next to the core?** (From KF-1.) For OPNsense and PVE path A, the generated policy is on the core host; the only bound on the device is the vendor's ACL.
 - (a) The vendor credential's ACL plus the core-side executor's policy count as "the target decides", stated in the UI as weaker than an on-device policy.
 - (b) Any posture above observation requires an on-device executor; core-side executors are limited to observation.
 - (c) A superseding ADR defines a separate trust model for API-pulled targets.
+- **Partly answered by ADR 0023 and ADR 0024** (10 December 2026): the "http" executor next to the core has its own local policy (ADR 0023), and the API credential is read-only and shown as weaker than an SSH key (ADR 0024). Whether a posture above observation needs an on-device executor (b) is not stated and stays open.
 
 **K23. hwmon `temp*` channels reported in millivolt.** (From complements §7.) The kernel's `sysfs-interface.rst` says that for some chips "all temp* files … should contain values expressed in millivolt instead of millidegree Celsius". PVE path B and OpenWrt read `temp*_input` as `Cel` with scale 0.001 and would show a voltage as a temperature.
 - (a) Treat the unit as unknown (value `not_provided`) for drivers on a list of such chips;
 - (b) emit a temperature only when the channel label or driver identifies it as one;
 - (c) emit the raw value with unit `mV` and let the user declare it.
 A research task comes first (which drivers are such chips). Same question as contract C2.48.
+- **Answered by ADR 0028** (10 December 2026): "Sensor channels reported in millivolts are 'not provided'." That is the outcome of (a); (c) is excluded. How a collector recognises such a channel is not stated and is still the research task above.
 
 **K24. Internet egress of the version-source module.** (From K8, in passing.) Reading endoflife.date or vendor feeds makes some component reach the internet.
 - (a) From the core host itself;
 - (b) from a core-side executor with the `http` capability, so the egress is declared in `touches.network` and shown;
 - (c) from a user-chosen executor.
 In every case: is the upstream fetch shown to the user like ADR 0011's "this exchange travels in clear" display (destination, scheme), and is it off by default?
+- **Partly answered by ADR 0028** (10 December 2026): there is no separate version-source module, each collector fetches the latest version of its own product, and "a collector that fetches the latest version from the internet makes that access visible to the user". Where the fetch runs ((a), (b) or (c); see also open question O21) and whether it is off by default stay open.
 
 **K25. PVE "latest" from endoflife.date at minor granularity.** (From review F20.) endoflife.date gives `9.3` (2026-11-25), `8.4` (2025-04-09); the node reports `9.3.x`.
 - (a) Compare only at minor level (`9.3` vs `9.3`), and take the same-minor latest from the node's apt index (`apt/update`) when present;
@@ -767,6 +788,7 @@ In every case: is the upstream fetch shown to the user like ADR 0011's "this exc
 - (a) No expiry in v1 (current draft);
 - (b) an expiry set at enrolment (duration to choose), with the UI warning before it lapses and a pasted command to renew;
 - (c) the user chooses at enrolment.
+- **Partly answered by ADR 0024** (10 December 2026): an API credential "expires when the product allows it", and each collector documents whether expiry is available. PVE tokens accept an expiry, so (a) is excluded; the duration and the renewal flow ((b) or (c)) stay open.
 
 ### Questions added on 10 December 2026 (from ADR 0018)
 
@@ -776,16 +798,19 @@ No suggested default is given here; recommendations are in `contract.md` §11.
 - (a) A generic NFS-server collector for any Linux host: a base-level executor reads the export table (e.g. `/etc/exports`, or the kernel's view through `exportfs -v`; both general knowledge, **UNVERIFIED**). OpenMediaVault is then one such host plus its own collector for the rest.
 - (b) NFS exports read only through the OpenMediaVault collector (its API or its configuration); "NFS" in ADR 0018 names the feature, not another target.
 - (c) Both: the generic collector of (a), and the OpenMediaVault collector also reports its exports; the core merges them as one entity seen twice.
+- **Partly answered by ADR 0026 and ADR 0027** (10 December 2026): OpenMediaVault is read by an executor on the NAS over SSH that reads files and runs a few commands, and its RPC API is not used, so the "its API" path of (b) is excluded; the first version has a generic Linux host module (CPU, memory, disks, temperature, package versions) "so that a plain NFS server is covered for drift 4"; NFSv4 clients are not read (ADR 0027). No ADR says which module reads the export table of a plain NFS server; that part stays open (see `collectors-v1-targets.md`).
 
 **K28. Drift 2: how does Portulan know that a machine "no longer needs" a share?** ADR 0002's case 2 is "a network file share (e.g. an NFS export) still open to a machine that no longer needs it". An export's allowed clients can be observed; "no longer needs" cannot.
 - (a) The user declares, per export, which machines need it; an observed client outside that list is a drift (declared vs observed, contract §2.3).
 - (b) A client is "no longer needing" when the inventory has it retired, unreachable for a long time, or no longer mounting the share (seen from a client-side collector such as PVE's storage list).
 - (c) (a) as the rule, (b) as a hint shown as information.
+- **Answered by ADR 0027** (10 December 2026): when the user has declared the clients of a share, any difference is an alert; when the user has not, a client that is retired, unreachable or unknown to the inventory is a warning, and a client with no observed use is information.
 
 **K29. Drift 3: does SnapRAID parity count as "backup coverage" for a pool?** ADR 0018 includes SnapRAID with OpenMediaVault. SnapRAID protects a disk array with parity; whether a pool protected only by parity counts as "covered" for ADR 0002's case 3 ("a storage pool that no backup covers") is not stated anywhere.
 - (a) No: parity is not backup; a pool with SnapRAID and no backup job is still a drift-3 finding, and the SnapRAID state is shown as its own information (e.g. last sync age).
 - (b) Yes: a pool whose SnapRAID sync is recent counts as covered.
 - (c) A distinct, lower coverage kind: covered by parity only, shown as a warning rather than an alert.
+- **Answered by ADR 0026** (10 December 2026): SnapRAID is not backup; it is shown as "parity only", and a pool protected only by SnapRAID still counts as not backed up (drift 3). This is (a).
 
 ---
 
@@ -793,21 +818,21 @@ No suggested default is given here; recommendations are in `contract.md` §11.
 
 Each item is a finding for the maintainer, not a correction. Item n is cited as **KF-n**.
 
-1. **"The list of permitted actions lives on the target" (ADR 0008) vs API pulls.** For OPNsense and PVE pulled from a core-side executor, the generated policy lives on the core host. The only bound on the device is the vendor's ACL (OPNsense privileges, PVE roles). Contract C5.5 ("a command the user pastes on the target") has no target to paste on. The ADR text assumes an executor on every target. → K22.
-2. **"Access is by SSH key only, never by password" and "the product gives the user the CLI commands to add a key" (ADR 0008) vs API appliances.** OPNsense uses an API key and secret created in the GUI; PVE a token secret. Neither is an SSH key. Whether these count as "passwords" under ADR 0008 is not said. → K21.
-3. **Posture "observation only" (ADR 0008) cannot be enforced on OPNsense** if the user grants "System: Firmware" or "Status: Interfaces": the credential carries write power (U6; [OPN-IF]). Portulan's posture then describes its own intent, not the target's bound, unlike what ADR 0008 means by "the OS bounding the executor".
-4. **"Latest version on the same release channel" (ADR 0003)**: OPNsense's on-device latest is same-**series** (`product_latest`), not same-channel across series; the upstream tags feed mixes development tags (O11). "Channel" and "series" are distinct and both are needed; contract C2.38 handles the channel, but no ADR says which one "latest" means when a newer series exists on the same channel.
+1. **"The list of permitted actions lives on the target" (ADR 0008) vs API pulls.** For OPNsense and PVE pulled from a core-side executor, the generated policy lives on the core host. The only bound on the device is the vendor's ACL (OPNsense privileges, PVE roles). Contract C5.5 ("a command the user pastes on the target") has no target to paste on. The ADR text assumes an executor on every target. → K22. **Partly answered by ADR 0023 and ADR 0025** (10 December 2026): the executor next to the core has its own local policy and is "an implementation of the contract like any other"; the pasted command of ADR 0025 is "on the target", and where it is pasted for a core-side executor is not stated.
+2. **"Access is by SSH key only, never by password" and "the product gives the user the CLI commands to add a key" (ADR 0008) vs API appliances.** OPNsense uses an API key and secret created in the GUI; PVE a token secret. Neither is an SSH key. Whether these count as "passwords" under ADR 0008 is not said. → K21. **Answered by ADR 0024** (10 December 2026): API keys and tokens are allowed for API collection, read-only, expiring when the product allows it, and shown as weaker than an SSH key.
+3. **Posture "observation only" (ADR 0008) cannot be enforced on OPNsense** if the user grants "System: Firmware" or "Status: Interfaces": the credential carries write power (U6; [OPN-IF]). Portulan's posture then describes its own intent, not the target's bound, unlike what ADR 0008 means by "the OS bounding the executor". **ADR 0029** (10 December 2026) sets the default to "Lobby: Dashboard" only with GET requests only, and offers "Status: Services" with a warning that it can also start and stop services; the finding still holds for any such optional privilege.
+4. **"Latest version on the same release channel" (ADR 0003)**: OPNsense's on-device latest is same-**series** (`product_latest`), not same-channel across series; the upstream tags feed mixes development tags (O11). "Channel" and "series" are distinct and both are needed; contract C2.38 handles the channel, but no ADR says which one "latest" means when a newer series exists on the same channel. (Second pass, 10 Dec 2026: for a distribution package only, ADR 0028 says the lag is measured against the repository the package comes from and a newer upstream series is shown as information; for firmware the finding stands.)
 5. **Strong identifiers (ADR 0006)**: with the minimal privileges proposed, none of the three yields a strong identifier for the **equipment** (no serial, no machine id). Only PVE guests get one (VM UUID). v1 merging rests entirely on weak identifiers, i.e. on C2.6.
 6. **"A collector ideally runs on the edge device" (ADR 0011)** vs the v1 proposal running two of three collectors remotely. Allowed by "pulling remotely must also be possible", but the ideal case is the minority in v1.
 7. **ADR 0002's four acceptance drifts vs ADR 0014's collector list**: drifts 1 and 2 need collectors (backup server, NFS server) ADR 0014 does not include (K18). **Answered by ADR 0018** (10 Dec 2026): both collectors are added to the first version.
-8. **"Dedicated unprivileged account" (ADR 0008) vs OpenWrt**: root-only by default, no `useradd`, Dropbear non-root key path unverified, sysupgrade may drop the account (K6).
+8. **"Dedicated unprivileged account" (ADR 0008) vs OpenWrt**: root-only by default, no `useradd`, Dropbear non-root key path unverified, sysupgrade may drop the account (K6). **ADR 0029** (10 December 2026): a dedicated account kept across upgrades, subject to a live test on a real router.
 9. **ADR 0008 target log rotation on OpenWrt RAM storage** (already contract C5.23); it also means the target log is lost on each sysupgrade and reboot.
-10. **Contract C5.4 (b) + C5.5 (a)** make every new collection a pasted command; for the OpenWrt collector that is acceptable once, but every module update that changes a collection needs a new paste on every router. The contract draft does not say whether a module **version** change re-triggers C5.5. → contract C5.31. (10 Dec 2026: ADR 0017 confirms C5.4 (b) and leaves this open: "How a module's collections reach the target's policy (installation, update, signature) is still open.")
+10. **Contract C5.4 (b) + C5.5 (a)** make every new collection a pasted command; for the OpenWrt collector that is acceptable once, but every module update that changes a collection needs a new paste on every router. The contract draft does not say whether a module **version** change re-triggers C5.5. → contract C5.31. (10 Dec 2026: ADR 0017 confirms C5.4 (b) and leaves this open: "How a module's collections reach the target's policy (installation, update, signature) is still open.") **Answered by ADR 0025** (10 December 2026): the interface gives the user a command to paste on the target at each module installation or update, and the user sees what changes before running it.
 11. **Contract §2.9 measure table**: `cpu.utilisation` in `%` while PVE gives a number described only as "current cpu usage" (fraction, unverified); no measure for storage usage per storage id; `filesystem.*` assumes a mount point component, which PVE storages, ZFS pools and LVM thin pools are not.
 12. **Contract §2.12 `level`**: host packages on a PVE node (pending apt updates) fit none of ADR 0003's four levels cleanly ("firmware and OS" or "packages inside containers and VMs"; a hypervisor host is neither a container nor a VM).
 13. **Contract C2.37 (b) fourth date** ("first newer version published"): none of the v1 sources gives it except the OPNsense tags feed; endoflife.date gives only the latest per series (O10). C2.37 (b) would fall back to (a) almost always in v1.
 14. **Contract C2.32 (a) "not provided" vs filtered lists**: PVE silently filters storages and guests by permission [PVE-API]. An empty or short list is then neither "nothing to report" nor "not provided" but "not visible with this grant". The contract has no state for "partial by permission" (a candidate for C2.35 or a dataset-level `completeness` flag). → contract C2.49.
-15. **Contract §2.11 states**: TLS pin mismatch and SSH host key mismatch are security events, not outages; mapping them to `refused` hides that. A distinct reason code is proposed (K14); the maintainer may prefer a distinct state.
+15. **Contract §2.11 states**: TLS pin mismatch and SSH host key mismatch are security events, not outages; mapping them to `refused` hides that. A distinct reason code is proposed (K14); the maintainer may prefer a distinct state. **Partly answered by ADR 0029** (10 December 2026): "A fingerprint that changes is an alert." How the source state names it is not stated.
 16. **U7 in `open-questions.md`** lists camelCase OPNsense URLs; the ACL uses snake_case [OPN-ACL]. Also `cpu_usage/stream` is a stream, which a one-shot collection cannot sample without a convention.
 17. **Missing: index age.** ADR 0003 "latest" from the device (PVE apt index, OPNsense cached check) carries no reliable timestamp through the read-only paths; contract C2.40 `checked_at` will often be `not_provided`, and ADR 0003's lag duration then rests on an index of unknown age. The UI must say so (ADR 0003, Consequences: "says so instead of guessing"). Update (complements §3): for OPNsense the changelog index is refreshed daily by an unconditional cron, so its age is bounded (about a day and a half) though still not returned; for PVE, whether the apt index refreshes by itself is still unverified. (10 Dec 2026: ADR 0020 calls a source that "answers, but its data is old" stale, a warning. A device index of unknown age cannot be classed stale or fresh; contract C2.36 and C2.52 must say what the interface shows then.)
 18. **ADR 0011 "Nothing of the contract travels in clear"**: fine for these three (HTTPS, SSH). But OpenWrt's LuCI/ubus HTTP path is often plain HTTP on the LAN (general knowledge); this draft avoids it rather than showing it as "in clear". If a later module uses it, C5.10 applies.
@@ -842,16 +867,18 @@ Not reachable in this run: `https://openwrt.org/docs/techref/ubus` and the OpenW
 
 ## 10. Collectors added by ADR 0018 (added 10 Dec 2026, not yet drafted)
 
+**Overtaken (second pass, 10 December 2026).** These targets are now researched in `docs/drafts/collectors-v1-targets.md` (PROPOSED), and ADRs 0026 and 0027 decide their access paths and drift rules: OpenMediaVault is read by an executor on the NAS over SSH under an unprivileged account, sudo limited to exact commands (`smartctl`, `snapraid`), its RPC API not used; Proxmox Backup Server through a read-only API token with a narrow grant (`Audit` on `/` without propagation, `Audit` on `/system`, `DatastoreAudit` on `/datastore`; fallback `Audit` on `/` if a live test shows it is not enough); a generic Linux host module is in the first version; SnapRAID is not backup (ADR 0026). Drift rules 1 to 3 are in ADR 0027. The text below is kept as written; "nothing below has been researched" and the "research tasks" paragraph no longer describe the state of the project.
+
 **Settled (ADR 0018).** The first version includes a backup-server collector and a NAS / NFS collector. First targets: Proxmox Backup Server, OPNsense (already above), OpenMediaVault including SnapRAID, and NFS. They are modules; the core knows none of them (ADR 0004).
 
 Nothing below has been researched. No vendor fact is claimed; every item is a task or a question.
 
 | Drift (ADR 0002) | What a collector must provide | Candidate collector | Open points |
 |---|---|---|---|
-| 1. GC never configured on a backup server whose storage fills up | per datastore: usage (`filesystem.used` / `size` or a storage measure, K20) and the garbage-collection schedule, `null` when none is configured (contract §3, second manifest example, already sketches this as `gc_schedule`) | Proxmox Backup Server | Access path (HTTP API with a read-only token, or an on-host executor) is unread: research task. Same trust-model questions as OPNsense and PVE (K21, K22). Drift 1 combines two observed facts (contract C2.11). |
-| 2. NFS export open to a machine that no longer needs it | per export: path and allowed clients | OpenMediaVault and/or a generic NFS server (K27) | K27 (which target), K28 (what "no longer needs" means). |
-| 3. Storage pool no backup covers | pools and their backup coverage; which datastores or jobs cover which pool | PVE (above), Proxmox Backup Server, OpenMediaVault | K29 (SnapRAID parity vs backup). Relating a PBS job to an OpenMediaVault pool needs a relationship (`backed_up_by`, contract §2.4) that some module can observe: research task. |
-| 4. Root filesystem of a remote server filling up | root filesystem usage | all of them | Already covered for the three original collectors; the new ones need the same measure. |
+| 1. GC never configured on a backup server whose storage fills up | per datastore: usage (`filesystem.used` / `size` or a storage measure, K20) and the garbage-collection schedule, `null` when none is configured (contract §3, second manifest example, already sketches this as `gc_schedule`) | Proxmox Backup Server | Access path (HTTP API with a read-only token, or an on-host executor) is unread: research task (**answered by ADR 0026**: read-only API token with a narrow grant). Same trust-model questions as OPNsense and PVE (K21, K22). Drift 1 combines two observed facts (contract C2.11). |
+| 2. NFS export open to a machine that no longer needs it | per export: path and allowed clients | OpenMediaVault and/or a generic NFS server (K27) | K27 (which target; partly answered by ADR 0026), K28 (what "no longer needs" means; **answered by ADR 0027**). |
+| 3. Storage pool no backup covers | pools and their backup coverage; which datastores or jobs cover which pool | PVE (above), Proxmox Backup Server, OpenMediaVault | K29 (SnapRAID parity vs backup; **answered by ADR 0026**: not backup). Relating a PBS job to an OpenMediaVault pool needs a relationship (`backed_up_by`, contract §2.4) that some module can observe: research task. |
+| 4. Root filesystem of a remote server filling up | root filesystem usage | all of them | Already covered for the three original collectors; the new ones need the same measure. ADR 0026 adds a generic Linux host module so that a plain NFS server is covered. |
 
 Research tasks before these collectors can be drafted (not decisions): Proxmox Backup Server API, privileges and GC configuration fields; OpenMediaVault access (API or RPC, credentials, read-only role if any) and where it exposes NFS exports and SnapRAID state; the generic NFS export table and the kernel's view of active exports; whether any of them exposes a strong identifier (ADR 0006).
 
@@ -863,33 +890,33 @@ The same question is asked in more than one draft. Neither is deleted; answer th
 
 | Topic | `contract.md` | this draft | `security-ai-and-widgets.md` |
 |---|---|---|---|
-| Who performs HTTP API pulls | C5.8 | K1 | — |
-| Untrusted-text wire marking | C4.7 | (uses the contract form) | layer 2, S13 (S5, S6, S11 for parts) |
+| Who performs HTTP API pulls | C5.8 | K1 (**answered by ADR 0023**) | — |
+| Untrusted-text wire marking | C4.7 | (uses the contract form; **overtaken by ADR 0028**: envelope with a `provenance` field) | layer 2, S13 (S5, S6, S11 for parts) |
 | Field name `origin` (fact origin vs provenance) | C2.43 | — | S14 |
 | Which strings are untrusted; returned by default | C2.44 | — | S15, S16 |
 | Module texts untrusted / not tool descriptions | C4.6, C4.8 | — | S4 |
 | No code in front-end parts until O6 | C3.9 | — | W2 |
-| TLS pinning of API targets | C5.11 | K14 | — |
-| Host-key confirmation at enrolment | C5.25 | K14 (b) | — |
+| TLS pinning of API targets | C5.11 | K14 (**answered by ADR 0029**) | — |
+| Host-key confirmation at enrolment | C5.25 | K14 (b) (⚠ second pass: the matching option is K14 (a), which mirrors C5.25 (b); K14 (b) is pin on first use. **Answered by ADR 0029**) | — |
 | Software identifier | C2.39 | K10 (and §1.2, which assumes the other option) | — |
 | Freshness of "latest" / index age | C2.40 | K9, KF-17 | — |
 | PVE latest granularity | — | K25 | — |
-| Fallback if the shell executor fails | C5.29 | K5 | — |
-| Empty sensor list vs "not applicable" | C2.33 | K11 | — |
-| Measure list gaps; meaning of `memory.used` | C2.31 | K20, KF-11 | — |
+| Fallback if the shell executor fails | C5.29 | K5 (partly answered by ADR 0029) | — |
+| Empty sensor list vs "not applicable" | C2.33 | K11 (partly answered by ADR 0028: no "not applicable" state) | — |
+| Measure list gaps; meaning of `memory.used` | C2.31 | K20 (partly answered by ADR 0028 and ADR 0030), KF-11 | — |
 | Health string mapping | C2.29 | K16 | — |
-| OPNsense privileges and version source | — | K2, K3 (K3 follows from K2) | — |
+| OPNsense privileges and version source | — | K2 (**answered by ADR 0029**), K3 (K3 follows from K2; partly answered by ADR 0028) | — |
 | Channel shape | C2.38, C2.45 | §2.3, §4.3 (object form) | — |
-| `not_provided` path names | C2.32, C2.46 | §1.2 (dotted paths) | — |
-| API credentials vs "SSH key only" | C5.5 (consequence) | K21 | — |
-| Policy location for core-side executors | C5.5 | K22 | — |
-| hwmon millivolt channels / units | C2.27, C2.28, C2.48 | K23 | — |
+| `not_provided` path names | C2.32, C2.46 | §1.2 (dotted paths; **now ADR 0028**) | — |
+| API credentials vs "SSH key only" | C5.5 (consequence) | K21 (**answered by ADR 0024**) | — |
+| Policy location for core-side executors | C5.5 | K22 (partly answered by ADR 0023 and ADR 0024) | — |
+| hwmon millivolt channels / units | C2.27, C2.28, C2.48 | K23 (**answered by ADR 0028**) | — |
 | "Partial by permission" | C2.49 | KF-14 | — |
-| Module version update vs pasted command | C5.31 | KF-10 | — |
+| Module version update vs pasted command | C5.31 | KF-10 (**answered by ADR 0025**) | — |
 | Target log on volatile storage | C5.22, C5.23 | §4.5, KF-9 | — |
 | Drift acceptance in v1 | C6.4 | K18 (**answered by ADR 0018**) | — |
-| NFS target; drift 2 signal; SnapRAID and drift 3 (added 10 Dec 2026) | CF-26, CF-27, C2.11 | K27, K28, K29, §10 | — |
-| Coverage degree of guests seen through the hypervisor (added 10 Dec 2026) | C2.24, C2.54 | §1.2 | — |
+| NFS target; drift 2 signal; SnapRAID and drift 3 (added 10 Dec 2026) | CF-26, CF-27, C2.11 | K27 (partly answered by ADR 0026), K28 (**answered by ADR 0027**), K29 (**answered by ADR 0026**), §10 | — |
+| Coverage degree of guests seen through the hypervisor (added 10 Dec 2026) | C2.24, C2.54 | §1.2 (who sets the degree: **ADR 0028**, each module declares it) | — |
 | Stale source and index age (added 10 Dec 2026) | C2.36, C2.52 | KF-17 | — |
 
 `CF-n` = `contract.md` §9 finding n; `KF-n` = this draft's §8 finding n.
@@ -929,3 +956,18 @@ Applied against ADRs 0017–0021 and the shell-executor prototype (`prototypes/s
 7. New questions K27 (meaning of the "NFS" target), K28 (drift 2 "no longer needs it" signal), K29 (SnapRAID parity and drift 3). New §10 listing what the ADR 0018 collectors must provide per drift, with research tasks and no vendor claims.
 8. Cross-reference table: K18 marked answered; rows for K27–K29, coverage of guests, stale sources.
 9. ADR 0021 (Rust `[patch]` / `[replace]` refused, yanked crates blocked at fetch) touches no question in this draft.
+
+## Changes (10 Dec 2026, second pass)
+
+Applied against ADRs 0022–0031 (Accepted 10 December 2026). Nothing here is decided beyond what those ADRs say; no question, option or section was deleted. Where this draft and an Accepted ADR differ, the ADR wins.
+
+1. Header: second-pass note. §1.1 Settled: the worst-state order corrected to ADR 0020's text ("warning = stale (same rank)"; the line read "warning > stale"); lines added for ADRs 0023, 0024, 0025, 0026, 0028, 0029 and 0030.
+2. §1.2: marks on the assumed contract defaults that an ADR now answers (C5.8, C5.12, C2.32, C5.5) or overtakes: UCUM "not adopted" and the measure table (ADR 0028, ADR 0030), the separate version-source module (ADR 0028), the coverage degree computed by the core (ADR 0028).
+3. §2: executor placement and credential (ADR 0023); OPNsense default privilege, with "Status: Interfaces" and "System: Firmware" noted as not named by ADR 0029; fingerprint copied, not compared (ADR 0029); the `"untrusted": true` marking of the examples (ADR 0028); API key vs "SSH key only" (ADR 0024).
+4. §3: token expiry (ADR 0024); fingerprint (ADR 0029); §3.6 "not a v1 collector" (ADR 0018), guest-level backup matching (ADR 0027), generic Linux host module (ADR 0026).
+5. §4: OpenWrt account (ADR 0029); extractors (ADR 0025); changed host key is an alert (ADR 0029).
+6. §5.2, §5.3: SnapRAID and generic host marks (ADR 0026); "deduced" flagged as not being a coverage degree.
+7. §7: K1 (ADR 0023), K2, K6, K14 (ADR 0029), K8, K23 (ADR 0028), K21 (ADR 0024), K28 (ADR 0027), K29 (ADR 0026) marked answered; K3, K11, K20, K24 (ADR 0028, ADR 0030), K5 (ADR 0029), K22 (ADR 0023, ADR 0024), K26 (ADR 0024), K27 (ADR 0026, ADR 0027) marked partly answered, each saying what stays open. K4, K7, K9, K10, K12, K13, K15–K17, K19 and K25 are not answered by any ADR.
+8. §8: KF-1, KF-2, KF-3, KF-4, KF-8, KF-10, KF-15 annotated.
+9. §10: overtaken note (targets researched in `collectors-v1-targets.md`; ADRs 0026 and 0027).
+10. Cross-reference table: answered marks; the "K14 (b)" reference flagged (the matching option is K14 (a)).
