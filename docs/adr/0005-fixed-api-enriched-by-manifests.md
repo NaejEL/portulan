@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Decided by: the maintainer, 8 December 2026
+- Amended by: ADR 0022 (the manifest is in scope)
 
 ## Context
 

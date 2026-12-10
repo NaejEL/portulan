@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Decided by: the maintainer, 8 December 2026
+- Complemented by: ADR 0024 (API credentials on appliances)
 
 ## Context
 

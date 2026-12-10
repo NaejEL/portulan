@@ -30,3 +30,6 @@ Anything not yet decided goes in [`../open-questions.md`](../open-questions.md).
 | [0019](0019-coverage-degree-for-every-entity.md) | Every entity has a coverage degree |
 | [0020](0020-front-end-first-choices.md) | Front end: first interface choices |
 | [0021](0021-rust-supply-chain-follow-ups.md) | Rust supply chain: patch sections and yanked crates |
+| [0022](0022-module-manifest-in-scope.md) | The module manifest is in scope |
+| [0023](0023-http-collection-executor.md) | HTTP API collection runs in an executor next to the core |
+| [0024](0024-api-credentials.md) | API credentials on appliances |

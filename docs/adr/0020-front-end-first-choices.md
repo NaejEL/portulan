@@ -18,7 +18,7 @@ A front-end prototype was built as a single-page application: a top bar, a left 
 - **A stale source** (it answers, but its data is old) is a warning, and still counts as answering.
 - **Default Home content** for a new user: an "Observe" section (WAN throughput, software versions, hardware tiles, CPU) and a "Know" section (topology, sources, services, drift, inventory summary).
 - **Home**: the "needs attention" block is fixed at the top and cannot be moved or removed. Its count is alerts plus warnings; information items are listed apart and not counted.
-- **Worst state of an entity**, in this order: unreachable > alert > warning > stale > unknown > information > nothing to report > fine.
+- **Worst state of an entity**, in this order: unreachable > alert > warning = stale (same rank) > unknown > information > nothing to report > fine. Unreachable and stale both count in "needs attention".
 - **Palettes**: several palettes, each in light and dark, chosen by the user. **Nord** is the default on first launch. Light or dark follows the operating system until the user chooses.
 - **Topology on a phone**: opens as a list; the map is one tap away.
 - **Every widget is configurable**: each user chooses what each widget shows (for example which measures a hardware tile displays), not only where it sits and how large it is.
