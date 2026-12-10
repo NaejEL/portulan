@@ -93,9 +93,9 @@ The criteria are written for the module shape. Each mention of a request or a fi
 - Any action on the applications. Observation only is the default (ADR 0008).
 - The applications' content: libraries, queues, downloads, users, shares. This spec reports the service, its version and its state, and nothing a media library holds.
 - Linking the service to the guest or equipment it runs on. Linking is the core's work from identifiers (ADR 0006); this spec only emits identifiers.
-- Drift rules and their evaluation (`docs/open-questions.md`, O22).
+- Drift rules and their evaluation (SPEC-drift-evaluation; `docs/open-questions.md`, O22).
 - Other applications. One module per application, added later the same way (ADR 0026).
-- How the user pastes the key and the fingerprint, and how the policy entry is produced (ADR 0035; SPEC-http-executor).
+- How the user pastes the key and the fingerprint, and how the policy entry is produced (ADR 0035; SPEC-policy-generation-and-enrolment).
 - The front end's opt-in for methods beyond GET (ADR 0037): these modules use GET only.
 
 ## Risks

@@ -1,6 +1,6 @@
 # SPEC — First API collector modules: OPNsense, Proxmox VE, Proxmox Backup Server
-Status: PROPOSED
-Blocking questions: none
+Status: BLOCKED
+Blocking questions: Q21
 Files scope: modules/opnsense/**, modules/proxmox_ve/**, modules/proxmox_backup/**
 Depends on: SPEC-module-runtime, SPEC-http-executor
 Priority: 6
@@ -79,7 +79,7 @@ Priority: 6
 - **Repository state at the time of writing:**
   - The Cargo workspace has one crate, `core/` (`Cargo.toml`, `src/lib.rs`).
   - There is no `modules/`, `executors/` or `schemas/` directory.
-  - SPEC-module-runtime, SPEC-http-executor and SPEC-core-model-and-collector-output are not yet in `specs/`.
+  - SPEC-module-runtime, SPEC-http-executor and SPEC-core-model-and-collector-output are in `specs/` and are built before this spec (Depends on).
   - In `tools/supply-chain/container/run.sh`, the `build` mode runs only `cargo build` and `cargo test`. Nothing in it runs module tests yet (see Q17).
   - `tools/supply-chain/check-all.sh` function `ac15` fails if the root build log contains the string `fixture`. Recorded answers therefore live under `testdata/`, as SPEC-module-runtime names it, and no test or path of this spec contains that word.
 - No live device is available. Every recorded answer is written from the documented schemas and the cited facts, and is marked synthetic. "Recorded answer" here names the **form** that the runtime replays, not the origin of the data.
@@ -107,12 +107,12 @@ Priority: 6
 
    | Module | Scheme | Header name | Prefix | Value from the vault |
    |---|---|---|---|---|
-   | opnsense | Basic (RFC 7617) | — | — | key and secret |
+   | opnsense | Basic (RFC 7617) | `Authorization` | `Basic ` | key and secret |
    | proxmox_ve | generic header | `Authorization` | `PVEAPIToken=` | `<user>@<realm>!<token id>=<secret>` [PVE-API] |
    | proxmox_backup | generic header | `Authorization` | `PBSAPIToken=` | `<token id>:<secret>` (`collectors-v1-targets.md` §2.1) |
 
    **The manifest keys for this (SPEC-module-runtime Q27, AC38).**
-   - The credential's entry in `touches.credentials` carries `header`: for `opnsense`, `{name: Authorization, form: basic}`; for `proxmox_ve`, `{name: Authorization, prefix: "PVEAPIToken=", form: value}`; for `proxmox_backup`, `{name: Authorization, prefix: "PBSAPIToken=", form: value}`.
+   - The credential's entry in `touches.credentials` carries `header`: for `opnsense`, `{name: Authorization, prefix: "Basic ", form: basic}` (the http executor sends the encoded value after the prefix); for `proxmox_ve`, `{name: Authorization, prefix: "PVEAPIToken=", form: value}`; for `proxmox_backup`, `{name: Authorization, prefix: "PBSAPIToken=", form: value}`.
    - `opnsense` declares endoflife.date in `touches.internet`, as `{name: endoflife_date, base_url: "https://endoflife.date"}`. The request of `latest_version`, and its entry in `touches.http`, carry `destination: endoflife_date`.
    - Each collection that is not `request_only` carries the `interval` of Q16.
 
@@ -122,11 +122,11 @@ Priority: 6
 
    | Collection the core runs | GET request |
    |---|---|
-   | `system_resources` | `api/diagnostics/system/system_resources` |
-   | `system_temperature` | `api/diagnostics/system/system_temperature` |
-   | `system_disk` | `api/diagnostics/system/system_disk` |
-   | `system_time` | `api/diagnostics/system/system_time` |
-   | `system_information` | `api/diagnostics/system/system_information` |
+   | `system_resources` | `/api/diagnostics/system/system_resources` |
+   | `system_temperature` | `/api/diagnostics/system/system_temperature` |
+   | `system_disk` | `/api/diagnostics/system/system_disk` |
+   | `system_time` | `/api/diagnostics/system/system_time` |
+   | `system_information` | `/api/diagnostics/system/system_information` |
    | `service_search` (optional, needs "Status: Services") | `api/core/service/search` |
    | `latest_version` | the endoflife.date entry for OPNsense (Q6); another destination, declared as internet access, with no credential |
 
@@ -200,7 +200,7 @@ Priority: 6
    - **Drift 3** (ADR 0027): on PVE, for each guest, whether a backup job covers it and which backup storage that job writes to (server address, datastore, namespace, fingerprint when present); on PBS, the backup groups of each datastore. They are states and records declared by each module. Neither module names the other.
    - **Drift 4:** measures of `/` usage on the firewall, the PVE nodes and the PBS host.
 
-   **No drift rule is delivered here.** An earlier version shipped the drift-1 rule "as data" and added "common attribute names" to the glossary. The rule format has left SPEC-core-model-and-collector-output for a drift-evaluation specification that is not written yet (`docs/open-questions.md`, O22). The rules, their evaluation, the drift-3 matcher, and any names the two modules must share for it belong to that specification (Q9, Q10).
+   **No drift rule is delivered here.** An earlier version shipped the drift-1 rule "as data" and added "common attribute names" to the glossary. The rule format has left SPEC-core-model-and-collector-output for SPEC-drift-evaluation (`docs/open-questions.md`, O22). The rules, their evaluation, the drift-3 matcher, and any names the two modules must share for it belong to that specification (Q9, Q10).
 5. **JavaScript tests** on synthetic recorded answers only. They run through the runtime's test subcommand inside the offline build `tools/supply-chain/build.sh` (Q17).
 6. **A README per module.** It documents:
    - the read-only privilege the module needs, and whether expiry is available (ADR 0024, ADR 0026, ADR 0029);
@@ -239,7 +239,7 @@ Notation used below:
   - `Cargo.toml`, `Cargo.lock`, `core/`, `executors/`, `tools/`;
   - `docs/adr/`, `CLAUDE.md`, `docs/open-questions.md`, `docs/glossary.md`.
 - [ ] AC4 — **No service in the core, and no module naming another.**
-  - `grep -rniE 'opnsense|proxmox|pbs|pve' core/` prints nothing (ADR 0002).
+  - `grep -rniwE 'opnsense|proxmox|pbs|pve' core/src` prints nothing (ADR 0002).
   - In each module, the manifest and the script contain none of the other two modules' ids, as set in Q1. This is checked with `grep -F` (ADR 0004).
 - [ ] AC5 — **Offline build and tests.**
   - `<build>` exits 0.
@@ -350,7 +350,7 @@ Notation used below:
   - Temperatures are in `Cel`. The component is `device`, inside an envelope.
   - An empty temperature list puts `temperature` in `not_provided`.
   - For components `/` and `/var`, `filesystem.size` and `filesystem.used` come from `total_bytes` and `used_bytes`, in `By`. The formatted fields (`total`, `used`, `available`) are ignored.
-  - `load.average.1m` is parsed from the `loadavg` text, and `"N/A"` puts it in `not_provided`.
+  - `cpu.load_1m` (the name SPEC-executor-side-collectors uses for the same quantity; a name segment cannot start with a digit) is parsed from the `loadavg` text, and `"N/A"` puts it in `not_provided`.
   - `uptime` and the processor measure follow Q5.
 - [ ] AC20 — Test `opnsense_freshness` passes. It asserts the following:
   - The installed version `26.7.9` is parsed from `"OPNsense 26.7.9-amd64"`. The unparseable variant puts `installed.version` in `not_provided`.
@@ -583,3 +583,15 @@ Notation used below:
   - Dropped: the index of recorded answers, and the check that every file of `testdata/` is used.
 - Q20 — How does the http executor check the certificate of endoflife.date? *(Answered by ADR 0038: "Racines publiques".)* Ordinary validation against public root certificates for a destination declared as internet access; a pin for every appliance. In the executor's policy: `tls.trust: "public_roots"` for endoflife.date, with no `credential_header`; `tls.trust: "pin"` with `tls.pin` for the three appliances. If `latest_version` fails (`http.tls_failed` included), `latest` is listed in `not_provided` (AC20).
   Answer: given by ADR 0038: "Racines publiques".
+- Q21 — **BLOCKING. Points of this spec that an unattended Builder cannot settle.** An independent review on 10 December 2026 found them. Each needs either the maintainer's choice or a rewrite of the passage, and the spec is not built before.
+  1. **Latest version when the node knows of no update.** AC26 says `latest.version` is then not provided, "never set equal to the installed version". SPEC-executor-side-collectors AC25 says the opposite for Debian and OpenWrt ("equal to its installed version"). One rule is needed for the product: (a) latest = installed, with the age of the package index shown; (b) not provided everywhere.
+  2. **The optional "Status: Services" collection (AC8).** No manifest key marks a collection optional, and SPEC-policy-generation-and-enrolment activates a module's collections together (its Q25: "To be raised with the maintainer before the OPNsense option is built"). Options: (a) not in this version; (b) an `optional` key and a per-collection activation; (c) a second module.
+  3. **The address of the target.** AC21 and AC28 emit `https://<target address>/…`; a script has no way to know the address (SPEC-module-runtime Q28). Options: (a) the core adds the address identifier and the admin address from the source; (b) the runtime gives the script a read-only `host.target`.
+  4. **One appliance must be one entity.** Most collections of `opnsense` and `proxmox_backup` return nothing that identifies the appliance, and their scripts request nothing (AC33), so each reading would create its own equipment. Each reading must emit the same identifier; where it comes from depends on point 3.
+  5. **OPNsense latest version.** AC20 needs the installed version and the edition inside the `latest_version` reading, which requests nothing else. Either the `system_information` reading requests `latest_version`, or the two bullets of AC20 that need the installed version go.
+  6. **"GC never ran".** AC30 makes the field absent; SPEC-drift-evaluation then gives `unknown`, and a scheduled garbage collection that never ran is not flagged (ADR 0027 drift 1). Options: (a) keep; (b) an explicit boolean from the module.
+  7. **Names that the drift rules must find.** The guest's VMID (as a declared weak identifier scheme) and its kind are not emitted, and SPEC-drift-evaluation needs them to match a backup group to a guest. The datastore dataset and its fields, the "no backup job covers it" state and the "list may be incomplete" state have no name here, while SPEC-drift-evaluation says the collector specs name them.
+  8. **AC25** cannot be computed from the two requests the `backup` reading may make when a job covers "all" guests or a pool.
+  9. **Tests that the runtime's test API cannot do**: `testdata/expected/<variant>.json` compared byte for byte (AC1, AC12) has no reader in the test API; the variant names of AC14 and AC31 are not collection names; a `vmid` range has no manifest key.
+  10. **OPNsense facts stated as established** (Context) are still Unverified in `docs/open-questions.md` (U6, U7). Either the maintainer updates those entries, or the Context says UNVERIFIED.
+  11. **Q5's default** drops `memory.used` on OPNsense and PBS, and the OPNsense processor and uptime figures, where ADR 0014 says the first version "shows hardware health". The maintainer chooses.

@@ -297,11 +297,16 @@ Priority: 5
   - IPv4 addresses in RFC 5737 ranges;
   - IPv6 addresses in RFC 3849 ranges;
   - MAC addresses under `00:00:5e:00:53:`;
-  - host names under `.example`, `.test` or `.invalid`.
+  - host names under `.example`, `.test` or `.invalid`, or the names `example.com`, `example.net` and `example.org` and names under them (RFC 2606, as SPEC-core-model-and-collector-output AC19 allows).
 
   The example's manifest `description` states that the appliance is fictional.
 - [ ] AC33 — **Static checks, once for every module (Q25).** Test `every_module_passes_static_checks` passes. It calls the Rust function `static_check(<module dir>)` on every immediate subdirectory of `modules/` (when that directory exists) and on the example module, and each call returns no finding. The test names no module: `grep -n "example_appliance" core/tests/every_module_passes_static_checks.rs` finds only the one path of the example module. It prints, per module, one line `<module>: methods <sorted list>; opt-in <sorted list>`.
 - [ ] AC39 — **The tests of every module run in the offline build.** Test `every_module_passes_its_tests` passes. It runs the built binary's `module test` on each immediate subdirectory of `modules/` (when that directory exists) and on the example module, with the child's output written to the test's own standard error, so that it reaches `<build-log>` even when the test passes. `<build-log>` then holds one line `PASS <module> <test name>` per JavaScript test and one line `module test: PASS <module> (<n> tests)` per module. The test names no module. The collector specifications rely on this: they add directories under `modules/` and nothing else. The line of AC33 is printed the same way.
+- [ ] AC40 — **What a script receives (Q28).** Test `script_input_carries_parameters_and_items` passes, on a module built by the test with an arranged `CollectionRunner`.
+  - `input.parameters` holds the checked parameter values of the collection the function serves, and `{}` when it declares none. `t.collect(collection, {…, parameters})` sets them in a test; values that do not match the declaration fail the test with `request_parameters_invalid`.
+  - `input.items` and the `items` of a `host.collect` result are the executor's items, each `{value}` plus `path` when the executor gives one, in the executor's order. `input.text` is the `value` of the single item when there is exactly one, and absent otherwise; `json` likewise.
+  - A recorded answer may hold `items` in place of `text` or `json`. An answer with zero items reaches the script as `items: []`; it is not a failure.
+  - Every `value` and `path` is wrapped as untrusted text, like `text` (ADR 0028).
 - [ ] AC34 — **Each static check is shown to fail.** Test `static_check_findings` passes. For each code below, a module built by the test in a temporary directory gives exactly that finding, and the example module with nothing changed gives none:
   - `module_not_loaded`: the manifest does not load (the finding carries the loader's refusal code);
   - `collection_without_recorded_answer`: a declared collection that no recorded answer names in `about.collection`;
@@ -422,7 +427,7 @@ Priority: 5
   - `decode`: `json` or `text`;
   - `interval` and `stale_after`, both optional (Q27);
   - `parameters`: a list of `{name, type}`, with `type` one of `integer` and `string` with a pattern (the two types SPEC-shell-executor and SPEC-http-executor validate). ADR 0017 makes typed parameters part of every collection request;
-  - `returns`: `measures` (name and unit), `states` (name, type, and the words of a `word`), `datasets` (name and fields, each with a type and, for a `quantity`, a unit), `links` (types), `identifier_schemes` (those beyond ADR 0006's five) and `software` (levels);
+  - `returns`: `measures` (name and unit), `states` (name, type, and the words of a `word`), `datasets` (name and fields, each with a type and, for a `quantity`, a unit, and for a `word`, its words), `links` (types), `identifier_schemes` (those beyond ADR 0006's five) and `software` (levels);
   - exactly one of:
     - `map` (declarative, Q6);
     - service by the script function of the same name (Q7);
@@ -559,3 +564,10 @@ Priority: 5
   - **Interval** (read by SPEC-collection-scheduling-and-storage). A collection that is not `request_only` may carry `interval`: `<positive integer><unit>`, the unit one of `s`, `min`, `h` and `d` (from the closed UCUM list of SPEC-core-model-and-collector-output), no less than 10 s and no more than 7 d. The term follows open-source usage ("interval" in common monitoring tools, UNVERIFIED as the most common term). The floor follows the drafts ("so a router is not polled every second"); its value is this spec's proposal.
   - **Staleness** (read by SPEC-collection-scheduling-and-storage). A collection may carry `stale_after`, in the same grammar and bounds.
   - **The name on the wire.** Not a manifest key: when the core sends a collection to an executor, the name is `<module>/<collection>`. A script gives `host.collect` the bare name of a collection of its own manifest. The wiring that adds the module's name is out of scope here.
+- Q28 — **What a script receives beyond one text.** ADR 0036 gives a `collected` result `items`, "each a `value`, with a `path` for a file read"; a glob gives several. The collector specifications need the paths (to tell one sensor file from another), several items, and the parameters of the collection a function serves (a function serving `disks {node}` must request `disks_zfs {node}`).
+  Default: every point of the list below.
+  - `Answer::Collected` carries `items`, a list of `{value, path?}`, in place of one `text`.
+  - `input.items`, and `items` in what `host.collect` returns; `input.text` and `json` only when there is exactly one item.
+  - `input.parameters`, the checked values.
+  - The same in recorded answers and in `t.collect` (AC40).
+  - Not given: the address of the target. Whether a script may know it, or the core adds the address identifier itself, is not settled (see Risks of the collector specifications).
