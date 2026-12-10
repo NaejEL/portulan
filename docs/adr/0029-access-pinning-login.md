@@ -3,6 +3,7 @@
 - Status: Accepted
 - Decided by: the maintainer, 10 December 2026
 - Complements: ADR 0008, ADR 0011, ADR 0024
+- Amended by: ADR 0034 (request methods), ADR 0035 (enrolment of appliances read over HTTP)
 
 ## Decision
 

@@ -3,6 +3,7 @@
 - Status: Accepted
 - Decided by: the maintainer, 10 December 2026
 - Complements: ADR 0011, ADR 0017, ADR 0022
+- Clarified by: ADR 0035 (the pasted command concerns only targets that run an executor)
 
 ## Decision
 

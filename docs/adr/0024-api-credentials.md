@@ -3,6 +3,7 @@
 - Status: Accepted
 - Decided by: the maintainer, 10 December 2026
 - Complements: ADR 0008 ("SSH key only")
+- Amended by: ADR 0034 (accepted request methods are a per-module setting)
 
 ## Context
 

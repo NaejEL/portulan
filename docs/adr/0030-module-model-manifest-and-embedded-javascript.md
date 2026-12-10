@@ -3,7 +3,7 @@
 - Status: Accepted
 - Decided by: the maintainer, 10 December 2026
 - Complements: ADR 0002, ADR 0004, ADR 0005, ADR 0022
-- Relation to ADR 0011 ("No language is imposed on executors or modules"): not settled. See `docs/open-questions.md`, O20.
+- Complemented by: ADR 0032 (scripts may request collections; scope of ADR 0011's sentence)
 
 ## Context
 
@@ -26,4 +26,4 @@ Dependency counts were measured in the pinned build image on 10 December 2026: Q
 - QuickJS is written in C and compiled during the build, so the build image must provide a C compiler. The pinned image has `cc`, `gcc` and `ar` (checked on 10 December 2026).
 - C code inside the core leaves a residual memory-safety risk that Rust code does not have. The bounds above confine scripts; they do not remove that risk.
 - A closed list in the core is acceptable only where an ADR closes it (entity types, coverage degrees, UCUM units, drift-rule operators). Everything else a module reports is named by its manifest.
-- Whether a script only transforms data that executors collected, or may also ask for declared requests itself, was not put to the maintainer (`docs/open-questions.md`, O21).
+- Whether a script may also ask for declared collections was settled afterwards by ADR 0032: it may, through the host.

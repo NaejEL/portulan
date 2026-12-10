@@ -3,6 +3,7 @@
 - Status: Accepted
 - Decided by: the maintainer, 9 and 10 December 2026
 - Complements: ADR 0012 (front end)
+- Complemented by: ADR 0033 (phone menu, light or dark)
 
 ## Context
 
@@ -26,4 +27,4 @@ A front-end prototype was built as a single-page application: a top bar, a left 
 ## Consequences
 
 - The prototype is the reference for the next front-end work; it is not product code.
-- Two choices of the prototype were recorded here as decisions although they were never put to the maintainer. They were removed on 10 December 2026 and are open questions O18 and O19 in `docs/open-questions.md`: the menu becoming a drawer on a phone, and light or dark following the operating system until the user chooses.
+- Two choices of the prototype were recorded here as decisions although they were never put to the maintainer. They were removed on 10 December 2026, put to him, and are now decided in ADR 0033: the menu becoming a drawer on a phone, and light or dark following the operating system until the user chooses.
