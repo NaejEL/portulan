@@ -13,9 +13,10 @@ all-features = true
 # itself runs offline.
 db-path = "/cache/advisory-dbs"
 db-urls = ["https://github.com/rustsec/advisory-db"]
-# Yanked crates are not checked: that needs the registry index, which the offline
-# audit does not have (see docs/supply-chain.md, Limits). Provisional: the
-# maintainer has not decided this yet.
+# Yanked crates are not checked by this offline audit: that needs the registry
+# index, which the audit does not have. ADR 0021 moves that check to the fetch step
+# (tools/supply-chain/fetch.sh), which has the network and blocks on a yanked crate.
+# So "allow" stays valid here (see docs/supply-chain.md).
 yanked = "allow"
 
 [licenses]

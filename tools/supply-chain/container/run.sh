@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Runs inside the isolated, network-less container (ADR 0016).
 # Usage: run.sh MODE --rustc VERSION --gateway IP --host-home DIR --fixture KIND -- [MODE ARGS]
-# Modes: probe | audit | build | unsafe FILE
+# Modes: probe | audit | build | unsafe FILE | yanked [--index-dir DIR] LOCKFILE...
+# The yanked mode exists for check-all.sh: it runs the same yanked.py as the fetch
+# container, after the probe, against a synthetic index (ADR 0021).
 # KIND is empty in production. Only check-all.sh sets it, to select a fixture setup
 # (advisory-synthetic | git-dep). The audited tree never selects anything by its
 # content: with an empty KIND the audit always uses the cached RustSec database and
@@ -30,6 +32,7 @@ probe_network "$gateway"
 probe_secrets "$host_home"
 echo "isolation probe: PASS"
 [ "$mode" != probe ] || exit 0
+[ "$mode" != yanked ] || exec python3 /sc/yanked.py "$@"
 
 # Tree-level cargo configuration could redirect crates.io to another source (for
 # example a local directory that keeps the genuine checksum of Cargo.lock), which
@@ -64,6 +67,10 @@ cargo-deny --version
 # database comes from the cache.
 run_audit() {
   local work=/tmp/work config=/tmp/deny.toml
+  # [patch] and [replace] in any Cargo.toml of the tree are refused (ADR 0021):
+  # cargo-deny does not see them. The scan reads the original tree, before anything
+  # is set up.
+  python3 /sc/overrides.py /src
   cp -a /src "$work"
   cd "$work"
   # Fixtures without a lockfile get one here (in the copy), so that the audit itself

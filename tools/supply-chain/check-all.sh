@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# <check-all>: runs the checks behind AC1 and AC2 to AC17 of the specification
-# specs/SPEC-rust-supply-chain-safeguards.md and prints one PASS/FAIL line per
-# criterion. Exits 0 only if every check passes. Needs the cache: run fetch.sh first.
+# <check-all>: runs the checks behind AC1 to AC17 of the specification
+# specs/SPEC-rust-supply-chain-safeguards.md (lines AC<n>) and those of
+# specs/SPEC-rust-supply-chain-patch-and-yanked.md (lines PY-AC<n>, ADR 0021), and
+# prints one PASS/FAIL line per criterion. Exits 0 only if every check passes.
+# Needs the cache: run fetch.sh first.
 # Logs of each check: .cache/logs/
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -290,6 +292,169 @@ ac17() {
   grep -Eq 'undocumented[-_]unsafe[-_]blocks' <<<"$out"
 }
 
+# ------------------------------------------- [patch]/[replace] refusal (PY-AC1..7)
+# Specification specs/SPEC-rust-supply-chain-patch-and-yanked.md (ADR 0021). Each case
+# works on a throw-away copy of the root workspace at a fixed path (one target volume,
+# removed after each case). Production path: no fixture setup.
+
+PYF="$FIXTURES/yanked-index"
+OV="$CACHE/py-scratch"
+ov_prepare() { rm -rf "$OV"; mv "$(sc_stage "$REPO")" "$OV"; }
+ov_cleanup() { docker volume rm -f "$(sc_target_volume "$OV")" >/dev/null 2>&1; rm -rf "$OV"; return 0; }
+# ov_prepend FILE TEXT: top-level keys must come before the first table.
+ov_prepend() { { printf '%s\n' "$2"; cat "$OV/$1"; } >"$OV/$1.new" && mv "$OV/$1.new" "$OV/$1"; }
+ov_append() { printf '\n%s\n' "$2" >>"$OV/$1"; }
+# ov_refused LOG SECTION MANIFEST: audit.sh on the copy must fail with a refusal line
+# that names the section and the manifest path relative to the audited root.
+ov_refused() {
+  local log="$LOGS/$1.audit.log"
+  if bash "$SC_DIR/audit.sh" "$OV" >"$log" 2>&1 </dev/null; then
+    cat "$log"; echo "audit passed although $3 has a [$2] section"; return 1
+  fi
+  cat "$log"
+  grep -qE "^REFUSED: $3 has a \[$2\] section" "$log" || { echo "no refusal line naming [$2] and $3"; return 1; }
+}
+
+py_ac1() { local rc=0; ov_prepare; ov_append Cargo.toml '[patch.crates-io]'; ov_refused py1 patch Cargo.toml || rc=1; ov_cleanup; return "$rc"; }
+py_ac2() { local rc=0; ov_prepare; ov_append Cargo.toml '[replace]'; ov_refused py2 replace Cargo.toml || rc=1; ov_cleanup; return "$rc"; }
+py_ac3() { local rc=0; ov_prepare; ov_append core/Cargo.toml '[patch.crates-io]'; ov_refused py3 patch core/Cargo.toml || rc=1; ov_cleanup; return "$rc"; }
+py_ac4() {
+  local rc=0 m=tools/supply-chain/fixtures/cfg-if-dep/Cargo.toml
+  ov_prepare; ov_append "$m" '[patch.crates-io]'; ov_refused py4 patch "$m" || rc=1; ov_cleanup; return "$rc"
+}
+# One case per syntactic variant: tables are appended, top-level keys are prepended.
+py_ac5() {
+  local n=0 rc=0 kind text
+  while IFS='|' read -r kind text; do
+    n=$((n + 1)); echo "--- variant $n: $text"
+    ov_prepare
+    if [ "$kind" = table ]; then ov_append Cargo.toml "$text"; else ov_prepend Cargo.toml "$text"; fi
+    ov_refused "py5-$n" "$(sed -E 's/^\[? *(patch|replace).*/\1/' <<<"$text")" Cargo.toml || rc=1
+    ov_cleanup
+  done <<'EOF'
+table|[patch."https://github.com/rust-lang/crates.io-index"]
+table|[ patch.crates-io ]
+key|patch.crates-io.some-crate = { path = "vendored/some-crate" }
+key|replace."some-crate:1.0.0" = { path = "vendored/some-crate" }
+key|patch = { crates-io = { some-crate = { path = "vendored/some-crate" } } }
+EOF
+  [ "$n" -eq 5 ] || { echo "expected 5 variants, ran $n"; return 1; }
+  return "$rc"
+}
+# Comment, string value and [package.metadata.patch] are not overrides.
+py_ac6() {
+  local rc=0 log="$LOGS/py6.audit.log"
+  ov_prepare
+  ov_append core/Cargo.toml '# [patch.crates-io]'
+  ov_append core/Cargo.toml '[package.metadata.patch]'
+  ov_append core/Cargo.toml 'note = "see [patch] and [replace] in the docs"'
+  bash "$SC_DIR/audit.sh" "$OV" >"$log" 2>&1 || rc=1
+  cat "$log"
+  ov_cleanup
+  return "$rc"
+}
+py_ac7() {
+  local rc=0 log="$LOGS/py7.build.log"
+  ov_prepare; ov_append Cargo.toml '[patch.crates-io]'
+  if bash "$SC_DIR/build.sh" "$OV" >"$log" 2>&1; then echo "build passed with a [patch] section"; rc=1; fi
+  cat "$log"
+  grep -qE '^REFUSED: Cargo.toml has a \[patch\] section' "$log" || { echo "no refusal line"; rc=1; }
+  ! grep -qE 'Compiling|Checking' "$log" || { echo "something was compiled"; rc=1; }
+  ov_cleanup
+  return "$rc"
+}
+
+# ------------------------------------------------- yanked check (PY-AC9..16)
+# These cases run in a --network none container against a synthetic index, selected
+# only by the explicit --index-dir option below.
+
+# py_run ARGS...: yanked.py in the isolated container (probe first), output shown.
+py_run() {
+  local rc=0
+  sc_run_container none "$REPO/$PYF" yanked "$@" >"$LOGS/py.out" 2>&1 </dev/null || rc=$?
+  cat "$LOGS/py.out"
+  return "$rc"
+}
+py_ac9() {
+  if py_run --index-dir /src/index /src/locks/yanked/Cargo.lock; then echo "the check passed on a yanked version"; return 1; fi
+  grep -q 'fixture-crate 1\.0\.0 is yanked' "$LOGS/py.out"
+}
+py_ac10() {
+  py_run --index-dir /src/index /src/locks/ok/Cargo.lock || return 1
+  grep -qE '^yanked check: PASS \([1-9][0-9]* registry package' "$LOGS/py.out"
+}
+py_ac11() {
+  py_run --index-dir /src/index /src/locks/path-only/Cargo.lock || return 1
+  grep -q '^yanked check: PASS (0 registry package' "$LOGS/py.out"
+}
+py_ac12() {
+  local case_ args pattern
+  while IFS='|' read -r case_ pattern args; do
+    echo "--- $case_"
+    # shellcheck disable=SC2086
+    if py_run $args; then echo "the check passed ($case_)"; return 1; fi
+    grep -q "$pattern" "$LOGS/py.out" || { echo "no explicit message '$pattern' ($case_)"; return 1; }
+    ! grep -q '^yanked check: PASS' "$LOGS/py.out" || return 1
+  done <<'EOF'
+index unreachable|cannot reach the index|--index-dir /src/does-not-exist /src/locks/ok/Cargo.lock
+crate absent from the index|no entry for crate fixture-absent|--index-dir /src/index /src/locks/missing-crate/Cargo.lock
+version absent from the index|no entry for version 9.9.9|--index-dir /src/index /src/locks/missing-version/Cargo.lock
+EOF
+}
+# No --index-dir: the check goes to crates.io, which a container without network
+# cannot reach. A file of the tree cannot select the synthetic index.
+py_ac13() {
+  if py_run /src/locks/yanked/Cargo.lock; then echo "the check passed without the index option"; return 1; fi
+  grep -q 'cannot reach the index' "$LOGS/py.out" && ! grep -q '^yanked check: PASS' "$LOGS/py.out"
+}
+# The block reaches the build: the real fetch container script (no network, synthetic
+# index, synthetic lockfile) runs on a copy of the cache that holds the vendored
+# sources; after the block, build.sh must refuse. The real cache is put back after.
+py_ac15() {
+  local rc=0
+  mv "$STORE" "$STORE.away" || return 1
+  cp -a "$STORE.away" "$STORE" || { restore_cache; return 1; }
+  [ -d "$STORE/vendor/cfg-if" ] || { restore_cache; echo "the stale cache holds no vendored crate"; return 1; }
+  sc_run_container none "$REPO/$PYF" probe || rc=1
+  if sc_run_fetch_container none "$REPO/$PYF" --index-dir /src/index --lock /src/locks/yanked/Cargo.lock; then
+    echo "fetch passed on a yanked version"; rc=1
+  fi
+  if bash "$SC_DIR/build.sh" >"$LOGS/py15-blocked-build.log" 2>&1; then
+    echo "build succeeded after a blocked fetch"; rc=1
+  else
+    grep -q 'cache missing or incomplete' "$LOGS/py15-blocked-build.log" || { echo "no 'cache missing or incomplete' message"; rc=1; }
+  fi
+  restore_cache
+  [ ! -d "$STORE.away" ] || rc=1
+  bash "$SC_DIR/build.sh" >"$LOGS/py15-restored-build.log" 2>&1 || { echo "build fails with the restored cache"; rc=1; }
+  return "$rc"
+}
+# Every yanked case ran after the isolation probe of a --network none container.
+py_ac16() {
+  local id
+  for id in PY-AC9 PY-AC10 PY-AC11 PY-AC12 PY-AC13 PY-AC15; do
+    awk -v id="$id" '
+      /^isolation probe: PASS/ { p++ }
+      /^yanked check:/ { c++; if (p < c) { print id ": check output before the probe"; bad = 1 } }
+      END { if (!p || !c) { print id ": no probe line or no check output"; bad = 1 } exit bad }' \
+      "$LOGS/$id.log" || return 1
+  done
+}
+py_ac18() {
+  grep -qx 'yanked = "allow"' deny.toml && grep -q 'ADR 0021' deny.toml && ! grep -q 'has not decided' deny.toml
+}
+py_ac19() {
+  grep -q 'ADR 0021' "$DOC" \
+    && ! grep -q 'pending a decision by the maintainer' "$DOC" \
+    && ! grep -q 'a decision the maintainer has not made yet' "$DOC" \
+    && ! grep -qi 'falls to review' "$DOC" \
+    && grep -q 'specs/SPEC-rust-supply-chain-patch-and-yanked.md' "$DOC" \
+    && grep -q 'yanked-index/' "$DOC" \
+    && awk '/^## Fetch/{s=1;next} /^## /{s=0} s && /yanked/ {f=1} END{exit !f}' "$DOC" \
+    && awk '/^## Audit/{s=1;next} /^## /{s=0} s && /\[patch\]/ && /\[replace\]/ {f=1} END{exit !f}' "$DOC" \
+    && awk '/^## Limits/{s=1;next} /^## /{s=0} s && /\[patch\]/ && /\[replace\]/ {f=1} END{exit !f}' "$DOC"
+}
+
 # ---------------------------------------------------------------- runner
 
 check() {
@@ -318,6 +483,23 @@ check AC14 "audit rejects a disallowed source" ac14
 check AC15 "fixtures isolated from the workspace" ac15
 check AC16 "unsafe denied" ac16
 check AC17 "unsafe override documented and enforced" ac17
+
+check PY-AC1  "[patch.crates-io] in the root manifest is refused" py_ac1
+check PY-AC2  "[replace] in the root manifest is refused" py_ac2
+check PY-AC3  "[patch] in core/Cargo.toml is refused" py_ac3
+check PY-AC4  "[patch] under tools/ is refused (no exclusion)" py_ac4
+check PY-AC5  "[patch]/[replace] syntactic variants are refused" py_ac5
+check PY-AC6  "comment, string and [package.metadata.patch] are not refused" py_ac6
+check PY-AC7  "build stops on [patch] before any compilation" py_ac7
+check PY-AC9  "a yanked locked version blocks" py_ac9
+check PY-AC10 "a non-yanked locked version passes" py_ac10
+check PY-AC11 "a lockfile without registry package passes (0 checked)" py_ac11
+check PY-AC12 "the yanked check fails closed" py_ac12
+check PY-AC13 "the index cannot be chosen by the tree" py_ac13
+check PY-AC15 "a blocked fetch leaves the cache unusable for the build" py_ac15
+check PY-AC16 "every yanked case ran after the isolation probe, no network" py_ac16
+check PY-AC18 "deny.toml keeps yanked = allow, cites ADR 0021" py_ac18
+check PY-AC19 "documentation matches ADR 0021" py_ac19
 
 if [ "$failures" -eq 0 ]; then echo "check-all: PASS"; exit 0; fi
 echo "check-all: FAIL ($failures check(s) failed)"; exit 1
