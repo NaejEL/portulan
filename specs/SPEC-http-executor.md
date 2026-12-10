@@ -214,6 +214,7 @@ Priority: 4
   - (c) as above.
 
   The criteria do not depend on the choice, except AC3's dependency table.
+  Answer: (b) `rustls` + `ring` with an in-crate minimal HTTP/1.1 client, decided by the maintainer on 10 December 2026 ("rustls+ring, client maison"). No ureq, no reqwest. Replace the ureq assumptions in Risks and AC3 accordingly.
 - Q2 — **JSON handling.** Options: (a) an in-crate strict parser and encoder with no JSON dependency; (b) `serde` + `serde_json` with a custom visitor that rejects duplicates.
   Default: (a). The strict profile needs custom rules in any case (key charset, depth, `\u0000`, duplicates), and (a) adds no packages. If the dependency spec already brought a JSON crate into `Cargo.lock`, reuse it only if it can enforce every AC7 rule.
 - Q3 — **Base steps on an HTTP executor.** ADR 0011 and ADR 0025 make the base mandatory for every executor. Options:
@@ -247,6 +248,7 @@ Priority: 4
   - (b) allow `http://` when the policy target says so explicitly, and report `in_clear: true`.
 
   Default: (a). It is a scope deferral, not a product rule. It is recorded so that the follow-up keeps ADR 0011's "show, not forbid".
+  Answer: (b) `http://` is allowed when the policy target says so explicitly, and every answer for it reports `in_clear: true`, decided by the maintainer on 10 December 2026 ("Permis si la politique le dit"). This spec implements it.
 - Q9 — *(Answered by ADR 0034: the credential header is generic. The policy describes its name and prefix, and the executor knows no product. Scope 5 and AC12 implement it. An earlier version of this spec left such tokens out; that was an error.)*
   Answer: given by ADR 0034: the credential header is generic. The policy describes its name and prefix, and the executor knows no product. Scope 5 and AC12 implement it. An earlier version of this spec left such tokens out; that was an error.
 - Q10 — **Credential field names.** Options:

@@ -363,6 +363,7 @@ Delivered when: the maintainer has run `bash tools/supply-chain/npm/serve.sh` on
   - tests: Vitest, `@testing-library/react`, `jsdom` and `@playwright/test` at the version of the pinned Playwright image (Q18). The image holds the browsers, not the package.
 
   The maintainer accepted the look of the prototype built with these (« Oui le front beaucoup mieux », 9 December 2026). He was never asked whether the product keeps these libraries, and O4 and O5 are Open in `docs/open-questions.md` ("the maintainer chooses"). **Blocking**: this is one yes-or-no for him, "does the product keep the libraries the accepted prototype was built with?". No default is applied without his answer.
+  Answer: yes: the product keeps the prototype's libraries at their exact versions, decided by the maintainer on 10 December 2026 ("Oui aux deux"). Closes O4 and O5.
 - Q3 — **npm safeguards (O16).** **Blocking**: O16 is Open and is settled only by "a design for the npm side that applies the same safeguards, accepted by the maintainer". The maintainer settled each of the Rust choices himself (ADR 0016). Proposal put to him: mirror ADR 0016.
   - Docker, with a Node image pinned by digest: `node@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f` (`node:24-bookworm-slim`, the one the prototype used; UNVERIFIED that it is still served).
   - `npm ci --ignore-scripts` at fetch, into `.cache/`.
@@ -370,6 +371,7 @@ Delivered when: the maintainer has run `bash tools/supply-chain/npm/serve.sh` on
   - The ADR 0016 licence list, applied offline.
   - `registry.npmjs.org` as the only source.
   - An offline build with the same four-point isolation probe.
+  Answer: yes: the npm safeguards mirror ADR 0016 as proposed, decided by the maintainer on 10 December 2026 ("Oui aux deux"). Closes O16.
 - Q4 — **Where preferences live.** Options:
   - (a) layout and tile settings per user in the core, palette and scheme in the browser;
   - (b) everything in the browser;

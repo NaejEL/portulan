@@ -140,6 +140,7 @@ The criteria are written for the module shape. Each mention of a request or a fi
   Default: the base address the collection was sent to, since for these three applications the API and the web interface are remembered as served together (UNVERIFIED, part of Q1). A base path configured in the application, if the API reports it, is appended. The user's declared address wins (ADR 0020).
 - Q8 — **Application reached in clear text.** ADR 0035 has the user paste the key "together with the TLS fingerprint". Options when the application has no TLS: (a) it is out of the first version until it is put behind TLS; (b) it is read in clear and shown as such (ADR 0011), which SPEC-http-executor would have to allow.
   Default: none here. The answer belongs to SPEC-http-executor and to the maintainer; this spec's modules do not depend on it.
+  Answer: (b) read in clear and shown as such, decided by the maintainer on 10 December 2026 ("Permis si la politique le dit"); SPEC-http-executor allows it (its Q8).
 - Q9 — **Module names.**
   Default: `lidarr`, `navidrome`, `slskd`, the applications' own names in lower case, in the form SPEC-module-runtime accepts.
 - Q10 — **One spec or three.**

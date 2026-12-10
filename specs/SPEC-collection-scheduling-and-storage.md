@@ -328,11 +328,13 @@ Priority: 9
   - (c) no server: storage behind a trait with an in-memory implementation, and the PostgreSQL implementation untested offline.
 
   Default if the maintainer accepts it: (a). It adds no container and no network. The package version is the distribution's (UNVERIFIED: which PostgreSQL major version the pinned `rust` image's distribution ships), and the image digest stays the same. Why this is blocking: every option either changes the pinned build image and its supply chain, which ADR 0016 and SPEC-module-runtime Q17 reserve to the maintainer ("the Builder stops and reports, and does not edit the Dockerfile"), or leaves storage untested offline, against this spec's own acceptance rule.
+  Answer: (a) the distribution's PostgreSQL server packages installed in the build image; throwaway cluster in /tmp on a Unix socket, decided by the maintainer on 10 December 2026 ("Paquet distrib + table simple").
 - Q2 — **Time-series extension** (ADR 0013, U10). Options:
   - (a) no extension in this spec: series in a plain PostgreSQL table indexed by entity, name, component and time, in the same database, laid out so that the extension can take it over later;
   - (b) wait for U10 and adopt the extension now.
 
   **Blocking.** ADR 0013 decides "through a time-series extension", and names none. (a) does less than the ADR; (b) needs U10 settled (the extension's licence against AGPL-3.0, and where its packages come from: the TimescaleDB packages come from a source outside the distribution, UNVERIFIED). Only the maintainer can choose. The criteria below are written for (a): no criterion needs an extension.
+  Answer: (a) series in a plain PostgreSQL table for now, accepted explicitly as a temporary departure from ADR 0013 until U10 is settled, decided by the maintainer on 10 December 2026 ("Paquet distrib + table simple").
 - Q3 — **PostgreSQL client crate and concurrency model.** Options:
   - (a) `postgres` (the synchronous client, built on `tokio-postgres`), with scheduler concurrency on standard-library threads and no async runtime exposed in the core;
   - (b) `tokio-postgres` with `tokio` used directly;

@@ -595,3 +595,9 @@ Notation used below:
   9. **Tests that the runtime's test API cannot do**: `testdata/expected/<variant>.json` compared byte for byte (AC1, AC12) has no reader in the test API; the variant names of AC14 and AC31 are not collection names; a `vmid` range has no manifest key.
   10. **OPNsense facts stated as established** (Context) are still Unverified in `docs/open-questions.md` (U6, U7). Either the maintainer updates those entries, or the Context says UNVERIFIED.
   11. **Q5's default** drops `memory.used` on OPNsense and PBS, and the OPNsense processor and uptime figures, where ADR 0014 says the first version "shows hardware health". The maintainer chooses.
+  Maintainer's answers so far (10 December 2026); the question stays blocking until every point is settled or rewritten:
+    - Point 1: (a) latest = installed, with the age of the package index shown ("= installée, âge de l'index").
+    - Point 2: (c) a second module carries "Status: Services" ("Second module").
+    - Point 3: (a) the core adds the address identifier and the admin address from the source ("Le cœur l'ajoute").
+    - Point 6: (b) an explicit boolean from the module ("Booléen explicite").
+    - Point 11: nothing is dropped. Asked whether he accepted dropping `memory.used` on OPNsense and PBS, he answered: "non j'abandonne rien". The readings stay.

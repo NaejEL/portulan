@@ -207,6 +207,7 @@ Priority: 10
   - (c) is in between.
 
   Scope 5, AC20 and the two `http-executor/policy` routes are written for (b). With (a) they are replaced by a write of the file by the core, and with (c) the command is needed only when a method beyond GET is added.
+  Answer: (a) the core writes the http executor's policy file itself; no pasted command on the core host, decided by the maintainer on 10 December 2026 ("Le cœur l'écrit"). Scope 5, AC20 and the two `http-executor/policy` routes are rewritten for a write by the core.
 - Q5 — **Scope of the opt-in.** Options: (a) per module, for the whole installation; (b) per module and per target.
   Default: (a), from the maintainer's words « un settings par module ».
 - Q6 — **Manifest keys for HTTP policies.** The collector modules are built before this spec and need a credential header and an internet destination in their manifests.

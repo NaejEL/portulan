@@ -1,6 +1,6 @@
 # SPEC — Portulan's own login and local accounts (core side: accounts, password hashing, sessions, first run, logout, rate limiting, HTTP endpoints)
-Status: PROPOSED
-Blocking questions: none
+Status: BLOCKED
+Blocking questions: Q20
 Files scope: core/Cargo.toml, core/src/lib.rs, core/src/main.rs, core/src/auth/**, core/src/http/**, core/tests/auth_*.rs, core/tests/http_*.rs, core/tests/data/auth/**, schemas/api/**, Cargo.lock, tools/supply-chain/check-all.sh, docs/api/**, docs/supply-chain.md, README.md
 Depends on: SPEC-core-model-and-collector-output
 Priority: 12
@@ -369,3 +369,4 @@ Priority: 12
   Default: (a). The main session should raise the follow-up with the maintainer, because the first version still needs it.
 - Q19 — Glossary. The terms `username`, session, setup token and the cookie name are new to the project.
   Default: the Builder leaves `docs/glossary.md` alone, and the main session puts these terms to the maintainer under ADR 0010.
+- Q20 — **The maintainer reviews this spec's open questions before it is built.** Asked on 10 December 2026 whether the defaults of this spec may be applied without him under the `auto` policy, he answered "Je relis avant". The spec is not built until he has read its open questions and given his answer here.

@@ -1,6 +1,6 @@
 # SPEC — Drift evaluation: the core's generic evaluator of drift rules, cross-source matching, and the rule data for the four acceptance drifts
-Status: PROPOSED
-Blocking questions: none
+Status: BLOCKED
+Blocking questions: Q22
 Files scope: core/src/drift/**, core/src/lib.rs, core/tests/drift_*.rs, core/tests/data/drift/**, schemas/drift-rules.schema.json, modules/acceptance_drifts/**, docs/drift-rules.md, README.md
 Depends on: SPEC-core-model-and-collector-output, SPEC-module-runtime, SPEC-api-collectors-opnsense-pve-pbs, SPEC-executor-side-collectors
 Priority: 11
@@ -325,3 +325,4 @@ Priority: 11
   - 3 matcher steps.
 
   Exceeding any bound refuses the file.
+- Q22 — **The maintainer reviews this spec's open questions before it is built.** Asked on 10 December 2026 whether the defaults of this spec may be applied without him under the `auto` policy, he answered "Je relis avant". The spec is not built until he has read its open questions and given his answer here.
