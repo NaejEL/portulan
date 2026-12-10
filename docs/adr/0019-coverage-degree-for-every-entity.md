@@ -1,7 +1,7 @@
 # 0019. Every entity has a coverage degree
 
 - Status: Accepted
-- Decided by: the maintainer, 9 December 2026
+- Decided by: the maintainer, 9 December 2026 (guests and services) and 10 December 2026 (networks)
 - Amends: ADR 0006 (coverage degree)
 
 ## Context
@@ -14,4 +14,4 @@ ADR 0006 gives a coverage degree to equipment only. While reviewing the front-en
 
 ## Consequences
 
-- Guests and services use the same four degrees as equipment, applied to the entity itself. For example, a service seen only through its open port is "seen from outside", and a service whose API a module reads is "module in read" (the maintainer, 9 December 2026).
+- Guests, services and networks use the same four degrees as equipment, applied to the entity itself. For example, a service seen only through its open port is "seen from outside", and a service whose API a module reads is "module in read" (the maintainer, 9 December 2026).

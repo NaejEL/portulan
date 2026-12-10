@@ -1,6 +1,6 @@
 # Glossary
 
-Terms of the entity model (ADR 0006).
+Terms of the entity model (ADR 0006, amended by ADR 0019).
 
 Per ADR 0010, each term must eventually come from a standard: ISO first, then IETF, then another recognised standards body, then common open-source usage, and as a last resort a Portulan term flagged as such.
 
@@ -28,11 +28,11 @@ Per ADR 0010, each term must eventually come from a standard: ISO first, then IE
 | strong / weak identifier | An identifier that is enough on its own to merge / that merges only without ambiguity. Strong: machine identifier, serial number. Weak: MAC address, IP address, host name (ADR 0006). | To be found; otherwise a Portulan term. |
 | role | A function an entity fulfils (firewall, hypervisor, DNS, reverse proxy, tunnel, switch…), with standard actions. | TOSCA capabilities. |
 | network placement | Where an entity sits in the network: which networks, ports and links. | IETF RFC 8345. |
-| coverage degree | How well Portulan sees an equipment: declared; seen from outside; module in read; module with roles. | Probably a Portulan term, to be flagged. |
+| coverage degree | How well Portulan sees an entity of any type (ADR 0019): declared; seen from outside; module in read; module with roles. Each module declares the degree it brings (ADR 0028). | Probably a Portulan term, to be flagged. |
 | operation | A sequence of steps, written against roles, that carries out an intention (ADR 0007). | TOSCA workflows; open-source usage ("playbook", "runbook"). |
 | manual step | A step of an operation that the user carries out by hand. | Open-source usage; to be checked. |
 | unknown | A valid answer when an opaque device sits on a path. | Portulan state, to be flagged. |
 
 ## Units
 
-Measures use UCUM unit codes (candidate, unchecked).
+Measures use a closed list of UCUM unit codes (ADR 0028). The list itself is not fixed by an ADR yet, and the codes have not been checked against the UCUM specification (open question U2).

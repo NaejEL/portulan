@@ -38,3 +38,5 @@ Anything not yet decided goes in [`../open-questions.md`](../open-questions.md).
 | [0027](0027-drift-rules-and-privileged-reads.md) | First-version drift rules and privileged reads |
 | [0028](0028-collector-output-conventions.md) | What every collector emits |
 | [0029](0029-access-pinning-login.md) | OPNsense and OpenWrt access, pinning, interface login |
+| [0030](0030-module-model-manifest-and-embedded-javascript.md) | Modules: a declarative manifest, plus JavaScript run by an engine embedded in the core |
+| [0031](0031-yaml-manifests-read-with-yaml-rust2.md) | The core reads YAML manifests with yaml-rust2 |
