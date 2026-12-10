@@ -117,6 +117,9 @@ ac6() {
 
 ROOT_BUILD_LOG="$LOGS/build-root.log"
 CFGIF_BUILD_LOG="$LOGS/build-cfg-if.log"
+# Same for the root build and AC8: the probe must be shown to come before a
+# compilation, which a warm target (left by an earlier run) would hide.
+docker volume rm -f "$(sc_target_volume "$REPO")" >/dev/null
 bash "$SC_DIR/build.sh" >"$ROOT_BUILD_LOG" 2>&1; ROOT_BUILD_RC=$?
 # Start the cfg-if fixture from an empty target volume: AC7 looks for the
 # compilation of cfg-if in the log, which a warm target would not show.
@@ -137,8 +140,9 @@ ac8() {
   local l n first_compile
   for l in a b c d; do grep -q "^probe ($l) PASS" "$ROOT_BUILD_LOG" || { echo "probe ($l) missing"; return 1; }; done
   n="$(grep -n '^isolation probe: PASS' "$ROOT_BUILD_LOG" | head -n1 | cut -d: -f1)"
-  first_compile="$(grep -nE 'Compiling|Checking' "$ROOT_BUILD_LOG" | head -n1 | cut -d: -f1)"
-  [ -n "$n" ] && [ "$n" -lt "${first_compile:-999999}" ] || { echo "probe not before compilation"; return 1; }
+  first_compile="$(grep -nE 'Compiling|Checking' "$ROOT_BUILD_LOG" | head -n1 | cut -d: -f1 || true)"
+  [ -n "$first_compile" ] || { echo "the root build compiled nothing: AC8 cannot show the order"; return 1; }
+  [ -n "$n" ] && [ "$n" -lt "$first_compile" ] || { echo "probe not before compilation"; return 1; }
   if sc_run_container bridge "$REPO" build >"$LOGS/ac8-negative.log" 2>&1; then
     echo "a container with a network was accepted"; return 1
   fi
@@ -353,6 +357,17 @@ py_ac6() {
   ov_cleanup
   return "$rc"
 }
+# A directory symlink hides its manifests from the scan: it is refused.
+py_ac20() {
+  local rc=0 log="$LOGS/py20.audit.log"
+  ov_prepare; mkdir "$OV/elsewhere"; cp "$OV/core/Cargo.toml" "$OV/elsewhere/Cargo.toml"
+  ln -s elsewhere "$OV/linked"
+  if bash "$SC_DIR/audit.sh" "$OV" >"$log" 2>&1 </dev/null; then echo "audit passed with a directory symlink"; rc=1; fi
+  cat "$log"
+  grep -q '^REFUSED: linked is a symlink to a directory' "$log" || { echo "no refusal line"; rc=1; }
+  ov_cleanup
+  return "$rc"
+}
 py_ac7() {
   local rc=0 log="$LOGS/py7.build.log"
   ov_prepare; ov_append Cargo.toml '[patch.crates-io]'
@@ -399,6 +414,8 @@ py_ac12() {
 index unreachable|cannot reach the index|--index-dir /src/does-not-exist /src/locks/ok/Cargo.lock
 crate absent from the index|no entry for crate fixture-absent|--index-dir /src/index /src/locks/missing-crate/Cargo.lock
 version absent from the index|no entry for version 9.9.9|--index-dir /src/index /src/locks/missing-version/Cargo.lock
+package without a name|BLOCKED: malformed lockfile|--index-dir /src/index /src/locks/malformed/Cargo.lock
+package is not a list|BLOCKED: malformed lockfile|--index-dir /src/index /src/locks/malformed-list/Cargo.lock
 EOF
 }
 # No --index-dir: the check goes to crates.io, which a container without network
@@ -491,7 +508,8 @@ check PY-AC4  "[patch] under tools/ is refused (no exclusion)" py_ac4
 check PY-AC5  "[patch]/[replace] syntactic variants are refused" py_ac5
 check PY-AC6  "comment, string and [package.metadata.patch] are not refused" py_ac6
 check PY-AC7  "build stops on [patch] before any compilation" py_ac7
-check PY-AC9  "a yanked locked version blocks" py_ac9
+check PY-AC20 "a directory symlink is refused by the overrides scan" py_ac20
+check PY-AC9 "a yanked locked version blocks" py_ac9
 check PY-AC10 "a non-yanked locked version passes" py_ac10
 check PY-AC11 "a lockfile without registry package passes (0 checked)" py_ac11
 check PY-AC12 "the yanked check fails closed" py_ac12

@@ -121,6 +121,7 @@ sc_run_fetch_container() {
   image="$(sc_image_id)"
   mkdir -p "$STORE"
   stage="$(sc_stage "$project")"
+  trap 'rm -rf "$stage"' EXIT INT TERM
   docker run --rm --network "$network" --read-only --cap-drop ALL \
     --security-opt no-new-privileges \
     --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,exec,mode=1777 \
@@ -134,6 +135,7 @@ sc_run_fetch_container() {
     CARGO_HOME=/tmp/cargo-home CARGO_TARGET_DIR=/tmp/target \
     bash /sc/fetch.sh "$@" || rc=$?
   rm -rf "$stage"
+  trap - EXIT INT TERM
   return "$rc"
 }
 

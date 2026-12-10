@@ -101,7 +101,14 @@ def main():
         except (OSError, tomllib.TOMLDecodeError) as e:
             problems.append(f"cannot read lockfile {lock}: {e}")
             continue
-        for p in data.get("package", []):
+        pkgs = data.get("package", [])
+        if not isinstance(pkgs, list) or not all(
+                isinstance(p, dict) and isinstance(p.get("name"), str)
+                and isinstance(p.get("version"), str) for p in pkgs):
+            problems.append(f"malformed lockfile {lock}: 'package' must be a list of "
+                            "entries with a name and a version")
+            continue
+        for p in pkgs:
             source = p.get("source")
             if source is None:
                 continue  # path package: nothing in the registry

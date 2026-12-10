@@ -7,7 +7,8 @@ Every file named Cargo.toml (any letter case, no path excluded) under ROOT is pa
 as TOML. A top-level `patch` or `replace` key, written in any TOML form (table,
 dotted key, inline table), is refused. A comment, a string value or a table such as
 [package.metadata.patch] is not a top-level key and is accepted. A manifest that
-cannot be parsed is refused too: the check must not guess.
+cannot be parsed is refused too: the check must not guess. A symlink to a directory
+is refused as well (it is not followed, so its manifests would go unseen).
 An exception to this refusal needs the maintainer's decision; there is no mechanism
 to record one.
 """
@@ -18,8 +19,13 @@ import tomllib
 FORBIDDEN = ("patch", "replace")
 
 
-def manifests(root):
-    for dirpath, _dirnames, filenames in os.walk(root):
+def manifests(root, links):
+    for dirpath, dirnames, filenames in os.walk(root):
+        # os.walk does not follow directory symlinks, so a manifest behind one would
+        # go unscanned: a symlinked directory is refused rather than skipped.
+        for d in dirnames:
+            if os.path.islink(os.path.join(dirpath, d)):
+                links.append(os.path.relpath(os.path.join(dirpath, d), root))
         for name in sorted(filenames):
             if name.lower() == "cargo.toml":
                 yield os.path.join(dirpath, name)
@@ -32,7 +38,13 @@ def main():
     root = os.path.abspath(sys.argv[1])
     scanned = 0
     refused = 0
-    for path in sorted(manifests(root)):
+    links = []
+    paths = sorted(manifests(root, links))
+    for link in sorted(links):
+        print(f"REFUSED: {link} is a symlink to a directory; the [patch]/[replace] "
+              "check does not follow it and cannot see its manifests (ADR 0021).")
+        refused += 1
+    for path in paths:
         rel = os.path.relpath(path, root)
         scanned += 1
         try:
