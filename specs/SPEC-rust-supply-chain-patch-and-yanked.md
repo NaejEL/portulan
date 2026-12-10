@@ -1,6 +1,6 @@
 # SPEC — Rust supply chain: refuse [patch]/[replace], block yanked crates at fetch (ADR 0021)
 
-Status: APPROVED
+Status: DELIVERED
 Blocking questions: none
 Files scope: tools/supply-chain/**, deny.toml, docs/supply-chain.md, docs/open-questions.md
 Depends on: specs/SPEC-rust-supply-chain-safeguards.md
