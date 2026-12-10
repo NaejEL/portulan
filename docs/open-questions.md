@@ -20,7 +20,6 @@ Rule: nothing here may be built on as if it were decided or true (see `CLAUDE.md
 | O25 | Common names (ADR 0005 "common types") when no name is fixed in the core (ADR 0030): which measure, state, dataset and link names are shared across modules, and where are they written? | ADR 0005, ADR 0030 | A proposal with the first shared names, accepted by the maintainer. |
 | O26 | ADR 0003 and ADR 0004 name a "dedicated version-source module" among the possible sources of the latest version; ADR 0028 says each collector fetches the latest version of its own product. Does a separate version-source module remain a possible kind of module, or does ADR 0028 replace it? | ADR 0003, ADR 0004, ADR 0028 | The maintainer's answer. |
 | O16 | The ADR 0013 supply-chain safeguards for npm and the front end are still to be done: versions pinned by hash through the lockfile, automatic dependency audit, offline build in a container with no access to the maintainer's machines or secrets, and "npm install scripts are disabled". Only the Rust side exists (`docs/supply-chain.md`). | ADR 0013 | A design for the npm side that applies the same safeguards, accepted by the maintainer. |
-| O17 | What is the policy for yanked crates? `deny.toml` sets `yanked = "allow"` only as a provisional setting, because the offline audit has no registry index and cannot detect a yanked crate. Either accept this, or fetch the index in the fetch step to check yanked crates. | ADR 0013, ADR 0016, `docs/supply-chain.md` | A decision by the maintainer, recorded as an ADR. |
 
 ## Unverified
 

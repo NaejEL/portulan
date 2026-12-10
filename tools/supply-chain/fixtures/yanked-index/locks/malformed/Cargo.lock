@@ -1,0 +1,6 @@
+# Synthetic lockfile: a package entry without a name.
+version = 4
+
+[[package]]
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
