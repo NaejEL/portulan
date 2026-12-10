@@ -34,3 +34,4 @@ Anything not yet decided goes in [`../open-questions.md`](../open-questions.md).
 | [0023](0023-http-collection-executor.md) | HTTP API collection runs in an executor next to the core |
 | [0024](0024-api-credentials.md) | API credentials on appliances |
 | [0025](0025-policy-delivery-format-capabilities-extraction.md) | Policy delivery, file format, executor capabilities, extraction |
+| [0026](0026-first-collectors-access.md) | First collectors: access paths and scope |
