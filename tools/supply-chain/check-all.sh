@@ -2,7 +2,8 @@
 # <check-all>: runs the checks behind AC1 to AC17 of the specification
 # specs/SPEC-rust-supply-chain-safeguards.md (lines AC<n>) and those of
 # specs/SPEC-rust-supply-chain-patch-and-yanked.md (lines PY-AC<n>, ADR 0021), and
-# prints one PASS/FAIL line per criterion. Exits 0 only if every check passes.
+# prints one PASS/FAIL line per criterion. PY-X<n> lines are extra checks that match
+# no acceptance criterion of the spec. Exits 0 only if every check passes.
 # Needs the cache: run fetch.sh first.
 # Logs of each check: .cache/logs/
 set -euo pipefail
@@ -23,11 +24,30 @@ restore_cache() {
   [ -d "$STORE/vendor.away" ] && { rm -rf "$STORE/vendor"; mv "$STORE/vendor.away" "$STORE/vendor"; }
   return 0
 }
-# Remove the target volumes created for the fixtures (the root workspace's is kept).
+OV="$CACHE/py-scratch"
+# Remove the containers that reference a target volume (only this tooling creates
+# them; a run interrupted before its container started can leave one in the Created
+# state), then the volume. Fails with a message if the volume cannot be removed.
+remove_target_volume() {
+  local vol="$1" ids out
+  ids="$(docker ps -aq --filter "volume=$vol")"
+  [ -z "$ids" ] || docker rm -f $ids >/dev/null 2>&1
+  if ! out="$(docker volume rm -f "$vol" 2>&1)"; then
+    echo "check-all: cannot remove the target volume $vol: $out" >&2
+    return 1
+  fi
+}
+# Clean-up at exit, interrupted or not: leftover containers of the target volumes
+# (fixtures, the root workspace and the throw-away copies) and the fixture volumes.
 remove_fixture_volumes() {
-  local d
+  local d v ids
   for d in "$REPO/$FIXTURES"/*/; do
-    docker volume rm -f "$(sc_target_volume "$d")" >/dev/null 2>&1
+    v="$(sc_target_volume "$d")"
+    remove_target_volume "$v" >/dev/null 2>&1
+  done
+  for v in "$(sc_target_volume "$REPO")" "$(sc_target_volume "$CACHE/ac3-scratch")" "$(sc_target_volume "$OV")"; do
+    ids="$(docker ps -aq --filter "volume=$v" 2>/dev/null)"
+    [ -z "$ids" ] || docker rm -f $ids >/dev/null 2>&1
   done
   return 0
 }
@@ -119,11 +139,11 @@ ROOT_BUILD_LOG="$LOGS/build-root.log"
 CFGIF_BUILD_LOG="$LOGS/build-cfg-if.log"
 # Same for the root build and AC8: the probe must be shown to come before a
 # compilation, which a warm target (left by an earlier run) would hide.
-docker volume rm -f "$(sc_target_volume "$REPO")" >/dev/null
+remove_target_volume "$(sc_target_volume "$REPO")" || exit 1
 bash "$SC_DIR/build.sh" >"$ROOT_BUILD_LOG" 2>&1; ROOT_BUILD_RC=$?
 # Start the cfg-if fixture from an empty target volume: AC7 looks for the
 # compilation of cfg-if in the log, which a warm target would not show.
-docker volume rm -f "$(sc_target_volume "$REPO/$FIXTURES/cfg-if-dep")" >/dev/null
+remove_target_volume "$(sc_target_volume "$REPO/$FIXTURES/cfg-if-dep")" || exit 1
 bash "$SC_DIR/build.sh" "$FIXTURES/cfg-if-dep" >"$CFGIF_BUILD_LOG" 2>&1; CFGIF_BUILD_RC=$?
 
 ac7() {
@@ -302,7 +322,6 @@ ac17() {
 # removed after each case). Production path: no fixture setup.
 
 PYF="$FIXTURES/yanked-index"
-OV="$CACHE/py-scratch"
 ov_prepare() { rm -rf "$OV"; mv "$(sc_stage "$REPO")" "$OV"; }
 ov_cleanup() { docker volume rm -f "$(sc_target_volume "$OV")" >/dev/null 2>&1; rm -rf "$OV"; return 0; }
 # ov_prepend FILE TEXT: top-level keys must come before the first table.
@@ -358,8 +377,8 @@ py_ac6() {
   return "$rc"
 }
 # A directory symlink hides its manifests from the scan: it is refused.
-py_ac20() {
-  local rc=0 log="$LOGS/py20.audit.log"
+py_x1() {
+  local rc=0 log="$LOGS/pyx1.audit.log"
   ov_prepare; mkdir "$OV/elsewhere"; cp "$OV/core/Cargo.toml" "$OV/elsewhere/Cargo.toml"
   ln -s elsewhere "$OV/linked"
   if bash "$SC_DIR/audit.sh" "$OV" >"$log" 2>&1 </dev/null; then echo "audit passed with a directory symlink"; rc=1; fi
@@ -508,7 +527,7 @@ check PY-AC4  "[patch] under tools/ is refused (no exclusion)" py_ac4
 check PY-AC5  "[patch]/[replace] syntactic variants are refused" py_ac5
 check PY-AC6  "comment, string and [package.metadata.patch] are not refused" py_ac6
 check PY-AC7  "build stops on [patch] before any compilation" py_ac7
-check PY-AC20 "a directory symlink is refused by the overrides scan" py_ac20
+check PY-X1 "a directory symlink is refused by the overrides scan (extra check, not a spec AC)" py_x1
 check PY-AC9 "a yanked locked version blocks" py_ac9
 check PY-AC10 "a non-yanked locked version passes" py_ac10
 check PY-AC11 "a lockfile without registry package passes (0 checked)" py_ac11
