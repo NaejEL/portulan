@@ -107,7 +107,7 @@ Priority: 12
   - Every `test result:` line reads `ok` with `0 failed` and `0 ignored`.
   - `grep -rn '#\[ignore' core/` finds nothing.
 - [ ] AC2 — **Supply-chain checks still pass.**
-  - `bash tools/supply-chain/check-all.sh` exits 0, and every `AC<n>` and `PY-AC<n>` line reads `PASS`.
+  - `bash tools/supply-chain/check-all.sh` exits 0, and its last line is `check-all: PASS`.
   - Its `ac1` asserts exactly the set of direct dependencies present in `core/Cargo.toml` at the end of this spec's build, including those added by specs delivered earlier.
 - [ ] AC3 — **Dependencies measured, justified and within policy.**
   - `git diff <base> -- deny.toml` is empty: no licence or source exception is added. If any added package needs one, the Builder stops and reports.

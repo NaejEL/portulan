@@ -149,12 +149,12 @@ Priority: 5
     - a package that `yaml-rust2` resolves to, listed by name in the dependency table of `docs/supply-chain.md`. ADR 0031 records the measurement: about 12 packages beyond `serde`. If the resolved list is longer than 15 packages, the Builder stops and reports instead of committing the lockfile.
   - Each added package has `source = "registry+https://github.com/rust-lang/crates.io-index"` and a `checksum` line.
   - `git diff <base> -- deny.toml` is empty.
-  - On a fresh clone of the branch, `bash tools/supply-chain/fetch.sh` exits 0 and prints `yanked check: PASS`.
+  - `bash tools/supply-chain/fetch.sh` exits 0 and prints `yanked check: PASS` (`check-all.sh` repeats the fetch on a fresh clone in its own AC5).
 - [ ] AC3 — **Supply-chain checks still pass.**
-  - `bash tools/supply-chain/check-all.sh` exits 0, and every `AC<n>` and `PY-AC<n>` line reads PASS.
+  - `bash tools/supply-chain/check-all.sh` exits 0, and its last line is `check-all: PASS`.
   - In `check-all.sh`, `git diff <base>` changes only the dependency set asserted by `ac1` (adding `rquickjs` and `yaml-rust2`) and that check's label.
 - [ ] AC4 — **QuickJS is compiled offline in the container.**
-  - `<build-log>` contains a `Compiling rquickjs-sys` line after the `isolation probe: PASS` line.
+  - `.cache/logs/build-root.log`, which `check-all.sh` writes after it has emptied the target volume, contains a `Compiling rquickjs-sys` line after the `isolation probe: PASS` line. (`<build-log>` of a second build shows no such line, because the target volume is kept between builds.)
   - `<build-log>` contains no `Downloading` or `Updating` line.
   - If the C build fails in the container for any reason, the Builder stops and reports, and does not edit the Dockerfile (Q17).
 - [ ] AC5 — **No unsafe, no lint bypass.**
@@ -199,7 +199,8 @@ Priority: 5
     - a JSON Pointer without a leading `/`;
     - a pointer containing `~2`;
     - a mapped measure or state that the collection's `returns` does not declare;
-    - a mapped state whose raw value is not one of the words the manifest maps.
+    - a `words` entry whose target is not one of the words the state declares.
+  - At run time, a raw value that has no entry in `words` is not a load refusal: the collection ends in the outcome `input_invalid`.
   - A `returns` unit outside the closed unit list of SPEC-core-model-and-collector-output gives `returns_invalid`. So does a value type outside that spec's Q25 list, and a name that does not follow its grammar.
 - [ ] AC30 — **The loader knows no name.** Test `loader_holds_no_name_list` passes.
   - A module built by the test declares, in `returns`, a measure, a state with two words, a dataset with three fields, a link type and an identifier scheme whose names appear nowhere in `core/src/` (the test searches the source files for each of them).
@@ -210,7 +211,7 @@ Priority: 5
   - An `http` request whose `{method, path}` pair is absent from `touches.http` gives `touches_incomplete`. The same path listed there with another method also gives `touches_incomplete`.
   - The listing entry of a loaded module gives, for each collection, its request kind and, for `http`, its method.
   - The loader holds no list of accepted methods: a module built by the test with a method word that appears nowhere in `core/src/` is `loaded`. Loading sends nothing. Whether a declared method is accepted is not the loader's matter (ADR 0034).
-  - **Opt-in list (ADR 0037).** The listing entry of a loaded module has `opt_in_methods`: the distinct methods of `touches.http` other than `GET`, sorted. It is empty for a module whose requests are all `GET`, `read_file` or `run`. A module built by the test with `GET` and `POST` requests gives exactly `["POST"]`. `GET` is the only method word in `core/src/` (grep), and it appears only where this list is computed.
+  - **Opt-in list (ADR 0037).** The listing entry of a loaded module has `opt_in_methods`: the distinct methods of `touches.http` other than `GET`, sorted. It is empty for a module whose requests are all `GET`, `read_file` or `run`. A module built by the test with `GET` and `POST` requests gives exactly `["POST"]`. In the runtime's own source files (not the HTTP server that SPEC-login-and-local-accounts later adds under `core/src/http/`), `grep -En '\b(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)\b'` finds only `GET`, and only where this list is computed.
 - [ ] AC13 — **What a mapping produces.** Test `mapping_produces_collector_output` passes. It runs the example module's declarative collection on its recorded answers and asserts the following:
   - the output passes the strict collector-output deserialiser;
   - every wrapped string is an envelope with `provenance` `{"module": "example_appliance", "collection": "<name>"}`;
@@ -300,6 +301,7 @@ Priority: 5
 
   The example's manifest `description` states that the appliance is fictional.
 - [ ] AC33 — **Static checks, once for every module (Q25).** Test `every_module_passes_static_checks` passes. It calls the Rust function `static_check(<module dir>)` on every immediate subdirectory of `modules/` (when that directory exists) and on the example module, and each call returns no finding. The test names no module: `grep -n "example_appliance" core/tests/every_module_passes_static_checks.rs` finds only the one path of the example module. It prints, per module, one line `<module>: methods <sorted list>; opt-in <sorted list>`.
+- [ ] AC39 — **The tests of every module run in the offline build.** Test `every_module_passes_its_tests` passes. It runs the built binary's `module test` on each immediate subdirectory of `modules/` (when that directory exists) and on the example module, with the child's output written to the test's own standard error, so that it reaches `<build-log>` even when the test passes. `<build-log>` then holds one line `PASS <module> <test name>` per JavaScript test and one line `module test: PASS <module> (<n> tests)` per module. The test names no module. The collector specifications rely on this: they add directories under `modules/` and nothing else. The line of AC33 is printed the same way.
 - [ ] AC34 — **Each static check is shown to fail.** Test `static_check_findings` passes. For each code below, a module built by the test in a temporary directory gives exactly that finding, and the example module with nothing changed gives none:
   - `module_not_loaded`: the manifest does not load (the finding carries the loader's refusal code);
   - `collection_without_recorded_answer`: a declared collection that no recorded answer names in `about.collection`;

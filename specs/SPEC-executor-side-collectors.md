@@ -503,7 +503,7 @@ Priority: 7
   - (a) the one SPEC-module-runtime wires into the offline build (`tools/supply-chain/build.sh`);
   - (b) `tools/supply-chain/modules/test-modules.sh`, which runs the built binary's test subcommand in the same offline container with `--network none`.
 
-  Default: (a) if SPEC-module-runtime delivers it, otherwise (b). Of `tools/supply-chain/`, only `tools/supply-chain/modules/` is in this spec's Files scope.
+  Default: (a). SPEC-module-runtime delivers it: its test `every_module_passes_its_tests` (its AC39). Of `tools/supply-chain/`, only `tools/supply-chain/modules/` is in this spec's Files scope.
 - Q27 — Readings that need a value from an earlier answer, or several results for one output. *(Answered by ADR 0032: a script may request the collections its manifest declares, through the host.)* Scope 3 gives, per module, the collection the core runs and the collections its script requests with `host.collect`, with their typed parameters. Sudoers lines expanded at enrolment (Q5) still fix which values root will run; the script only decides which values it asks for.
   Answer: given by ADR 0032: a script may request the collections its manifest declares, through the host.
 - Q28 — **Where does the manifest declare a privilege grant?** *(Aligned with SPEC-module-runtime Q23, a default of that spec.)* ADR 0004 requires the manifest to declare everything the module touches, and the user to see it before activating. Each sudoers line, the ubusd ACL file (Q17) and the lines added to `/etc/sysupgrade.conf` (Q18) are entries of `touches.installs` (`{path, content}`); the `run` requests that use them stay in `commands_run`. AC3, AC4 and AC7 check it.

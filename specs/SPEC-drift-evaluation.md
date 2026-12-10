@@ -103,7 +103,7 @@ Priority: 11
   - Every `test result:` line reads `ok`, with `0 failed` and `0 ignored`.
   - `grep -rn '#\[ignore' core/` prints nothing.
 - [ ] AC2 — **No new dependency.** `git diff <base> -- Cargo.toml Cargo.lock core/Cargo.toml deny.toml` is empty.
-- [ ] AC3 — **Supply-chain checks unchanged and passing.** `bash tools/supply-chain/check-all.sh` exits 0, with every `AC<n>` and `PY-AC<n>` line reading PASS. `git diff <base> -- tools/` is empty.
+- [ ] AC3 — **Supply-chain checks unchanged and passing.** `bash tools/supply-chain/check-all.sh` exits 0, and its last line is `check-all: PASS`. `git diff <base> -- tools/` is empty.
 - [ ] AC4 — **Rule files are read strictly.** Test `drift_rules_read_strictly` passes. Each of these is refused with the documented code, and the refusal names the file:
   - an unknown key at the file, rule, condition and parameter levels;
   - a duplicate key, in JSON and in YAML;

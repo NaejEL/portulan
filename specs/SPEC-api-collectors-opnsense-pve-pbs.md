@@ -111,6 +111,11 @@ Priority: 6
    | proxmox_ve | generic header | `Authorization` | `PVEAPIToken=` | `<user>@<realm>!<token id>=<secret>` [PVE-API] |
    | proxmox_backup | generic header | `Authorization` | `PBSAPIToken=` | `<token id>:<secret>` (`collectors-v1-targets.md` §2.1) |
 
+   **The manifest keys for this (SPEC-module-runtime Q27, AC38).**
+   - The credential's entry in `touches.credentials` carries `header`: for `opnsense`, `{name: Authorization, form: basic}`; for `proxmox_ve`, `{name: Authorization, prefix: "PVEAPIToken=", form: value}`; for `proxmox_backup`, `{name: Authorization, prefix: "PBSAPIToken=", form: value}`.
+   - `opnsense` declares endoflife.date in `touches.internet`, as `{name: endoflife_date, base_url: "https://endoflife.date"}`. The request of `latest_version`, and its entry in `touches.http`, carry `destination: endoflife_date`.
+   - Each collection that is not `request_only` carries the `interval` of Q16.
+
    **Collections, and which ones the script requests (ADR 0032).** A reading starts with one collection that the core runs. Its script then requests the other collections of the same manifest through `host.collect(name, parameters)`, with values taken from the answers it already has. Several readings may start with the same request under different collection names: a collection is a name, and each reading has its own cadence (Q16). Paths have the prefix `/api2/json` for PVE and PBS (UNVERIFIED for PBS, see Q8). `{node}` of PBS is set at enrolment (Q8); every other parameter value comes from an earlier answer.
 
    *opnsense.* No collection needs an earlier answer, so the script requests nothing.
@@ -532,7 +537,7 @@ Notation used below:
   - `{node}` is a typed parameter that the user enters in Portulan at enrolment, with the token and the TLS fingerprint (ADR 0035);
   - the README states the expected value (`localhost`, marked UNVERIFIED) and how to check it;
   - the prefix is `/api2/json`, marked UNVERIFIED for PBS.
-- Q9 — Where do drift rules live, and which spec owns evaluation and the drift-3 matcher? *(Moved.)* SPEC-core-model-and-collector-output Q18 moves the rule format to the specification that evaluates rules. That specification does not exist (`docs/open-questions.md`, O22). This spec ships no rule.
+- Q9 — Where do drift rules live, and which spec owns evaluation and the drift-3 matcher? *(Moved.)* SPEC-core-model-and-collector-output Q18 moves the rule format to the specification that evaluates rules. That specification is SPEC-drift-evaluation (`docs/open-questions.md`, O22). This spec ships no rule.
   Answer: Moved.
 - Q10 — Names of the drift-3 inputs. Neither module may name the other (ADR 0004), and the core fixes no name (ADR 0030).
   Default: each module declares its own datasets in its manifest, and both use the same vendor-neutral field names where they describe the same thing, so that a later matcher can compare them:
@@ -557,16 +562,18 @@ Notation used below:
 - Q15 — Identifier schemes outside ADR 0006's five: the PBS `pbs-instance-id` (a keyed derivation of `/etc/machine-id`, not equal to it) and the `smbios1` uuid of a PVE virtual machine. **For the maintainer if he wants either to be strong.**
   Default: each is emitted under a scheme the manifest declares (`pbs_instance_id`, `smbios_uuid`). SPEC-core-model-and-collector-output Q10 makes such a scheme weak: it never merges on its own. Neither is emitted as `machine_id`, so neither can wrongly merge with an on-device reading of `/etc/machine-id`. An earlier version called both "strong"; ADR 0006 names only the machine identifier and the serial number as strong.
 - Q16 — Collection cadences in the manifests.
-  Default: the cadences proposed in `collectors-v1.md` §1.2 and §3.2 and in `collectors-v1-targets.md` §2.8:
-  - health: 60 s;
-  - inventory: 15 min;
-  - disks: 6 h;
-  - freshness: 6 h;
-  - PBS datastores, with the garbage-collection status: 15 min;
-  - PBS groups: 1 h;
-  - OPNsense latest version (endoflife.date): once a day.
+  Default: the manifest key is `interval` (SPEC-module-runtime Q27), with the cadences proposed in `collectors-v1.md` §1.2 and §3.2 and in `collectors-v1-targets.md` §2.8:
+  - health: `60s`;
+  - inventory: `15min`;
+  - disks: `6h`;
+  - freshness: `6h`;
+  - PBS datastores, with the garbage-collection status: `15min`;
+  - PBS groups: `1h`;
+  - OPNsense latest version (endoflife.date): `1d`.
+
+  A collection that a script requests through `host.collect` is `request_only` and carries no interval: it runs when the collection that requests it runs.
 - Q17 — Who makes `<build>` run the test subcommand over `modules/`? SPEC-module-runtime runs it on its own example module only, and creates no `modules/` directory.
-  Default: a request to SPEC-module-runtime (one repository test that runs the subcommand over every directory of `modules/`, so the results appear in the log of `<build>`). The change is in `core/` or `tools/`, outside this spec's files scope. If it is not there, the Builder stops and reports instead of editing outside the scope.
+  Answer: SPEC-module-runtime, with its test `every_module_passes_its_tests` (its AC39): it runs the subcommand over every directory of `modules/`, and the results appear in the log of `<build>`.
 - Q18 — Requests that need a value from an earlier answer, and several requests per reading. *(Answered by ADR 0032: a script may request the collections its manifest declares, through the host.)* The Scope tables give, per module, the collection the core runs and the collections the script requests with `host.collect`, with their typed parameters. What still depends on SPEC-module-runtime is listed under Risks.
   Answer: given by ADR 0032: a script may request the collections its manifest declares, through the host.
 - Q19 — Checks the runtime's test API could not do. *(Resolved by SPEC-module-runtime Q25.)*

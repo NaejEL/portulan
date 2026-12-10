@@ -68,6 +68,8 @@ Priority: 1
 12. **Check-all**: the missing lines, the same-container proof, and no removal of another run's containers.
 13. **No default route, no build** (ADR 0039): the refusal gets a clear message and a test.
 14. **Documentation** in `docs/supply-chain.md`.
+15. **The `unsafe` test mode survives a crate that grows.** Today the `unsafe` mode of `container/run.sh` copies a candidate file over `core/src/lib.rs` and runs `cargo clippy --workspace`. As soon as `core/` has a binary or an integration test that uses the library (SPEC-module-runtime and SPEC-login-and-local-accounts add them), the candidate no longer compiles and AC16 and AC17 fail for a reason unrelated to `unsafe`. The mode compiles the library target of `portulan-core` only.
+16. **One command to add crates to `Cargo.lock`**: `tools/supply-chain/lock.sh`. The specs that add a dependency need it, and an unattended Builder may only run scripts under `tools/supply-chain/`.
 
 ## Acceptance criteria
 
@@ -143,6 +145,8 @@ Each criterion below has its own line in `check-all.sh` with the ID `SC-AC<n>`, 
   - in Prerequisites: says that a host with no default route does not build, by decision (ADR 0039);
   - in Limits: no longer lists the fetch following a `[patch]` entry as a gap; says which probe conditions are tested negatively and which are not; keeps the sentence on licence files accurate with the result of SC-AC11.
 - [ ] SC-AC32 — `docs/open-questions.md` is not changed by this spec: the two points of D17 are answered by ADR 0039. Checked with `git diff`; no check-all line.
+- [ ] SC-AC36 — **The `unsafe` mode compiles the library only.** In a throw-away copy where `core/` also has `src/main.rs` and `tests/uses_lib.rs`, each calling a public function of the library, AC16 and AC17 give the same results as on the real tree: the `unsafe` mode runs clippy on the library target of `portulan-core` (for example `-p portulan-core --lib`), with the workspace lints and `-D warnings`. One check-all line.
+- [ ] SC-AC37 — **`lock.sh`.** `bash tools/supply-chain/lock.sh` runs cargo's resolution in the supply-chain image, with network, with no secret and no host home mounted, as the invoking UID (never root, SC-AC1), and writes only `Cargo.lock`. It adds the entries that the manifests need and changes no version already locked: on the real tree, where nothing is missing, it leaves `Cargo.lock` byte-identical (one check-all line, run only when the network is there, like AC5). `docs/supply-chain.md` documents it, and says that `fetch.sh` is run after it so that the yanked check covers the new packages.
 - [ ] SC-AC33 — **Global run.** `bash tools/supply-chain/check-all.sh` exits 0 and prints PASS for every `AC`, `PY-AC`, `PY-X` and `SC-AC` line, then `check-all: PASS`. Afterwards `git status --porcelain` is empty, no `.cache/stage.*` directory is left, no test target volume is left, and `bash tools/supply-chain/build.sh` exits 0 without a new fetch.
 - [ ] SC-AC34 — **Decisions and product untouched.** Against the base commit, `git diff --name-only` lists only paths inside the Files scope. Nothing changes under `docs/adr/`, `CLAUDE.md`, `LICENSE`, `Cargo.toml`, `Cargo.lock`, `core/` or `specs/`.
 

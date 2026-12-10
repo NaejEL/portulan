@@ -1,6 +1,6 @@
 # SPEC — HTTP collection executor next to the core (ADR 0023)
-Status: PROPOSED
-Blocking questions: none
+Status: BLOCKED
+Blocking questions: Q1
 Files scope: Cargo.toml, Cargo.lock, executors/http/**, docs/protocol/executor-http.md, tools/supply-chain/check-all.sh, docs/supply-chain.md, README.md
 Depends on: SPEC-core-model-and-collector-output, SPEC-shell-executor
 Priority: 4
@@ -80,8 +80,8 @@ Priority: 4
 
 `<base>` stands for the commit this spec's branch starts from. "The build log" means the output of `bash tools/supply-chain/build.sh`. "Test `X` passes" means the build log contains a line `test X ... ok` for crate `portulan-executor-http`. "The mock" means the test's in-process HTTPS server, which records every accepted connection and every received request (method, target, headers). "0 connections" means it recorded no accepted TCP connection.
 
-- [ ] AC1 — **Workspace crate.** `cargo metadata --offline --no-deps --format-version 1` (run through `tools/supply-chain` like `check-all.sh` does) lists a package `portulan-executor-http` with manifest `executors/http/Cargo.toml` and a target of kind `bin`. `executors/http/Cargo.toml` contains `[lints]` with `workspace = true`, takes `license` and `publish` from the workspace, and the root `Cargo.toml` lists `executors/http` in `members`.
-- [ ] AC2 — **Supply chain.** On a fresh clone of the branch, `bash tools/supply-chain/fetch.sh` exits 0 and prints `yanked check: PASS`. Then `bash tools/supply-chain/check-all.sh` exits 0 and its last line is `check-all: PASS`. The root build log contains no occurrence of the string `fixture` (required by `ac15`).
+- [ ] AC1 — **Workspace crate.** The amended `ac1` of `check-all.sh`, which already reads `cargo metadata` in the container, asserts a package `portulan-executor-http` with manifest `executors/http/Cargo.toml` and a target of kind `bin`, and prints PASS. `executors/http/Cargo.toml` contains `[lints]` with `workspace = true`, takes `license` and `publish` from the workspace, and the root `Cargo.toml` lists `executors/http` in `members`.
+- [ ] AC2 — **Supply chain.** `bash tools/supply-chain/fetch.sh` exits 0 and prints `yanked check: PASS`. Then `bash tools/supply-chain/check-all.sh` exits 0 (its own AC5 does the fetch on a fresh clone) and its last line is `check-all: PASS`. The root build log contains no occurrence of the string `fixture` (required by `ac15`).
 - [ ] AC3 — **Dependencies justified.** `executors/http/README.md` has a section `## Dependencies` with one row per direct `[dependencies]` and `[dev-dependencies]` entry. Each row gives the crate name, the exact version found in `Cargo.lock`, the SPDX licence expression and a one-sentence reason. The section also states the total number of registry packages in `Cargo.lock`, and that number equals the output of `grep -c '^source = "registry+' Cargo.lock`. No dependency uses `git` or a `path` outside the workspace.
 - [ ] AC4 — **Policy untouched.** `git diff --exit-code <base> -- deny.toml docs/adr CLAUDE.md core/` exits 0.
 - [ ] AC5 — **No unsafe.** `grep -rnE 'unsafe|allow\(unsafe_code\)' executors/http/src` prints nothing.
@@ -140,10 +140,10 @@ Priority: 4
 - [ ] AC13 — **Credential never stored or echoed.** Test `credential_never_persisted_or_echoed` passes. It runs, with a sentinel password and a sentinel token, one success, one refusal, one pin mismatch, one timeout and one over-size response. Afterwards neither sentinel (nor its Base64 form) appears in stdout, in stderr, in any log file, or in any file under the test's temporary directory.
 - [ ] AC14 — **Pinning.**
   - Test `pin_match_accepts_self_signed` passes: a self-signed test certificate (no CA, subject not matching `127.0.0.1`) whose fingerprint is pinned gives `collected`.
-  - Test `pin_mismatch_sends_nothing` passes: with another fingerprint pinned, the answer is `error` with code `http.pin_mismatch`, the mock records no HTTP request bytes and no `Authorization` header, and the audit log line has outcome `pin_mismatch`.
-- [ ] AC24 — **Public roots** (ADR 0038). The tests use a test CA, committed under `executors/http/tests/`, as the root file, and mock certificates whose SAN is the IP address `127.0.0.1`. No test reaches a public site.
+  - Test `pin_mismatch_sends_nothing` passes: with another fingerprint pinned, the answer is `error` with code `http.pin_mismatch`, the mock records no HTTP request bytes and no `Authorization` header, and the audit log line has outcome `error` and code `http.pin_mismatch`.
+- [ ] AC24 — **Public roots** (ADR 0038). The tests use a test CA, committed under `executors/http/tests/`, as the root file, and mock certificates whose SAN is the IP address `127.0.0.1`. No test reaches a public site. Every committed certificate that must be valid has a `notAfter` in 2125 or later, so that the tests do not start failing with time; the expired one has a `notAfter` in the past.
   - Test `public_roots_accepts_valid_chain` passes: a mock certificate issued by the test CA gives `collected`.
-  - Test `public_roots_rejects_bad_certificates` passes. Each of these gives `error` with code `http.tls_failed`, the mock records no HTTP request bytes and no credential header, and the audit log line has outcome `tls_failed`: a certificate issued by another CA; a self-signed certificate; an expired certificate; a certificate whose SAN is only `example.test`.
+  - Test `public_roots_rejects_bad_certificates` passes. Each of these gives `error` with code `http.tls_failed`, the mock records no HTTP request bytes and no credential header, and the audit log line has outcome `error` and code `http.tls_failed`: a certificate issued by another CA; a self-signed certificate; an expired certificate; a certificate whose SAN is only `example.test`.
   - Test `pin_mode_ignores_roots` passes: a target in `pin` mode whose certificate is issued by the test CA and whose pin is another fingerprint gives `http.pin_mismatch`.
   - Test `trust_mode_comes_from_policy` passes: a `collect` whose body carries `tls`, `trust` or `pin` keys changes nothing in the two cases above.
   - Test `target_without_credential_header` passes: a `public_roots` target with no `credential_header` gives `collected` when the request carries no credential, and the mock receives no `Authorization` header; a request that carries a credential for it gets `policy.param_invalid` with 0 connections.
@@ -208,7 +208,12 @@ Priority: 4
   - (b) `rustls` + `ring` with an in-crate minimal HTTP/1.1 client (status line, headers, Content-Length, chunked). About 10 packages, but an HTTP parser to write and maintain.
   - (c) `reqwest` blocking (tokio and hyper; well over 60 packages).
 
-  Default: (a). It is the smallest maintained client that supports a custom rustls verifier without an async runtime. If its feature set forces `webpki-roots` or aws-lc-rs, the Builder stops and reports instead of adding a `deny.toml` exception.
+  **Blocking.** Option (a) cannot be built as written. Read on 10 December 2026 in the `Cargo.toml` of ureq's main branch: `rustls = ["rustls-no-provider", "_aws-lc-rs", "rustls-webpki-roots"]`. ureq has no rustls-with-ring feature; its `rustls` feature brings aws-lc-rs and `webpki-roots`. The only way without them is `rustls-no-provider`, which that file lists under "UNSTABLE FEATURES. Might be removed or changed in a minor version". Whether ureq lets a caller set a custom certificate verifier, which the pin of Q7 needs, is UNVERIFIED. ADR 0013 asks that each dependency be chosen deliberately, so the choice is the maintainer's:
+  - (a') `ureq` with `default-features = false` and `rustls-no-provider` only, `rustls` direct with `ring`, the pin through whatever ureq exposes; an unstable feature;
+  - (b) as above;
+  - (c) as above.
+
+  The criteria do not depend on the choice, except AC3's dependency table.
 - Q2 — **JSON handling.** Options: (a) an in-crate strict parser and encoder with no JSON dependency; (b) `serde` + `serde_json` with a custom visitor that rejects duplicates.
   Default: (a). The strict profile needs custom rules in any case (key charset, depth, `\u0000`, duplicates), and (a) adds no packages. If the dependency spec already brought a JSON crate into `Cargo.lock`, reuse it only if it can enforce every AC7 rule.
 - Q3 — **Base steps on an HTTP executor.** ADR 0011 and ADR 0025 make the base mandatory for every executor. Options:
@@ -274,7 +279,7 @@ Priority: 4
 
   Default: (a). This executor runs on the core host, not on a small device, and (a) is the option that does not narrow ADR 0008's "logged twice".
 - Q16 — **Test certificates.** Options:
-  - (a) committed DER certificate and key files generated once by a documented `openssl` command, test-only;
+  - (a) committed certificate and key files (PEM, as the root file of scope 6 is) generated once by a documented `openssl` command, test-only;
   - (b) generated at test time with `rcgen` (more dev-dependencies).
 
   Default: (a). It adds no dependency.
@@ -285,7 +290,7 @@ Priority: 4
   Default: (a). Changing any other function of `check-all.sh` is out of scope.
 - Q18 — **Crate and binary name.**
   Default: package and binary `portulan-executor-http`, in `executors/http/`, following ADR 0016's `core/` + `portulan-core` pattern.
-- Q19 — **Source of the base wire profile.** *(Answered by ADR 0036 for the profile itself.)* Its full text is `docs/protocol/executor-base.md`, written by SPEC-shell-executor, on which this spec depends. This crate implements that document and passes the cases of its bench that do not depend on a shell. An earlier version of this spec restated the profile from the proposed contract draft, which would have given two texts for one protocol.
+- Q19 — **Source of the base wire profile.** *(Answered by ADR 0036 for the profile itself.)* Its full text is `docs/protocol/executor-base.md`, written by SPEC-shell-executor, on which this spec depends. This crate implements that document. Its own tests cover the base rules (AC7 to AC11); no criterion runs the shell executor's bench against it. An earlier version of this spec restated the profile from the proposed contract draft, which would have given two texts for one protocol.
   Answer: given by ADR 0036 for the profile itself.
 - Q20 — **Several requests per collection** (the PBS draft lists up to four requests for one collection).
   Default: one request per capability. A module that needs several declares several capabilities.
