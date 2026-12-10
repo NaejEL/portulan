@@ -37,7 +37,7 @@
 - Text read from equipment is untrusted (ADR 0009, CLAUDE.md §6).
 - (Added 10 Dec 2026.) The core sends only a collection name and typed parameters; the executor's local policy maps the name to what it runs; an unknown name is refused (ADR 0017).
 - (Added 10 Dec 2026.) The first version also includes a backup-server collector and a NAS / NFS collector, so that it detects all four drifts of ADR 0002 (ADR 0018).
-- (Added 10 Dec 2026.) Every entity has a coverage degree, guests and services included, with the same four degrees as equipment (ADR 0019).
+- (Added 10 Dec 2026.) Every entity has a coverage degree, guests, services and networks included, with the same four degrees as equipment (ADR 0019).
 - (Added 10 Dec 2026.) A stale source (it answers, but its data is old) is a warning and still counts as answering; an entity's worst state is ordered unreachable > alert > warning > stale > unknown > information > nothing to report > fine (ADR 0020).
 
 ### 1.2 Proposed shape common to all three
@@ -66,7 +66,7 @@
 
 **Generated policy and refusals** follow ADR 0017 (this was "assumes C5.4 default (b)" before 10 Dec 2026): the core sends a collection name and typed parameters; the description lives in the executor's generated policy; anything else is refused with the contract refusal codes (contract §5.5). How the descriptions reach the policy is still open (contract C5.5, C5.31).
 
-**Coverage degree** (ADR 0019, added 10 Dec 2026). Proposed degrees for what these collectors describe, computed by the core (assumes contract C2.25 (a)): the firewall, the PVE node and the router are "module in read". A PVE guest known only from the hypervisor's API is either "module in read" or "seen from outside", depending on contract C2.54, which ADR 0019's examples do not settle. A gateway deduced from the PVE node's network configuration is "seen from outside" (contract C2.24, default changed 10 Dec 2026).
+**Coverage degree** (ADR 0019, added 10 Dec 2026). Proposed degrees for what these collectors describe, computed by the core (assumes contract C2.25 (a)): the firewall, the PVE node and the router are "module in read". A PVE guest known only from the hypervisor's API is either "module in read" or "seen from outside", depending on contract C2.54, which ADR 0019's examples do not settle. A gateway deduced from the PVE node's network configuration is "seen from outside" (contract C2.24, default changed 10 Dec 2026). VLANs seen on PVE bridges also get a degree now that ADR 0019 names networks; which one is contract C2.54.
 
 ---
 
@@ -921,11 +921,11 @@ Applied from `docs/drafts/review-of-drafts.md` and `docs/research/complements.md
 Applied against ADRs 0017–0021 and the shell-executor prototype (`prototypes/shell-executor/README.md`). Nothing here is decided beyond what those ADRs say; no question was deleted.
 
 1. Header: update note; ADR 0018's added targets (Proxmox Backup Server, OpenMediaVault including SnapRAID, NFS) named; this draft still details only OPNsense, Proxmox VE and OpenWrt.
-2. §1.1 Settled: ADR 0017 (named collections), ADR 0018 (backup-server and NAS / NFS collectors), ADR 0019 (coverage degree for every entity), ADR 0020 (stale source, worst-state order) added.
+2. §1.1 Settled: ADR 0017 (named collections), ADR 0018 (backup-server and NAS / NFS collectors), ADR 0019 (coverage degree for every entity, networks included as amended on 10 Dec 2026), ADR 0020 (stale source, worst-state order) added.
 3. §1.2, §2.5, §4.5: "assumes C5.4 default (b)" replaced by "follows ADR 0017". A coverage-degree paragraph added (ADR 0019), with guests seen through the hypervisor pointed at contract C2.54 and deduced entities at "seen from outside" (contract C2.24, default changed).
 4. **K18 answered by ADR 0018** (option (b)); KF-7 marked answered. §5.2 drift matrix updated to point at the added collectors.
 5. K1: ADR 0017 note (the pulling executor's policy holds URL and method). K5: prototype result added; the remaining blocker is a run on a real router and Dropbear. KF-10: ADR 0017 leaves module updates open. KF-17: ADR 0020's "stale" and the unknown index age.
 6. §4.1 and §4.7: prototype facts (OpenWrt 23.05.5 x86-64 rootfs, `awk` required, `jsonfilter` lenient, `timeout(1)` and `od` absent, unbounded stream input; the image runs unprivileged in a container; Dropbear not exercised).
 7. New questions K27 (meaning of the "NFS" target), K28 (drift 2 "no longer needs it" signal), K29 (SnapRAID parity and drift 3). New §10 listing what the ADR 0018 collectors must provide per drift, with research tasks and no vendor claims.
 8. Cross-reference table: K18 marked answered; rows for K27–K29, coverage of guests, stale sources.
-9. ADR 0019, ADR 0021: ADR 0021 (Rust `[patch]` / `[replace]` refused, yanked crates blocked at fetch) touches no question in this draft.
+9. ADR 0021 (Rust `[patch]` / `[replace]` refused, yanked crates blocked at fetch) touches no question in this draft.

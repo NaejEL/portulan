@@ -4,6 +4,7 @@
 - Written by a review agent on 9 December 2026. The reviewer did not write any of the drafts.
 - Reviewed: `docs/drafts/contract.md`, `docs/drafts/collectors-v1.md`, `docs/drafts/security-ai-and-widgets.md`, against `CLAUDE.md`, ADRs 0001–0016, `docs/open-questions.md`, `docs/glossary.md`, and the research files `docs/research/{factual-open-questions,complements,vocabulary-mapping,landscape}.md`.
 - Primary sources were fetched on 9 December 2026 (vendor source code at branch head, vendor documentation, standards, published API schemas). Nothing was tested on live equipment.
+- **Note (10 Dec 2026).** ADRs 0017–0021 were accepted after this review. In §4.3, question 4 (what the core sends for a collection) is **answered by ADR 0017** (option (b), name and typed parameters only) and question 17 (drift acceptance in v1) is **answered by ADR 0018** (option (b), backup-server and NAS / NFS collectors added). Review item D3 (coverage for all entity types) is now ADR 0019. The current ranked list of decisions still needed is `contract.md` §11; this review is otherwise left as written.
 
 ## 0. Summary for the maintainer
 

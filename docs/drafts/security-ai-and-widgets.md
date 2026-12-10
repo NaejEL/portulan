@@ -4,6 +4,7 @@
 - Date: 9 December 2026
 - Answers, as proposals only: open questions O14 and O6 (`docs/open-questions.md`).
 - Builds on: ADR 0002, 0004, 0005, 0006, 0008, 0009, 0011, 0012 (all Accepted). Where a proposal could rub against an Accepted ADR, it is flagged as a question, not resolved.
+- **Updated 10 December 2026** against ADRs 0017–0021 (Accepted 9 December 2026). Only ADR 0017 and ADR 0020 touch this draft; the additions are marked with that date. No question is answered by them; none was deleted.
 - External sources were read on 9 December 2026. Each is cited where it is used and listed in the references at the end. Where a source did not say something, the document says so, rather than filling the gap.
 
 Every "suggested default" below is a suggestion. Every numbered question (S1…, W1…) is for the maintainer.
@@ -16,7 +17,7 @@ Every "suggested default" below is a suggestion. Every numbered question (S1…,
 
 - The MCP server runs **in the product**, assists the user, and "can do only what the user has already decided" (ADR 0009).
 - Two modes: **manual** (each action confirmed, the default) and **auto** (turned on within a session, ends with it). In both, the ceiling is **the target's policy** (ADR 0009, ADR 0008).
-- The core never sends shell, only an **action name and typed parameters**; the list of permitted actions lives on the target (ADR 0008).
+- The core never sends shell, only an **action name and typed parameters**; the list of permitted actions lives on the target (ADR 0008). For collection too, the core sends only a collection name and typed parameters, and the target's local policy holds the command (ADR 0017, added 10 Dec 2026).
 - Clients, the MCP included, send **structured queries only**; the API is fixed and modules enrich its content through manifests, described by a **catalogue route** (ADR 0005).
 - Text read from equipment (names, logs, release notes) is untrusted (ADR 0009, `CLAUDE.md` §6).
 
@@ -227,6 +228,7 @@ Questions added after the review (9 Dec 2026). They record disagreements between
 - **S16.** Does the contract's `GET /entities/{id}` (which returns `name`) follow S1's "free text not returned by default", or does the MCP apply S1 only to its own tools while the API returns `name` by default? (a) the API follows S1; (b) only the MCP tools follow S1; (c) S1 is not adopted. Related to `contract.md` C2.44.
 - **S17.** In a provenance field, is a module named by its manifest id/name (as in this draft's example, `"dhcp-leases"`) or by `m:<digest prefix>` as `contract.md` §3 proposes to avoid impersonation? (a) digest reference only; (b) name plus digest; (c) name only. Related to `contract.md` §3 and C3.14.
 - **S18.** Entity identifier format in examples: this draft writes `ent_7f3a`, `contract.md` and `collectors-v1.md` write UUIDs (RFC 9562). `ent_7f3a` is illustrative only; is a prefixed format wanted at all? (a) UUIDs only; (b) a prefixed opaque format; (c) no requirement beyond "opaque".
+- **S19.** (Added 10 Dec 2026, from ADR 0020.) How is a discovered administration-page address rendered? (a) As a link only for `http` and `https`, any other scheme as plain text, labelled "discovered by <module>"; (b) as (a), and a discovered address becomes a link only after the user confirms it once; (c) any scheme the browser accepts. A declared address (the user's) wins (ADR 0020) and is not equipment text. Same question as `contract.md` C2.56.
 
 ---
 
@@ -240,6 +242,9 @@ Questions added after the review (9 Dec 2026). They record disagreements between
 - React front end; a human composes dashboards in the interface; customisation must not require a machine-only JSON/YAML page description (ADR 0012).
 - Portulan shows aggregated tools' data in its own interface, "**never through iframes**" (ADR 0002).
 - Supply-chain policy for npm (ADR 0013; O16 still open).
+- (Added 10 Dec 2026, ADR 0020.) "Every widget is configurable: each user chooses what each widget shows (for example which measures a hardware tile displays), not only where it sits and how large it is." Every service opens its own modal with, when known, "a link to its own administration page", whose address "is discovered by a module when it can, and can be declared or corrected by the user; the declared address wins". The "needs attention" block on Home is fixed and cannot be moved or removed. Several palettes, light and dark, Nord by default.
+
+Two consequences for this part (10 Dec 2026, not decisions). (1) Option A below (declarative widgets) must let each widget declare its user-configurable options, since ADR 0020 makes every widget configurable; that fits A's "the human composes declarative widgets with a UI". (2) The administration-page link is a link out to the service's own interface, not an embedding, so it does not touch ADR 0002's "never through iframes". But a *discovered* address is equipment-derived text: rendered as a link, it can carry a `javascript:` or `data:` URL or point at a look-alike host. See S19. Also, the fixed "needs attention" block is rendered by the core, which is the attribution measure below ("core alerts and drift findings are always rendered by the core") now fixed by ADR 0020 for Home.
 
 ### 2.2 Threat model
 
@@ -428,6 +433,7 @@ The same question is asked in more than one draft. Neither is deleted; answer th
 | Policy location for core-side executors | C5.5 | K22 | — |
 | Auto mode vs ADR 0009 | — | — | S3 |
 | hwmon millivolt channels / units | C2.27, C2.28, C2.48 | K23 | — |
+| Discovered administration-page address as a link (added 10 Dec 2026) | §2.13, C2.56 | — | S19 |
 
 `CF-n` = `contract.md` §9 finding n; `KF-n` = `collectors-v1.md` §8 finding n.
 
@@ -443,3 +449,13 @@ Applied from `docs/drafts/review-of-drafts.md`. Nothing here is decided; no deci
 6. New questions S13–S18 list both shapes for each disagreement, without choosing.
 7. S9: noted that it is not a choice between options but a possible recorded consequence (review §4.1).
 8. Added a cross-reference table of duplicated questions across the three drafts.
+
+## Changes (10 Dec 2026)
+
+Applied against ADRs 0017–0021. Nothing here is decided beyond what those ADRs say; no question was deleted, and none is answered by them.
+
+1. Header: update note.
+2. §1.1: ADR 0017 added (collections, like actions, are named; the target's policy holds the command).
+3. §2.1: ADR 0020 lines added (every widget configurable per user; service modal with an administration-page link, discovered or declared, declared wins; fixed "needs attention" block; palettes), with two consequences: widget modules must declare their configurable options; a discovered administration address is untrusted text.
+4. New question S19 (rendering a discovered administration address), the same as `contract.md` C2.56; cross-reference row added.
+5. ADRs 0018, 0019 and 0021 touch no point of this draft.
