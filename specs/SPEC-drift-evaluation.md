@@ -45,7 +45,7 @@ Priority: 11
   - `core/` holds `Cargo.toml` and `src/lib.rs` only.
   - There is no `modules/`, `schemas/`, `executors/` or `docs/modules.md`.
   - `tools/supply-chain/check-all.sh` `ac15` fails if the root build log contains the string `fixture`.
-  - Nothing stores collector outputs, declarations or findings yet. Scheduling and storage, the API and the front end are unwritten specs.
+  - Nothing stores collector outputs, declarations or findings yet. SPEC-collection-scheduling-and-storage proposes the storage of collector outputs and of source availability. No spec stores declarations, threshold overrides or findings, and no spec builds this spec's snapshot from the store or serves findings to SPEC-front-end-v1's "Versions & drift" page.
 - **Shared files and who owns them.**
   - `core/src/lib.rs`: created by SPEC-rust-supply-chain-safeguards and extended by SPEC-core-model-and-collector-output and SPEC-module-runtime. This spec adds one module declaration only.
   - `schemas/`: created by SPEC-core-model-and-collector-output. This spec adds one new file only.
@@ -230,7 +230,7 @@ Priority: 11
 ## Out of scope
 
 - Storing findings, their history and acknowledgement; notifications; the API, the catalogue route, SSE and MCP exposure of findings; the "Versions & drift" page and the "needs attention" block (ADR 0020).
-- Scheduling when evaluation runs, and building the snapshot from stored collector outputs (the unwritten scheduling-and-storage spec).
+- Scheduling when evaluation runs, and building the snapshot from stored collector outputs. SPEC-collection-scheduling-and-storage stores the outputs; the join is in no spec yet.
 - The user interfaces and storage for declarations, retired marks, mappings and threshold overrides. Here they are input data only.
 - Entity merging across sources (ADR 0006). The inventory lookup matches identifiers as given.
 - Any change to the collector modules. When a shared name of Q13 differs from what a collector spec ships, the difference is reported to that spec.
@@ -240,7 +240,7 @@ Priority: 11
 
 ## Risks
 
-- **This spec alone does not make the user see a drift.** ADR 0018 is met only once storage, scheduling, the API and the front end exist. Here, evaluation is proven on synthetic snapshots.
+- **This spec alone does not make the user see a drift.** ADR 0018 is met only once storage, scheduling, the API and the front end exist and are joined: something must build the snapshot from the store, run the evaluation, keep the findings and the user's declarations, and serve them. No spec in the queue does that. Here, evaluation is proven on synthetic snapshots.
 - **Four specs upstream are unbuilt.** AC21's name check fails until the collector modules declare the Q13 names. If the shipped names differ, either the rule file or the module changes. Each such change is a request to the owning spec, never a silent edit.
 - **ADR 0038 against "GC never ran"** (Q6). As decided, "never ran" reads as "not provided", so the 14-day rule says `unknown` for a datastore whose GC never ran. The ADR 0002 case 1 ("never configured") is still caught by the no-schedule rule. A scheduled GC that never ran is not caught.
 - **Weak identifiers.** Storage matching relies on a server address, and the fallback on a VM ID. Both are weak (ADR 0006). A wrong match gives a false "covered", which is the dangerous direction. Two backup servers holding the same VM ID give a match on either.
@@ -259,7 +259,7 @@ Priority: 11
 - Q3 — The operator list. ADR 0027 names "equal, contains, at least, at most, absent, and so on" and closes the list through ADR 0030.
   Default: `equal`, `one_of`, `contains`, `set_equal`, `at_least`, `at_most`, `less_than`, `more_than`, `absent`, `present`, `age_at_least` (now − timestamp ≥ duration), `due_within` (timestamp − now < duration, a past timestamp included), and `inventory_status_in` (Q10). `at_least` and `at_most` are inclusive, and `less_than` and `more_than` are strict. Adding an operator takes a contract change.
 - Q4 — What a subject may be.
-  Default:
+  Default: every point of the list below.
   - a measure (name and optional component);
   - a state;
   - a field of the scoped row;
@@ -278,7 +278,8 @@ Priority: 11
   Default: an override names a rule identifier, a parameter and a typed value, and applies globally to that rule. Per-entity thresholds (for example per datastore) are not in this version. Where overrides are stored is out of scope.
 - Q9 — Drift-4 thresholds. ADR 0027 sets none. Options: (a) warning at ≥ 70 %, alert at ≥ 90 %; (b) warning at ≥ 80 %, alert at ≥ 90 %; (c) a single warning at ≥ 80 %.
   Default: (a). It flags the maintainer's hand-found case at 72 % (founding brief §3, accepted on 8 December 2026). Both values can be changed (Q8).
-- Q10 — Drift 2 details that ADR 0027 leaves open. Default:
+- Q10 — Drift 2 details that ADR 0027 leaves open.
+  Default: every point of the list below.
   - **Dataset:** the effective exports, because "still open" is what is exported now. If they are not provided, the results are `unknown`. Configured exports are not judged.
   - **Lookup:** a client value is compared with `ip_address` identifiers (exact text) and `hostname` identifiers (ASCII case-insensitive, no short-name or FQDN guessing), across the snapshot's entities and the user's declared entities.
   - **Retired:** a user declaration on an entity.
@@ -300,7 +301,7 @@ Priority: 11
 - Q14 — Stale sources.
   Default: evaluated normally, because ADR 0020 says a stale source "still counts as answering". Each result carries the data's `collected_at` and a stale mark. The stale warning itself belongs to source availability, not to drift.
 - Q15 — The result model.
-  Default:
+  Default: every point of the list below.
   - a false condition gives `fine`, not `nothing_to_report`;
   - an item with no data for the rule gives no result;
   - an unknown result carries one reason from a closed list: `not_provided`, `source_unreachable`, `no_match_path`, `ratio_undefined`;
@@ -316,7 +317,7 @@ Priority: 11
 - Q20 — Declarations input.
   Default: a declaration targets an entity by an identifier (scheme and value), and a row by its dataset and key-field values. It carries a name and a typed value: a list of texts for declared clients, a boolean for retired or backed up, a row reference for a mapping. This is input data only, with no storage and no interface.
 - Q21 — Bounds.
-  Default:
+  Default: every point of the list below.
   - 256 KiB per rule file;
   - 256 rules per file;
   - condition depth 4;

@@ -39,8 +39,8 @@ Priority: 12
     - SPEC-core-model-and-collector-output lists "Database, HTTP API, SSE, MCP, front end" as out of scope;
     - SPEC-module-runtime states "There is no binary target";
     - SPEC-http-executor is an HTTP *client*.
-  - No spec introduces PostgreSQL.
-  - No spec covers the front end. Its npm safeguards are still open (O16).
+  - PostgreSQL is proposed by SPEC-collection-scheduling-and-storage, which is blocked on how a PostgreSQL server reaches the offline tests. That spec stores collected data; it has no table for accounts or sessions.
+  - The sign-in and first-run screens are in SPEC-front-end-v1 (its AC43), which calls the routes of this spec. The account-management screen is in no spec.
 - **Ownership of the shared files:**
   - **This spec introduces the core's HTTP server**: the first binary of `portulan-core`, under `core/src/http/` and `core/src/main.rs`. Later API specs (catalogue, query, SSE, MCP) build on it (Q1).
   - `core/Cargo.toml` and `core/src/lib.rs` belong to SPEC-rust-supply-chain-safeguards, which created them. SPEC-core-model-and-collector-output extends them first, and SPEC-module-runtime extends them too. This spec only adds module declarations and dependencies to them.
@@ -55,7 +55,7 @@ Priority: 12
 
 1. **Account store** (Q2).
    - An account holds a `username`, a password hash in PHC string format, and a creation timestamp (RFC 3339, UTC).
-   - The store is reached through an interface with one in-memory implementation in this spec. The PostgreSQL implementation belongs to the storage spec.
+   - The store is reached through an interface with one in-memory implementation in this spec. The PostgreSQL implementation is in no spec yet: it is a follow-up, to be written once SPEC-collection-scheduling-and-storage has brought PostgreSQL in (Q2).
    - Raw passwords and raw session tokens are never stored.
 2. **Username rules** (Q5): ASCII, lowercased on input, matching `^[a-z0-9][a-z0-9._-]{0,63}$` after lowercasing. Names are unique.
 3. **Password rules and hashing** (Q4, Q6):
@@ -82,6 +82,7 @@ Priority: 12
    - the limiter's memory is bounded.
 9. **HTTP layer** (Q1, Q3, Q14, Q15, Q16).
    - The routes are listed in AC10. Every other path under `/api/v1/` requires a valid session.
+   - **Mount point for the other API specs.** The HTTP layer lets Rust code register a handler for a path prefix under `/api/v1/`. A mounted handler is a function from (method, path, body bytes, username of the session) to (status, content type, body bytes). It is called only for a request that carries a valid session and has passed the request checks of this item. Its error bodies are its own. This spec mounts nothing in the shipped binary; AC24 tests the interface with a handler built by the test.
    - Request bodies are strict JSON with a size cap.
    - State-changing requests are checked for content type and `Origin`.
    - Errors are RFC 9457 problem details with a `code` extension member taken from a closed list.
@@ -206,14 +207,19 @@ Priority: 12
   - `docs/api/auth.md` exists. For every route of AC10 it gives the method, path, body, statuses and codes.
   - It also gives the cookie attributes, the session lifetimes, the rate limits, the first-run procedure (where the setup token appears), and the insecure-HTTP mode. For that mode it states that passwords and cookies then travel in clear on the network.
   - `README.md` has one sentence saying that the core has a login with local accounts.
+- [ ] AC24 — **Mounted handlers sit behind the session.** Test `mounted_handler_requires_session` passes. A handler built by the test is mounted at `/api/v1/example/`.
+  - Without a cookie, `GET /api/v1/example/x` returns `401` with code `auth.required`, and the handler is not called.
+  - With a valid session, the handler receives the method, the path, the body bytes and the session's username, and its status, content type and body are returned unchanged.
+  - A `POST` to it with a foreign `Origin`, a body over the cap or a wrong `Content-Type` is answered by the checks of AC16, and the handler is not called.
+  - A path under `/api/v1/` that no route and no mounted prefix matches still returns `404` with a session and `401` without.
 - [ ] AC23 — **Decisions untouched.** `git diff <base> --stat` shows no change to any of these: `CLAUDE.md`, `LICENSE`, `deny.toml`, `docs/adr/**`, `docs/drafts/**`, `docs/open-questions.md`, `docs/glossary.md`, `specs/**`.
 
 ## Out of scope
 
-- The front end, including the login page itself. The front-end spec, not yet written, calls these routes. Its npm safeguards are O16.
+- The front end, including the sign-in page itself. SPEC-front-end-v1 has the sign-in and first-run screens and calls these routes.
 - API and MCP tokens. ADR 0029 requires "tokens" in the first version; see Q18.
 - OIDC / SSO and identity-provider modules (ADR 0029: "later, as a module").
-- The PostgreSQL implementation of the store, and migrations (Q2).
+- The PostgreSQL implementation of the store, and migrations (Q2). No spec has it yet.
 - Roles and permissions between accounts (Q11).
 - Per-user preferences such as dashboards, widget options and palette (ADR 0020).
 - TLS termination by the core (Q9).
@@ -223,7 +229,7 @@ Priority: 12
 
 ## Risks
 
-- **Until the PostgreSQL store exists, accounts and sessions do not survive a restart** (Q2). Each restart reopens first-run setup. This matters if the binary is deployed before the storage spec lands.
+- **Until a PostgreSQL store for accounts exists, accounts and sessions do not survive a restart** (Q2). Each restart reopens first-run setup. No spec in the queue writes that store: the login is not usable in production before a follow-up spec does.
 - **Insecure-HTTP mode.** Passwords and session cookies cross the network in clear. With `Secure` set, which is the default, a browser on a plain `http://` LAN address other than `localhost` will not send the cookie back, so login appears to "not work" without TLS in front (Q9).
 - **Behind a reverse proxy, every client shares the proxy's address** (Q13). The per-address limit then throttles everyone at once, and an attacker can lock out legitimate users. `X-Forwarded-For` is ignored by default because it can be forged.
 - **Argon2id memory.** At the default 64 MiB per hash, concurrent logins can use hundreds of MiB on a small host. Argon2id is also slow in debug-mode tests.
@@ -231,7 +237,7 @@ Priority: 12
   - The HTTP server crate (Q1), `argon2` and its RustCrypto dependencies, and the CSPRNG crate (Q3) are estimated at 15 to 40 registry packages together.
   - `Cargo.lock` also lists dependencies used only on other platforms (for example `wasi` or `windows-*`), which `cargo vendor` fetches, so the lockfile count is higher than what is compiled.
   - The licence expressions are believed to be `MIT OR Apache-2.0` (UNVERIFIED). The audit decides.
-- **`ac1` of `check-all.sh` is amended by four specs.** Whichever lands later must include the dependencies of the others, or AC2 fails.
+- **`ac1` of `check-all.sh` is amended by several specs.** Whichever lands later must include the dependencies of the others, or AC2 fails.
 - **`ac15` of `check-all.sh` fails if the root build log contains the string `fixture`.** Tests and data paths must avoid that word.
 - **Loopback in `--network none`** is assumed bindable for AC20 (the probe already requires loopback-only). That is UNVERIFIED in this repository.
 - **The HTTP server choice shapes every later API spec, including SSE** (ADR 0013). Choosing badly now means rework later.
@@ -248,11 +254,11 @@ Priority: 12
 
   Default: this spec introduces the server, in `core/src/http/` with a binary `core/src/main.rs`, using (a). The Builder measures it under AC3, and stops and reports if it fails the audit or the ceiling. Whether it can stream SSE later is UNVERIFIED and is for the SSE spec to check. Reason: the fewest packages among the options that do not hand-write HTTP parsing (ADR 0013).
 - Q2 — Where are accounts and sessions stored, given that ADR 0013 says PostgreSQL and no spec introduces it yet? Options:
-  - (a) a store interface with an in-memory implementation here, and the PostgreSQL implementation in the storage spec;
+  - (a) a store interface with an in-memory implementation here, and the PostgreSQL implementation in a follow-up spec;
   - (b) bring PostgreSQL in here, which would also require a PostgreSQL server in the build image for offline tests;
   - (c) a file store.
 
-  Default: (a). A file store would be a second storage beside ADR 0013's PostgreSQL. Option (b) changes the build image, which SPEC-rust-supply-chain-corrections owns.
+  Default: (a). A file store would be a second storage beside ADR 0013's PostgreSQL. Option (b) needs a PostgreSQL server in the build image, which is the blocking question of SPEC-collection-scheduling-and-storage. The PostgreSQL implementation of this store is a follow-up spec that the main session puts to the maintainer.
 - Q3 — Source of randomness for salts, session tokens and the setup token. Options:
   - (a) the `getrandom` crate, which the RustCrypto stack can already pull in (UNVERIFIED);
   - (b) reading `/dev/urandom` with `std` only, with no package but Linux only;
@@ -305,7 +311,8 @@ Priority: 12
   - (c) only the first account can manage accounts, with no named role.
 
   Default: (a). Roles would be a requirement no decision states. The risk that any user can delete the others is recorded for the maintainer.
-- Q12 — Rate-limit thresholds. Default:
+- Q12 — Rate-limit thresholds.
+  Default: every point of the list below.
   - 5 failures per username and 20 per remote address, in a sliding 15-minute window;
   - `429` with `Retry-After`, with no permanent lockout, so that an attacker cannot lock out an account for good;
   - a success resets the per-username count.
@@ -316,7 +323,8 @@ Priority: 12
   - (b) trust `Forwarded` (RFC 7239) from a configured proxy address.
 
   Default: (a), with at most 10 000 tracked keys. When the bound is reached, the oldest key is dropped first. Option (b) can come with the deployment spec.
-- Q14 — Error shape. Default: RFC 9457 problem details with `type: "about:blank"` and a `code` extension taken from this closed list:
+- Q14 — Error shape.
+  Default: RFC 9457 problem details with `type: "about:blank"` and a `code` extension taken from this closed list:
   - `auth.required`, `auth.invalid_credentials`, `auth.rate_limited`;
   - `setup.invalid_token`, `setup.already_done`;
   - `username.invalid`, `password.too_short`, `password.too_long`;
@@ -324,25 +332,40 @@ Priority: 12
   - `request.malformed`, `request.too_large`, `request.unsupported_media_type`, `request.forbidden_origin`.
 
   The dotted style follows ADR 0036's codes, such as `protocol.malformed`.
-- Q15 — Request body cap and CSRF checks. Default:
+- Q15 — Request body cap and CSRF checks.
+  Default: every point of the list below.
   - 16 KiB per body;
   - `Content-Type: application/json` required on bodies;
   - on state-changing routes, an `Origin` header that is present must match the request's own scheme, host and port;
   - `SameSite=Strict` on the cookie.
 
   No CSRF token is used, which avoids adding state the front end must carry.
-- Q16 — Route prefix and paths. Default: the `/api/v1/` prefix proposed in `docs/drafts/contract.md`, with these routes:
+- Q16 — Route prefix and paths.
+  Default: the `/api/v1/` prefix proposed in `docs/drafts/contract.md`, with these routes:
   - `GET` and `POST /api/v1/setup`;
   - `GET`, `POST` and `DELETE /api/v1/session`;
   - `POST /api/v1/session/password`;
   - `GET` and `POST /api/v1/accounts`;
   - `DELETE /api/v1/accounts/{username}`.
 
-  The contract spec may later move them, and that is a breaking change.
-- Q17 — Ceiling on registry packages this spec may add to `Cargo.lock`, counting every platform. Default: 40. Above it, the Builder stops and reports, so that the maintainer chooses with measured figures, as he did for QuickJS (ADR 0030) and YAML (ADR 0031).
+  Request bodies, with exactly these members:
+  - `POST /api/v1/setup`: `setup_token`, `username`, `password`;
+  - `POST /api/v1/session`: `username`, `password`;
+  - `POST /api/v1/session/password`: `current_password`, `new_password`;
+  - `POST /api/v1/accounts`: `username`, `password`.
+
+  Response bodies:
+  - `GET /api/v1/setup`: `setup_required` (boolean) and `transport` (`"secure"` or `"insecure"`);
+  - `GET` and `POST /api/v1/session`, and the `201` of `POST /api/v1/setup`: `username`, `expires_at` and `transport`;
+  - `GET /api/v1/accounts`: `accounts`, a list of `{username, created_at}`.
+
+  A later API spec may move the routes, and that is a breaking change.
+- Q17 — Ceiling on registry packages this spec may add to `Cargo.lock`, counting every platform.
+  Default: 40. Above it, the Builder stops and reports, so that the maintainer chooses with measured figures, as he did for QuickJS (ADR 0030) and YAML (ADR 0031).
 - Q18 — API and MCP tokens. ADR 0029 says "sessions and tokens" for the first version, but no decision says who uses tokens or with which scopes. Options:
   - (a) a separate follow-up spec;
   - (b) include personal bearer tokens here, with no scopes.
 
   Default: (a). The main session should raise the follow-up with the maintainer, because the first version still needs it.
-- Q19 — Glossary. The terms `username`, session, setup token and the cookie name are new to the project. Default: the Builder leaves `docs/glossary.md` alone, and the main session puts these terms to the maintainer under ADR 0010.
+- Q19 — Glossary. The terms `username`, session, setup token and the cookie name are new to the project.
+  Default: the Builder leaves `docs/glossary.md` alone, and the main session puts these terms to the maintainer under ADR 0010.

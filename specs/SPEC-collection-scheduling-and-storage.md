@@ -1,6 +1,6 @@
 # SPEC — Collection scheduling, source availability and storage in the core
-Status: PROPOSED
-Blocking questions: Q1
+Status: BLOCKED
+Blocking questions: Q1, Q2
 Files scope: core/**, schemas/**, Cargo.toml, Cargo.lock, tools/supply-chain/check-all.sh, tools/supply-chain/Dockerfile, tools/supply-chain/container/run.sh, docs/modules.md, docs/collection-and-storage.md, docs/supply-chain.md, README.md
 Depends on: SPEC-core-model-and-collector-output, SPEC-module-runtime, SPEC-shell-executor, SPEC-http-executor, SPEC-rust-supply-chain-corrections
 Priority: 9
@@ -22,17 +22,18 @@ Priority: 9
   - **ADR 0008, ADR 0009, CLAUDE.md §6.** Text read from equipment is untrusted.
 - **The specs this one builds on, and what they leave to it:**
   - SPEC-core-model-and-collector-output defines the collector output document: entities with type, identifiers, coverage, measures, states, records, software items, `not_provided`, and links. It also defines the unit conversion, the ADR 0020 state ranking and `needs_attention`. Its Out of scope lists "Database", "Merging and linking algorithms, aggregation of coverage across modules, core-assigned entity ids", "Storing or querying states and records", and "source availability statuses".
-  - SPEC-module-runtime defines the manifest loader (with a closed key set), the `CollectionRunner` trait, the outcome list and `host.collect`. Its Out of scope lists "Running executors and scheduling collections. Wiring `CollectionRunner` to the executors and their policies. Where the parameter values of a scheduled collection come from. Storing outputs, availability states". Its manifest has **no cadence key**.
+  - SPEC-module-runtime defines the manifest loader (with a closed key set), the `CollectionRunner` trait, the outcome list and `host.collect`. Its Out of scope lists "Running executors and scheduling collections. Wiring `CollectionRunner` to the executors and their policies. Where the parameter values of a scheduled collection come from. Storing outputs, availability states". Its manifest defines the optional collection keys `interval` and `stale_after` and checks their form and bounds (its Q27 and AC38); it gives them no effect. This spec gives them their effect.
   - SPEC-shell-executor (`executors/shell/executor.sh`, stream mode on stdin/stdout) and SPEC-http-executor (binary `portulan-executor-http`, stdin/stdout, `error` codes `http.connect_failed`, `http.pin_mismatch`, `http.tls_failed`, field `http_status`, credential in `body.credential` per its Q10) are the executors this spec drives.
 - **Conflicts and gaps found by reading the specs:**
-  - SPEC-api-collectors-opnsense-pve-pbs Q16 puts "Collection cadences in the manifests" (60 s, 15 min, 6 h, once a day). No manifest key for a cadence exists in SPEC-module-runtime, whose loader refuses unknown keys (its AC7). The collector specs (priorities 6 to 8) are built before this spec (priority 9), so their manifests cannot carry a cadence until this spec adds the key (Q9, Q24).
+  - SPEC-api-collectors-opnsense-pve-pbs Q16 puts "Collection cadences in the manifests" (60 s, 15 min, 6 h, once a day). The collector specs are built before this spec. They write those cadences with the `interval` key that SPEC-module-runtime defines (Q9, Q24).
+  - **The name on the wire.** The `collection` member of a `collect` request is `<module>/<collection>`: the module's name, a slash, and the collection's name in the manifest. SPEC-policy-generation-and-enrolment names the policy's capabilities the same way (its Q7), because two modules on one target may declare the same collection name. A script's `host.collect(name, …)` gives the bare name of a collection of its own manifest, and the wiring of `CollectionRunner` adds the module's name.
   - SPEC-module-runtime's `Answer::Collected` carries no `http_status`. A 401 or 500 from an appliance would reach a script as ordinary text (Q6).
-  - No spec covers SSH transport to a remote executor, enrolment, the vault, or the process that hosts the core. The maintainer listed "la génération de la politique et l'enrôlement" and "la connexion" as separate specs (10 December 2026). This spec defines interfaces for them and uses only local child processes (Q11, Q13, Q22).
+  - No spec covers SSH transport to a remote executor or the vault. SPEC-policy-generation-and-enrolment proposes targets, enrolment and the generated policies, behind a store of its own, and nothing yet turns one of its targets into a source of this spec. SPEC-login-and-local-accounts proposes the core's binary and HTTP server, and does not start the scheduler. This spec defines interfaces and uses only local child processes (Q11, Q13, Q22). The joins are listed under Risks.
   - No PostgreSQL server exists in the build image (`tools/supply-chain/Dockerfile`: the `rust` image plus clippy and cargo-deny). Every storage criterion needs one, offline (Q1).
 - **Ownership of shared files** (sequential edits, through `Depends on`):
-  - `core/**` belongs to SPEC-core-model-and-collector-output first, then SPEC-module-runtime. This spec amends their code only where its Scope says: the manifest key `interval`, the optional `data_time` field, and the wiring of `CollectionRunner`.
+  - `core/**` belongs to SPEC-core-model-and-collector-output first, then SPEC-module-runtime. This spec amends their code only where its Scope says: the optional `data_time` field and the wiring of `CollectionRunner`. It does not change the manifest loader.
   - `schemas/**` belongs to SPEC-core-model-and-collector-output. This spec only adds the optional `data_time` field (Q8).
-  - `docs/modules.md` belongs to SPEC-module-runtime. This spec only adds the sections on the interval and `data_time`.
+  - `docs/modules.md` belongs to SPEC-module-runtime. This spec only adds what the scheduler does with `interval` and `stale_after`, and the section on `data_time`.
   - `tools/supply-chain/**` belongs to the supply-chain specs; SPEC-rust-supply-chain-corrections is the last of them. In `check-all.sh`, this spec changes only the dependency set that `ac1` asserts, as SPEC-core-model-and-collector-output, SPEC-module-runtime and SPEC-http-executor each did before it. `Dockerfile` and `container/run.sh` change only as the maintainer's answer to Q1 requires.
   - `Cargo.toml`, `Cargo.lock`, `docs/supply-chain.md` (dependency table) and `README.md` (one sentence each) are shared by every Rust spec.
 - **`ac15` of `check-all.sh` fails if the root build log contains the string `fixture`.** Test names and test paths of this spec avoid that word.
@@ -48,7 +49,7 @@ Priority: 9
    - an enabled flag.
 
    Creating and enabling sources is done through a Rust API. Routes and screens are out of scope.
-2. **Interval in the manifest** (Q9). This adds an optional `interval` key to every collection that is not `request_only`, with a grammar, a floor, a default, and a per-source override. It also adds an optional `stale_after` key (Q8). The loader's closed key set, its tests and `docs/modules.md` are amended to match.
+2. **Interval** (Q9). The scheduler reads the optional `interval` and `stale_after` keys of each collection, as SPEC-module-runtime's loader accepted them. This spec adds the default for a collection that declares no `interval`, and a per-source override with the same bounds. It does not change the loader or its tests.
 3. **Scheduler** (Q10). For every enabled source of a loaded, activated module, it runs each collection that is not `request_only`, at its interval. It runs against an injected clock and has a real-clock driver. Its rules:
    - no overlap per source × collection;
    - a missed tick is not queued;
@@ -57,7 +58,7 @@ Priority: 9
 4. **One run.** A run of a source × collection does the following:
    - opens one executor session through the launcher;
    - checks `hello` (contract version, required capability, policy state);
-   - sends `collect` with the collection name, the typed parameters and, for the `http` capability, the credential taken from a `CredentialProvider` (Q13);
+   - sends `collect` with the name `<module>/<collection>`, the typed parameters and, for the `http` capability, the credential taken from a `CredentialProvider` (Q13);
    - wires `CollectionRunner` to that same session for `host.collect`;
    - enforces the core deadline;
    - hands the answer to the module runtime;
@@ -209,14 +210,12 @@ Priority: 9
   - A module refused by the loader, or deactivated, opens no session.
   - A collection whose declared parameters the source does not supply opens no session and records `parameters_missing` / `error`.
   - Re-enabling the source schedules it again from the current instant.
-- [ ] AC20 — **Interval in the manifest.** Test `collection_interval_declared_and_bounded` passes.
-  - `interval` accepts `<positive integer><unit>`, with the unit one of `s`, `min`, `h` and `d`.
-  - `60s`, `15min`, `6h` and `1d` load.
-  - `0s`, `5s` (under the floor), `8d` (over the ceiling), `1.5h`, `60`, `60 s`, `1w` and `-1h` give `manifest_invalid`.
-  - `interval` on a `request_only` collection gives `collection_invalid`.
+- [ ] AC20 — **Interval: default and override.** Test `collection_interval_default_and_override` passes.
+  - A collection whose manifest declares `interval: 60s` is scheduled every 60 s.
   - A collection with no `interval` gets Q9's default.
-  - A per-source override under the floor is refused by the source API with `interval_invalid`, and the manifest value stays in force.
-  - The module-runtime test that asserts the closed key set is updated to include `interval` and `stale_after` and still passes.
+  - A per-source override within the bounds replaces the manifest value for that source only.
+  - A per-source override under the floor or over the ceiling of SPEC-module-runtime's Q27, or not in its grammar, is refused by the source API with `interval_invalid`, and the manifest value stays in force.
+  - `git diff <base>` changes no test of SPEC-module-runtime.
 - [ ] AC21 — **The `hello` check, and which executor runs** (ADR 0011, ADR 0036). Test `executor_hello_is_checked` passes.
   - A `hello` without `0.1` in `contract_versions` gives `executor_unsuitable` with code `contract_version`.
   - An `http` collection on an executor whose `capabilities` lacks `http` gives `executor_unsuitable` with code `capability_missing`.
@@ -224,12 +223,12 @@ Priority: 9
   - In each of these cases no `collect` is sent.
   - After a valid `hello`, the store holds, for that source, the executor `name`, `version`, `implementation` and policy `digest` from the `hello` body, and the read function returns them.
 - [ ] AC22 — **The core sends only a name and typed parameters** (ADR 0017). Test `core_sends_only_name_and_parameters` passes. The fake executor records every `collect` body.
-  - For a `base` collection, the body's keys are exactly those the base profile defines for the collection name and parameters, and the parameter values have their declared types (an integer as a JSON integer).
+  - For a `base` collection, the body's keys are exactly those the base profile defines for the collection name and parameters, the name is `<module>/<collection>`, and the parameter values have their declared types (an integer as a JSON integer).
   - For an `http` collection, the same keys plus `credential`.
   - No body contains a command, an argument list, a path or script text taken from the manifest.
 - [ ] AC23 — **Script requests share the run's session** (ADR 0032). Test `script_requests_reuse_the_run_session` passes.
   - A test module's script calls `host.collect` twice.
-  - The fake executor sees exactly one session: `hello` (when Q10 asks for one), then three `collect` requests in order.
+  - The fake executor sees exactly one session: `hello` (when Q10 asks for one), then three `collect` requests in order, each named `<module>/<collection>`.
   - The run ends `ok`.
 - [ ] AC24 — **A credential is never stored or logged** (ADR 0023). Test `credential_never_persisted` passes.
   - A `CredentialProvider` arranged by the test returns a sentinel string.
@@ -282,7 +281,7 @@ Priority: 9
 - [ ] AC37 — **Documentation.**
   - `docs/collection-and-storage.md` exists, in English, with the sections `## Sources`, `## Intervals`, `## Runs and outcomes`, `## Availability`, `## Stale data`, `## Storage`, `## History`, `## Merging` and `## Running the storage tests`.
   - Test `docs_list_every_status` passes. Every availability status, run outcome and the core's own codes appear in that document, and no other such code does.
-  - `docs/modules.md` documents `interval`, `stale_after` and `data_time`, and SPEC-module-runtime's `docs_list_every_code` still passes.
+  - `docs/modules.md` says what the scheduler does with `interval` and `stale_after`, documents `data_time`, and SPEC-module-runtime's `docs_list_every_code` still passes.
   - `docs/supply-chain.md` has the new dependency row (crate, version, licence, reason, resolved package list) and the test-server setup of Q1.
   - `README.md` has one sentence saying that `core/` schedules collections and stores their results in PostgreSQL.
 - [ ] AC38 — **Decisions untouched.** `git diff <base> --stat` shows no change to any of these:
@@ -295,10 +294,10 @@ Priority: 9
 ## Out of scope
 
 - The HTTP API, the catalogue route, structured queries (ADR 0005), server-sent events, the MCP and the front end.
-- SSH transport to remote executors, host-key pinning, enrolment, policy generation and delivery (ADR 0011, ADR 0025, ADR 0029). Only local child-process launchers are built here (Q11).
+- SSH transport to remote executors (in no spec yet). Host-key pinning, enrolment, policy generation and delivery (ADR 0011, ADR 0025, ADR 0029; SPEC-policy-generation-and-enrolment). Only local child-process launchers are built here (Q11).
 - The vault and credential storage (ADR 0002). Only the `CredentialProvider` interface is in scope (Q13).
-- The process that hosts the core, its configuration file and the interface login (Q22).
-- Drift-rule evaluation and findings (`docs/open-questions.md` O22), notifications, lag computation, and declared (user) values other than merge corrections.
+- The process that hosts the core, its configuration file and the interface login (Q22; SPEC-login-and-local-accounts).
+- Drift-rule evaluation and findings (SPEC-drift-evaluation), building that spec's snapshot from this store, notifications, lag computation, and declared (user) values other than merge corrections.
 - The time-series extension itself (Q2), retention and downsampling (Q15), and change history of states, records and software items (Q14).
 - Roles, network placement, ports, VLANs, deduced entities, and network-scoped IP identifiers.
 - Automatic un-merging when identifiers change.
@@ -308,14 +307,14 @@ Priority: 9
 
 - **The test server changes the build image** (Q1). Whatever way the server enters the container adds software outside crates.io to the supply chain (distribution packages or a second pinned image). The lockfile does not pin it, and `cargo-deny` does not audit it.
 - **PostgreSQL client dependency size is UNVERIFIED** (Q3). A client of the PostgreSQL wire protocol needs SCRAM-SHA-256 authentication, and the common crates build on an async runtime. The package count may be several times larger than QuickJS's 10.
-- **ADR 0013 asks for a time-series extension.** Storing series in a plain table until U10 is settled (Q2) is an incomplete implementation of ADR 0013, not a different store. The maintainer may read it as a departure and prefer to settle U10 first.
+- **ADR 0013 asks for a time-series extension.** Storing series in a plain table until U10 is settled (Q2 (a)) does less than ADR 0013 decides. That is why Q2 is blocking: only the maintainer can accept it, or settle U10 first.
+- **Nothing joins this spec to its neighbours yet.** No spec starts the scheduler in the core's binary, creates a source from an enrolled target (SPEC-policy-generation-and-enrolment), reaches a remote executor over SSH, implements the `CredentialProvider` with a vault, or builds the snapshot that SPEC-drift-evaluation evaluates. Until those exist, this spec is proven by its tests only.
 - **Merging is ADR-literal and irreversible without a correction.**
   - A cloned `/etc/machine-id` (VM templates) or a placeholder serial number merges two machines (contract draft C2.4, C2.5).
   - A strong identifier that matches two existing entities merges them (Q17).
   - Only a user correction undoes a merge, and no screen exists yet to make one.
 - **Weak merges depend on arrival order.** "Exactly one existing entity carries it" (Q16) can give different results when sources report in a different order.
 - **Unbounded growth** (Q15). Health collections at 60 s with several measures per entity, plus one run row per run, grow the database without limit. A small host can fill its disk.
-- **Priority order.** The collector specs (priorities 6 to 8) are built before this spec, without an `interval` key. Until they add one, every collection runs at the default interval (Q24). The upstream rate limits named in SPEC-application-modules may be hit.
 - **Session cost.** One session per run (Q10), with SSH later, means one SSH connection per run. That may load small devices at 60 s intervals.
 - **Real executors in core tests.** AC25 and AC26 rely on the shell executor's tools (`sh`, `awk`, …) being present in the build image, and on the http executor binary being built before `cargo test` runs (`container/run.sh` runs `cargo build --workspace` first). Both are UNVERIFIED for the pinned image.
 - **Timing criteria** (AC34) can be flaky in a loaded container. Widening their margins is the maintainer's call, not the Builder's.
@@ -333,22 +332,25 @@ Priority: 9
   - (a) no extension in this spec: series in a plain PostgreSQL table indexed by entity, name, component and time, in the same database, laid out so that the extension can take it over later;
   - (b) wait for U10 and adopt the extension now.
 
-  Default: (a). The extension's licence against AGPL-3.0 is Unverified (U10), and the TimescaleDB packages come from a source outside the distribution (UNVERIFIED). ADR 0013's requirement is recorded under Risks, not dropped.
+  **Blocking.** ADR 0013 decides "through a time-series extension", and names none. (a) does less than the ADR; (b) needs U10 settled (the extension's licence against AGPL-3.0, and where its packages come from: the TimescaleDB packages come from a source outside the distribution, UNVERIFIED). Only the maintainer can choose. The criteria below are written for (a): no criterion needs an extension.
 - Q3 — **PostgreSQL client crate and concurrency model.** Options:
   - (a) `postgres` (the synchronous client, built on `tokio-postgres`), with scheduler concurrency on standard-library threads and no async runtime exposed in the core;
   - (b) `tokio-postgres` with `tokio` used directly;
   - (c) `sqlx`.
 
   Default: (a). Its package count is UNVERIFIED. The Builder measures it in the pinned image, lists every package in `docs/supply-chain.md`, and stops and reports if it adds more than 60 packages or needs a `deny.toml` exception. The threshold is this spec's proposal, not a decision. Only Unix-socket and plain loopback connections are tested. TLS to a remote PostgreSQL waits for its own decision.
-- Q4 — **What is a source, and at what granularity is availability kept?** (contract draft C2.34). Default:
+- Q4 — **What is a source, and at what granularity is availability kept?** (contract draft C2.34).
+  Default: every point of the list below.
   - a source is one module × one target, with one launcher;
   - availability is kept per source × collection, and derived per source and per module (Q5);
   - one unreachable target never marks another source unavailable.
-- Q5 — **Availability statuses and their derivation** (contract draft C2.35). Default:
+- Q5 — **Availability statuses and their derivation** (contract draft C2.35).
+  Default: every point of the list below.
   - per source × collection: `pending` (never run), `available`, `stale`, `unreachable`, `refused`, `error` and `disabled`;
   - per source: `disabled` if the source is disabled; `pending` if every collection is pending; `available` if every collection that has run is `available`; `stale` if the worst among them is `stale`; `unreachable` if every collection that has run is `unreachable`; otherwise `degraded`;
   - per module (ADR 0002's registry): its listing state (`loaded` or `refused`, from SPEC-module-runtime), its activation (`active` or `inactive`), and the worst of its sources' display states by ADR 0020's order.
-- Q6 — **Run outcomes, and their mapping to statuses.** The outcomes are a closed list. Default:
+- Q6 — **Run outcomes, and their mapping to statuses.** The outcomes are a closed list.
+  Default: every point of the list below.
   - `ok` → `available` (or `stale`, Q8);
   - `launch_failed`, `session_closed`, `core_deadline` → `unreachable`;
   - `executor_error` with code `http.connect_failed` → `unreachable`;
@@ -362,7 +364,8 @@ Priority: 9
   - `module_outcome`, with the SPEC-module-runtime outcome as its code (any outcome other than `ok`) → `error`.
 
   Codes are stored only if they match `[a-z][a-z0-9_.]{0,63}`. No free text from an answer is stored.
-- Q7 — **Mapping statuses onto ADR 0020's display states** (contract draft C2.52; only unreachable, stale and pin mismatch are settled by ADRs). Default:
+- Q7 — **Mapping statuses onto ADR 0020's display states** (contract draft C2.52; only unreachable, stale and pin mismatch are settled by ADRs).
+  Default: every point of the list below.
   - `unreachable` → unreachable;
   - `stale` → stale;
   - `refused` from `http.pin_mismatch` → alert (ADR 0029);
@@ -375,15 +378,10 @@ Priority: 9
   - (c) no stale detection yet.
 
   Default: (a). It is one optional field and one optional key, names nothing from any service, and needs no per-entity rule. `schemas/collector-output.schema.json` gains the optional field. Without either, a collection is never stale. The age of the last successful read of a source that stops answering is a different thing: it is shown with `unreachable`, never as `stale`.
-- Q9 — **Interval key.** The term follows open-source usage ("interval" in common monitoring tools, UNVERIFIED as the most common term) over "cadence", which the drafts use. Default:
-  - key `interval` on each collection that is not `request_only`;
-  - grammar `<positive integer><unit>`, with the units `s`, `min`, `h` and `d` taken from the closed UCUM list of SPEC-core-model-and-collector-output;
-  - floor 10 s and ceiling 7 d;
-  - default 15 min when absent (the drafts' inventory cadence);
-  - a per source × collection override, stored, with the same bounds and no screen.
-
-  The floor follows `collectors-v1.md` K12 ("so a router is not polled every second"). Its value is this spec's proposal.
-- Q10 — **Scheduling rules.** Default:
+- Q9 — **Interval.** The key, its grammar and its bounds (10 s to 7 d) are those of SPEC-module-runtime's Q27.
+  Default: 15 min for a collection that declares no `interval` (the drafts' inventory cadence), and a per source × collection override, stored, with the same grammar and bounds and no screen.
+- Q10 — **Scheduling rules.**
+  Default: every point of the list below.
   - the first run happens when the source is enabled, then at T0 + k × interval;
   - at most one run in flight per source × collection, and a tick that falls during a run is dropped, not queued;
   - no retry and no backoff: the next tick is the retry;
@@ -391,16 +389,21 @@ Priority: 9
   - one session per run, which starts with `hello` and is also used for the script's `host.collect` requests;
   - a core deadline of 60 s per `collect` answer and 300 s per run, enforced by closing the session and ending the child process (ADR 0036 §10);
   - `collected_at` is the core's clock at the moment the answer to the collection's own request arrives.
-- Q11 — **Launchers.** Default: only a local child-process launcher in this spec, with command, arguments, working directory and environment fixed by the source's configuration and an empty environment by default. SSH launchers, with host-key pinning (ADR 0011, ADR 0029), belong to the enrolment specification. Until then, only executors on the core's host are reachable in production: the http executor (ADR 0023) and a local shell executor.
-- Q12 — **Parameters of scheduled collections** (left open by SPEC-module-runtime). Default: each source stores values by parameter name, checked against the collection's typed declaration when they are saved (`parameters_invalid`) and again before each run. Missing values give `parameters_missing` (AC19). Where they come from at enrolment (for example the PBS `{node}`) is the enrolment specification's matter.
-- Q13 — **Credentials.** Default: a `CredentialProvider` interface that returns the credential of a source for one request, in the shape of SPEC-http-executor Q10 (a). It is called only for `http` collections, its value is held for the duration of the request, and it is never stored, logged or included in a code (AC24). The vault implementation is out of scope, and tests use an arranged provider.
+- Q11 — **Launchers.**
+  Default: only a local child-process launcher in this spec, with command, arguments, working directory and environment fixed by the source's configuration and an empty environment by default. SSH launchers, with host-key pinning (ADR 0011, ADR 0029), belong to the enrolment specification. Until then, only executors on the core's host are reachable in production: the http executor (ADR 0023) and a local shell executor.
+- Q12 — **Parameters of scheduled collections** (left open by SPEC-module-runtime).
+  Default: each source stores values by parameter name, checked against the collection's typed declaration when they are saved (`parameters_invalid`) and again before each run. Missing values give `parameters_missing` (AC19). Where they come from at enrolment (for example the PBS `{node}`) is the enrolment specification's matter.
+- Q13 — **Credentials.**
+  Default: a `CredentialProvider` interface that returns the credential of a source for one request, in the shape of SPEC-http-executor Q10 (a). It is called only for `http` collections, its value is held for the duration of the request, and it is never stored, logged or included in a code (AC24). The vault implementation is out of scope, and tests use an arranged provider.
 - Q14 — **How much history?** The ADRs require series for measures (ADR 0012, ADR 0013, ADR 0014) and the last known state with its age (ADR 0020). None requires the change history of states, records or software items (contract draft C2.12 suggests keeping it). Options:
   - (a) measures as full series, everything else latest only, with `observed_at`, plus the history of runs;
   - (b) also keep every change of states, records and software items, with validity times.
 
   Default: (a), the least the ADRs require. (b) can be added without changing the write rules.
-- Q15 — **Retention.** Default: nothing is deleted in this spec, neither series nor runs. A retention and downsampling policy is a later decision, recorded under Risks.
-- Q16 — **What "no ambiguity" means for weak identifiers** (contract draft C2.6). Default: draft option (a), the one that follows ADR 0006 as written. An incoming entity merges on a weak identifier only if both hold:
+- Q15 — **Retention.**
+  Default: nothing is deleted in this spec, neither series nor runs. A retention and downsampling policy is a later decision, recorded under Risks.
+- Q16 — **What "no ambiguity" means for weak identifiers** (contract draft C2.6).
+  Default: draft option (a), the one that follows ADR 0006 as written. An incoming entity merges on a weak identifier only if both hold:
   - exactly one existing entity of the same type carries that scheme and value;
   - no strong identifier of the same scheme conflicts between them.
 
@@ -410,17 +413,20 @@ Priority: 9
   - (b) refuse and flag a conflict for the user. This narrows ADR 0006 and would need a superseding ADR.
 
   Default: (a), with the risk recorded.
-- Q18 — **Recognising an entity across runs, including entities with no identifier.** Default:
+- Q18 — **Recognising an entity across runs, including entities with no identifier.**
+  Default: every point of the list below.
   - an entity with identifiers is matched through merging (Q16, Q17), so the same identifiers give the same entity;
   - an entity with no identifier is matched within its own source × collection by type and document `key`, otherwise by type and the exact name text;
   - an entity with no identifier, no key and no name gets a new entity on each run, and the previous such entities of that source × collection are marked absent (Q21).
-- Q19 — **User corrections** ("the user only corrects them", ADR 0006). Default: in scope at the store level only. `same_as` and `not_same_as` between two entity ids are stored and win over automatic merging (contract draft §2.2). Making them through a screen or route is out of scope.
-- Q20 — **Coverage of a merged entity** (left out of scope by SPEC-core-model-and-collector-output Q11). Default: each source's declared degree is kept, and the entity's degree is the highest of them in the order declared < seen from outside < module in read < module with roles.
-- Q21 — **An entity a successful run no longer reports.** Default: it stays stored, marked absent for that source since that run, with its last observations readable. It is never deleted automatically. A failed run marks nothing absent.
-- Q22 — **The hosting process.** Default: no `serve` subcommand and no configuration file in this spec. The scheduler is a library component with a real-clock driver (AC34). The process that hosts it, together with the API and the interface login, comes with the specification that adds the API.
-- Q23 — **Vocabulary.** Default: no change to `docs/glossary.md` (decision files are untouched, AC38). The new terms are listed in `docs/collection-and-storage.md` as proposed, with their candidate source, for the maintainer to settle under ADR 0010.
-- Q24 — **Intervals of modules built before this spec.** SPEC-api-collectors-opnsense-pve-pbs Q16 expects cadences in manifests that its loader cannot yet accept. Options:
-  - (a) the key is optional with a default (Q9), and each collector spec adds its intervals in its own files afterwards;
-  - (b) give this spec a priority before the collector specs.
-
-  Default: (a). This spec touches no file under `modules/**`. The main session should tell the collector specs' owners, or reorder priorities if the maintainer prefers (b).
+- Q19 — **User corrections** ("the user only corrects them", ADR 0006).
+  Default: in scope at the store level only. `same_as` and `not_same_as` between two entity ids are stored and win over automatic merging (contract draft §2.2). Making them through a screen or route is out of scope.
+- Q20 — **Coverage of a merged entity** (left out of scope by SPEC-core-model-and-collector-output Q11).
+  Default: each source's declared degree is kept, and the entity's degree is the highest of them in the order declared < seen from outside < module in read < module with roles.
+- Q21 — **An entity a successful run no longer reports.**
+  Default: it stays stored, marked absent for that source since that run, with its last observations readable. It is never deleted automatically. A failed run marks nothing absent.
+- Q22 — **The hosting process.**
+  Default: no `serve` subcommand and no configuration file in this spec. The scheduler is a library component with a real-clock driver (AC34). SPEC-login-and-local-accounts proposes the core's binary; starting the scheduler in it is in no spec yet.
+- Q23 — **Vocabulary.**
+  Default: no change to `docs/glossary.md` (decision files are untouched, AC38). The new terms are listed in `docs/collection-and-storage.md` as proposed, with their candidate source, for the maintainer to settle under ADR 0010.
+- Q24 — **Intervals of modules built before this spec.**
+  Answer: SPEC-module-runtime defines the `interval` key (its Q27), so the collector modules built before this spec already declare their intervals. This spec touches no file under `modules/**`.
