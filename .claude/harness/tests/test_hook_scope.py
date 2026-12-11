@@ -122,6 +122,7 @@ class HooksTest(helpers.TempDirCase):
     def test_hp01_hp02_inside_the_perimeter_and_the_admitted_paths(self):
         """HP-01, HP-02, CA-30: perimeter files, .harness/runs/**, the spec, outside-root paths and Windows variants pass."""
         for path in ("src/a.py", "tests/sub/b.py", ".harness/runs/x.md", "specs/SPEC-a.md",
+                     ".harness/tmp/exp/extra/src/lib.rs",       # issue #34: the scratch folder is no drift
                      str(self.work / "src" / "c.py"), "src\\d.py", "/elsewhere/else.py", "C:\\elsewhere\\x.py"):
             self.assertEqual(self.edit(path).returncode, 0, path)
 

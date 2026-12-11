@@ -28,7 +28,7 @@ def out(test, res, code=0):
 
 class ListTest(helpers.TempDirCase):
     def test_fq02_fq03_the_statuses_and_the_errors(self):
-        """FQ-02, FQ-03, FQ-04, CA-21: merged, delivered, in progress (stale = interrupted), blocked, ready, proposed;
+        """FQ-02, FQ-03, FQ-04, CA-21: merged, delivered, in progress (a stale run is interrupted: proposed again), blocked, ready, proposed;
         a cycle and an unknown dependency are errors that make the specs ineligible."""
         work, _ = phase4.project(self.tmp, {
             "SPEC-merged.md": phase4.spec_text("LIVREE", "Merged"),
@@ -53,7 +53,8 @@ class ListTest(helpers.TempDirCase):
         self.assertEqual(rows["SPEC-merged.md"]["status"], queue_mod.MERGED)
         self.assertEqual(rows["SPEC-delivered.md"]["status"], queue_mod.DELIVERED)
         self.assertEqual((rows["SPEC-running.md"]["status"], rows["SPEC-running.md"]["interrupted"]),
-                         (queue_mod.IN_PROGRESS, True))
+                         (queue_mod.PROPOSED, True))           # issue #33: a dead run frees its spec
+        self.assertTrue(queue_mod.eligible(rows["SPEC-running.md"]))
         self.assertEqual(rows["SPEC-blocked.md"]["status"], queue_mod.BLOCKED)
         self.assertEqual(rows["SPEC-ready.md"]["status"], queue_mod.READY)
         self.assertEqual(rows["SPEC-proposed.md"]["status"], queue_mod.PROPOSED)
@@ -66,6 +67,27 @@ class ListTest(helpers.TempDirCase):
         self.assertFalse(queue_mod.eligible(rows["SPEC-unknown-dep.md"]))
         self.assertTrue(queue_mod.eligible(rows["SPEC-proposed.md"]))
         self.assertTrue(queue_mod.eligible(rows["SPEC-ready.md"]))
+
+    def test_issue33_a_live_run_is_in_progress_and_close_ends_a_dead_one(self):
+        """Issue #33: a recent running run keeps its spec in progress; `factory-run close` marks it failed,
+        journals why, removes its scope marker and frees the spec; closing an ended run changes nothing."""
+        work, _ = phase4.project(self.tmp, {"SPEC-live.md": phase4.spec_text("APPROUVEE", "Live")})
+        run = runs.create(work, "factory-run", {"status": "running", "spec": "specs/SPEC-live.md", "root": str(work)})
+        from hcore import scope
+        scope.activate(work, "factory-run", run.relative_to(work).as_posix(), "s1")
+        rows = {r["file"]: r for r in queue_mod.scan(Runner(cwd=str(work)), work, "main")["specs"]}
+        self.assertEqual(rows["SPEC-live.md"]["status"], queue_mod.IN_PROGRESS)
+        res = helpers.harness(["factory-run", "close", "--run", str(run), "--root", str(work), "--reason", "killed"], work)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(json.loads(res.stdout)["closed"], True)
+        self.assertEqual(runs.load_state(run)["status"], "failed")
+        self.assertIn('"event": "closed"', run.read_text(encoding="utf-8"))
+        self.assertFalse((work / ".harness" / "runs" / "active" / "s1.json").exists())
+        rows = {r["file"]: r for r in queue_mod.scan(Runner(cwd=str(work)), work, "main")["specs"]}
+        self.assertTrue(queue_mod.eligible(rows["SPEC-live.md"]))
+        again = helpers.harness(["factory-run", "close", "--run", str(run), "--root", str(work)], work)
+        self.assertEqual({k: v for k, v in json.loads(again.stdout).items() if k != "run"},
+                         {"status": "failed", "closed": False})
 
     def test_fq02_an_approved_cycle_with_a_delivery_condition_is_verified_not_eligible(self):
         """Issue #10: `Delivered when:` keeps the spec approved after a successful cycle: verified, never re-run."""
