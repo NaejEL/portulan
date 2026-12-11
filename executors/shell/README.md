@@ -40,7 +40,7 @@ The first output line is the `hello`; the second is a `collected` answer with th
 
 ## Required tools
 
-On the target: `sh`, `awk` (byte-oriented under `LC_ALL=C`; it needs `sprintf("%c")`, `ENVIRON`, `split`, `match`, recursion, `substr` and `length` by byte), `tr`, `head -c`, `wc -c`, `cat`, `grep -E`, `mktemp -d`, `date -u`, `uname`, `printf`, `mv`, `rm`, `sleep` and `kill` (the deadline mechanism uses a background `sleep` that is killed when the command ends, and a `kill -9` of the command at the deadline), and a writable `/tmp`.
+On the target: `sh`, `awk` (byte-oriented under `LC_ALL=C`; it needs `sprintf("%c")`, `ENVIRON`, `split`, `match`, recursion, `substr` and `length` by byte), `tr`, `head -c`, `wc -c`, `dd` (stream mode only: it reads the input in blocks), `cat`, `grep -E`, `mktemp -d`, `date -u`, `uname`, `printf`, `mv`, `rm`, `sleep` and `kill` (the deadline mechanism uses a background `sleep` that is killed when the command ends, and a `kill -9` of the command at the deadline), and a writable `/tmp`.
 
 Optional: `sha256sum` (the digest in `hello`; without it the digest is `null`), `timeout` (not used: the deadline does not depend on it).
 

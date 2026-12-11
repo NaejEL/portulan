@@ -37,7 +37,9 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] || usage
       case $2 in ''|*[!0-9]*) usage ;; esac
       [ ${#2} -le 9 ] || usage
-      MAXREQ=$2; shift 2 ;;
+      MAXREQ=$2; shift 2
+      # leading zeros would make $((MAXREQ + 1)) read the value as octal
+      while :; do case $MAXREQ in 0?*) MAXREQ=${MAXREQ#0} ;; *) break ;; esac; done ;;
     --once) ONCE=1; shift ;;
     *) usage ;;
   esac
@@ -287,7 +289,7 @@ END {
   ws(); if (i <= n) exit 2
 }
 '
-# Shape of a policy (EB-55): every path of the flattened policy must be a known key with the
+# Shape of a policy (EB-57): every path of the flattened policy must be a known key with the
 # expected kind. Exit 3 if not.
 AWK_SHAPE='
 BEGIN { FS = "\t" }
@@ -462,7 +464,7 @@ fail() { # CODE
   log_line error "\"$1\""
 }
 
-log_line() { # OUTCOME CODE_JSON   (EB-63 to EB-65: a failure to write is silent)
+log_line() { # OUTCOME CODE_JSON   (EB-67: a failure to write is silent)
   [ -n "$LOGP" ] || return 0
   if [ -f "$LOGP" ]; then
     _sz=$(wc -c <"$LOGP" 2>/dev/null)
@@ -505,11 +507,11 @@ load_policy() {
   fi
   if tr '\000' '\001' <"$POL" >"$T/pol.raw" 2>/dev/null && awk "$AWK_FLAT" "$T/pol.raw" >"$PF" 2>/dev/null \
      && awk "$AWK_SHAPE" "$PF" >/dev/null 2>&1; then :; else POLSTATE=invalid; return; fi
-  _pv=; _post=; _plog=; _cap=; _tmo=; _lmax=; _lkeep=
+  _pv=; _post=; _hpost=; _plog=; _cap=; _tmo=; _lmax=; _lkeep=
   while IFS=$TAB read -r _p _k _v; do
     case $_p in
       policy_version) _pv=$_v ;;
-      posture) _post=$_v ;;
+      posture) _post=$_v; _hpost=1 ;;
       log.path) _plog=$_v ;;
       log.max_bytes) _lmax=$_v ;;
       log.keep) _lkeep=$_v ;;
@@ -522,8 +524,8 @@ load_policy() {
   if [ -n "$_tmo" ]; then digits "$_tmo" 1 3600 && TMO=$_tmo || { POLSTATE=invalid; return; }; fi
   if [ -n "$_lmax" ]; then digits "$_lmax" 1 1073741824 && LOGMAX=$_lmax || { POLSTATE=invalid; return; }; fi
   if [ -n "$_lkeep" ]; then digits "$_lkeep" 0 9 && LOGKEEP=$_lkeep || { POLSTATE=invalid; return; }; fi
-  if [ -n "$_post" ]; then
-    case $_post in *[!a-z_]*) POLSTATE=invalid; return ;; esac
+  if [ -n "$_hpost" ]; then
+    case $_post in ''|*[!a-z_]*) POLSTATE=invalid; return ;; esac
     [ ${#_post} -le 32 ] || { POLSTATE=invalid; return; }
     POSTURE="\"$_post\""
   fi
@@ -575,7 +577,7 @@ emit_items() { # extractor in EXK EXN EXS EXSK EXKEY ; reads $T/raw ; PATHV empt
 }
 
 # run_step ARGV... : runs the argv with its output capped to LIM bytes into $T/raw and a
-# deadline of TMO seconds on the direct child (EB-52), without timeout(1).
+# deadline of TMO seconds on the direct child (EB-54), without timeout(1).
 run_step() {
   rm -f "$T/rc" "$T/cpid" "$T/to"
   ( ( ( exec "$@" ) </dev/null 2>/dev/null & echo $! >"$T/cpid"; wait $!; echo $? >"$T/rc" ) \
@@ -701,7 +703,7 @@ handle() { # one request line
     collect) ;;
     *) refuse protocol.malformed; return ;;
   esac
-  if [ "$POLSTATE" != ok ]; then fail executor.policy_unavailable; return; fi    # EB-58
+  if [ "$POLSTATE" != ok ]; then fail executor.policy_unavailable; return; fi    # EB-60
   if [ "$R_CK" = s ] && valid_name "$R_C" 128; then CAPN="\"$R_C\""; else refuse protocol.malformed; return; fi
   CNAME=$R_C awk "$AWK_CAP" "$PF" >"$T/cap.out" 2>/dev/null
   read -r _st <"$T/cap.out"
