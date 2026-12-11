@@ -245,6 +245,7 @@ Priority: 2
   - an entity may carry a document-local `key` matching `[a-z0-9][a-z0-9_.-]{0,63}`; two entities with the same key are rejected;
   - a link is `{type, from, to}`; `type` matches `[a-z][a-z0-9_]*`; `from` and `to` are keys of entities of the same document;
   - a link naming a key no entity carries, a link from an entity to itself, and the same link given twice are rejected.
+- [ ] AC26 — **A permanent guard: no product or protocol name in the core** (ADR 0002 "The core knows no service", ADR 0030; Q30). `tools/supply-chain/check-all.sh` gains one line, ID `CORE-AC1`, run on every build from now on. It fails when `grep -rniwE` finds, in `core/src` or `core/migrations` (each when it exists), any of: `opnsense`, `proxmox`, `pve`, `pbs`, `openwrt`, `openmediavault`, `omv`, `snapraid`, `smartctl`, `netflow`, `ipfix`, `syslog`, `filterlog`, `lidarr`, `navidrome`, `slskd`, `endoflife`, `pveapitoken`, `pbsapitoken`, and it prints each match. The list lives in `check-all.sh` only, never in the core. A test of the guard itself creates a temporary file under `core/src` containing `opnsense` in a copy of the tree, and asserts that `CORE-AC1` fails there; it uses no word `fixture`. `docs/supply-chain.md` lists the line and says that adding a product to the list needs no decision, removing one does.
 - [ ] AC22 — **Decisions untouched.** `git diff <base> --stat` shows no change to any of these: `CLAUDE.md`, `LICENSE`, `docs/adr/**`, `docs/drafts/**`, `docs/open-questions.md`, `docs/glossary.md`, `specs/SPEC-rust-supply-chain-*.md`, `deny.toml`.
 
 ## Out of scope
@@ -401,3 +402,5 @@ Priority: 2
 - Q27 — Wire shape of states, records and links.
 
   Default: as AC15, AC24 and AC25 state. States and records are nested in their entity, like measures. Links sit at the top level of the document and refer to entities by a document-local `key`, which the module writes (it is not text from equipment, so it is not wrapped).
+- Q30 — Should every build check that no product or protocol name appears in the core?
+  Answer: yes, a permanent guard in `check-all.sh` (AC26), decided by the maintainer on 11 December 2026 ("Oui, ajoute-le"), after he asked: "Et on est d'accord qu'il y a rien de spécifique dans le cœur ?".

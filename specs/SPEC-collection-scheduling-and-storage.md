@@ -25,7 +25,7 @@ Priority: 9
   - SPEC-module-runtime defines the manifest loader (with a closed key set), the `CollectionRunner` trait, the outcome list and `host.collect`. Its Out of scope lists "Running executors and scheduling collections. Wiring `CollectionRunner` to the executors and their policies. Where the parameter values of a scheduled collection come from. Storing outputs, availability states". Its manifest defines the optional collection keys `interval` and `stale_after` and checks their form and bounds (its Q27 and AC38); it gives them no effect. This spec gives them their effect.
   - SPEC-shell-executor (`executors/shell/executor.sh`, stream mode on stdin/stdout) and SPEC-http-executor (binary `portulan-executor-http`, stdin/stdout, `error` codes `http.connect_failed`, `http.pin_mismatch`, `http.tls_failed`, field `http_status`, credential in `body.credential` per its Q10) are the executors this spec drives.
 - **Conflicts and gaps found by reading the specs:**
-  - SPEC-api-collectors-opnsense-pve-pbs Q16 puts "Collection cadences in the manifests" (60 s, 15 min, 6 h, once a day). The collector specs are built before this spec. They write those cadences with the `interval` key that SPEC-module-runtime defines (Q9, Q24).
+  - SPEC-api-collectors-opnsense-pve-pbs (its Q16) and SPEC-executor-side-collectors (its Q29) put the collection intervals in the manifests (60 s, 5 min, 15 min, 1 h, 6 h). The collector specs are built before this spec. They write them with the `interval` key that SPEC-module-runtime defines (Q9, Q24).
   - **The name on the wire.** The `collection` member of a `collect` request is `<module>/<collection>`: the module's name, a slash, and the collection's name in the manifest. SPEC-policy-generation-and-enrolment names the policy's capabilities the same way (its Q7), because two modules on one target may declare the same collection name. A script's `host.collect(name, …)` gives the bare name of a collection of its own manifest, and the wiring of `CollectionRunner` adds the module's name.
   - SPEC-module-runtime's `Answer::Collected` carries no `http_status`. A 401 or 500 from an appliance would reach a script as ordinary text (Q6).
   - No spec covers SSH transport to a remote executor or the vault. SPEC-policy-generation-and-enrolment proposes targets, enrolment and the generated policies, behind a store of its own, and nothing yet turns one of its targets into a source of this spec. SPEC-login-and-local-accounts proposes the core's binary and HTTP server, and does not start the scheduler. This spec defines interfaces and uses only local child processes (Q11, Q13, Q22). The joins are listed under Risks.
@@ -43,6 +43,7 @@ Priority: 9
 1. **Sources.** A source is one activated module reading one target through one executor launcher (Q4). A source holds:
    - the module name;
    - a target name, a plain string written by the user;
+   - the target's address, optional: the host name or IP literal the launcher reaches and, for a target read over HTTP, its base URL (scope 13);
    - a launcher (scope 6);
    - parameter values for the module's collections (Q12);
    - an optional per-collection interval override (Q9);
@@ -57,7 +58,7 @@ Priority: 9
    - no backoff.
 4. **One run.** A run of a source × collection does the following:
    - opens one executor session through the launcher;
-   - checks `hello` (contract version, required capability, policy state);
+   - checks `hello` (contract version, required capability, policy state). A collection whose `http` request carries `stream` (SPEC-module-runtime Q27) requires the capability `streams` beside `http`; the `sample` an executor returns is passed to the runtime unchanged;
    - sends `collect` with the name `<module>/<collection>`, the typed parameters and, for the `http` capability, the credential taken from a `CredentialProvider` (Q13);
    - wires `CollectionRunner` to that same session for `host.collect`;
    - enforces the core deadline;
@@ -99,6 +100,11 @@ Priority: 9
     - amend the dependency set that `check-all.sh` `ac1` asserts;
     - add a row to the dependency table in `docs/supply-chain.md`;
     - make a PostgreSQL server available to the offline tests as Q1's answer says.
+13. **The target's address (ADR 0040: "Address of the target: the core adds it to what a module reports").** A script does not know the address of its target (SPEC-module-runtime Q28), so the core adds it when it stores a document, by a convention on two document-local keys that the collector specs follow (Q25):
+    - an `equipment` entity whose key is `target` is the equipment the source reads. When the source has an address, the core adds one identifier to it: scheme `ip_address` when the address parses as an IPv4 or IPv6 literal, otherwise `hostname`. It is a weak identifier like any other, and it is recorded as added by the core for that source;
+    - the `equipment` entities keyed `target` of one source are one entity, whichever collection reported them and even when a document carries no identifier. Merging with other sources then follows scope 9;
+    - a `service` entity whose key is `target_admin` is the service served at the address the source reads. The `service` entities keyed `target_admin` of one source are one entity. When the source has a base URL, the core stores it as that entity's discovered administration address (ADR 0020), readable in the current view; an address the user declares wins, and declaring one is out of scope here;
+    - the two keys have no effect on an entity of another type, and the core reads no other key. A source with no address adds nothing.
 12. **Documentation.**
     - `docs/collection-and-storage.md`;
     - the `data_time` section of `docs/modules.md`, and what the scheduler does with `interval` and `stale_after`;
@@ -284,6 +290,14 @@ Priority: 9
   - `docs/modules.md` says what the scheduler does with `interval` and `stale_after`, documents `data_time`, and SPEC-module-runtime's `docs_list_every_code` still passes.
   - `docs/supply-chain.md` has the new dependency row (crate, version, licence, reason, resolved package list) and the test-server setup of Q1.
   - `README.md` has one sentence saying that `core/` schedules collections and stores their results in PostgreSQL.
+- [ ] AC39 — **The core adds the target's address (ADR 0040, Q25).** Test `target_address_is_added_by_the_core` passes, with documents built by the test:
+  - a source whose address is `192.0.2.10` stores a document with an `equipment` keyed `target` and no identifier: the stored entity carries the identifier `ip_address` `192.0.2.10`; with the address `nas-1.example.org` it carries `hostname` `nas-1.example.org`; with an RFC 3849 literal, `ip_address`;
+  - two collections of that source each report an `equipment` keyed `target`, one with a `machine_id` and one with no identifier: the store holds one entity with both collections' observations;
+  - an `equipment` keyed `node-b` in the same document gets no added identifier;
+  - a `service` keyed `target_admin`, with a source whose base URL is `https://192.0.2.10:8007`, has that URL as its discovered administration address in the current view; a `service` with another key has none; a source with no base URL sets none;
+  - a `guest` keyed `target` gets nothing;
+  - a source with no address stores the same documents unchanged, and its `target` entities of two collections are still one entity;
+  - the string `target` appears in `core/src` only as this convention's two key names, never as a module, product or dataset name.
 - [ ] AC38 — **Decisions untouched.** `git diff <base> --stat` shows no change to any of these:
   - `CLAUDE.md` and `LICENSE`;
   - `docs/adr/**`, `docs/drafts/**`, `docs/open-questions.md` and `docs/glossary.md`;
@@ -430,5 +444,7 @@ Priority: 9
   Default: no `serve` subcommand and no configuration file in this spec. The scheduler is a library component with a real-clock driver (AC34). SPEC-login-and-local-accounts proposes the core's binary; starting the scheduler in it is in no spec yet.
 - Q23 — **Vocabulary.**
   Default: no change to `docs/glossary.md` (decision files are untouched, AC38). The new terms are listed in `docs/collection-and-storage.md` as proposed, with their candidate source, for the maintainer to settle under ADR 0010.
+- Q25 — **How does the core add the target's address** (ADR 0040), given that the output contract has no field for it and no name is fixed in the core (ADR 0030)?
+  Default: the convention of scope 13: the document-local keys `target` (an `equipment`) and `target_admin` (a `service`). A key is written by the module and is not a reported name, so no measure, state or dataset name enters the core. The alternative, a host function giving the address to scripts, was the option the maintainer did not take ("Le cœur l'ajoute"). The two keys are listed in `docs/collection-and-storage.md` and `docs/modules.md` as Portulan terms.
 - Q24 — **Intervals of modules built before this spec.**
   Answer: SPEC-module-runtime defines the `interval` key (its Q27), so the collector modules built before this spec already declare their intervals. This spec touches no file under `modules/**`.

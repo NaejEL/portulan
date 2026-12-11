@@ -22,6 +22,7 @@ An independent review of every specification left questions that only the mainta
 - **Hand-written policy fragments** in modules are dropped; the policy generated from the manifest is what gets tested. ("Les supprimer")
 - **Address of the target**: the core adds it to what a module reports. ("Le cœur l'ajoute")
 - **Nothing is dropped from the collectors.** Asked whether he accepted the agents' cuts (no CPU utilisation and no SMART on the generic host, dpkg only, opkg only on OpenWrt, no `memory.used` on OPNsense and PBS), he answered: "non j'abandonne rien".
+- **Reading streams** (added on 11 December 2026, when the rewritten collector specification asked how the OPNsense processor utilisation, which exists only as a never-ending stream, is to be read): the http executor reads streaming endpoints in the first version. The reading is not postponed and no extra privilege is given to the OPNsense key. ("Ben un collecteur qui lit des flux, ça semble évident. Me dit pas que tu n'as pas avancé à cause de ça") This settles, for the http executor, the `streams` capability that ADR 0025 lists among the independent executor capabilities. A stream is read as a bounded sample and marked as such, so ADR 0036 still holds: it is never presented as a complete answer.
 - **Defaults applied without him**: the login and drift-evaluation specifications are not built until he has read their open questions. ("Je relis avant")
 
 ## Consequences
@@ -30,3 +31,4 @@ An independent review of every specification left questions that only the mainta
 - The build image gains PostgreSQL server packages from the distribution, outside crates.io; `docs/supply-chain.md` must record them.
 - ADR 0013's time-series extension remains required; the plain table is a stage, not a replacement.
 - O4, O5 and O16 are settled.
+- The http executor specification gains a bounded read of a streaming response, with a manifest key and a policy field for it; the OPNsense collector reads its processor utilisation that way.

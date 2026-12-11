@@ -1,6 +1,6 @@
 # SPEC — Rust supply chain: corrections after review (root refusal first)
 
-Status: PROPOSED
+Status: APPROVED
 Blocking questions: none
 Files scope: tools/supply-chain/**, deny.toml, docs/supply-chain.md
 Depends on: SPEC-rust-supply-chain-safeguards, SPEC-rust-supply-chain-patch-and-yanked
@@ -179,6 +179,7 @@ Each criterion below has its own line in `check-all.sh` with the ID `SC-AC<n>`, 
   Answer: given by ADR 0039: the previous valid cache is kept.
 - Q2 — If cargo-deny accepts a package that has no `license` field and ships a licence file (SC-AC11), what should the policy do? Options: (a) refuse it by configuration, if cargo-deny allows that; (b) accept it and correct the sentence in `docs/supply-chain.md`, with an ADR that amends ADR 0016's "A package with no declared licence is refused"; (c) add a check outside cargo-deny.
   Default: none. The Builder stops and reports; the maintainer chooses once the fact is known (ADR 0039, Consequences). This does not block the build of the rest.
+  Answer: (b) accept it: a package whose licence file cargo-deny recognises as an allowed licence passes, and the sentence in `docs/supply-chain.md` is corrected; ADR 0042 amends ADR 0016's "A package with no declared licence is refused". Decided by the maintainer on 11 December 2026 ("Accepter le fichier LICENSE"). SC-AC11 asserts this behaviour instead of stopping.
 - Q3 — Does the fetch step refuse `[patch]`/`[replace]` before `cargo vendor`? *(Answered by ADR 0039: yes.)* The same scan as the audit's runs first in the fetch container (SC-AC17).
   Answer: given by ADR 0039: yes.
 - Q4 — What does the staged copy contain? *(Answered by ADR 0039: tracked files, plus untracked files that are not ignored.)* That is the list of `git ls-files -co --exclude-standard` (SC-AC19).
@@ -187,9 +188,12 @@ Each criterion below has its own line in `check-all.sh` with the ID `SC-AC<n>`, 
   Answer: given by ADR 0039, which amends ADR 0016 and names the two scripts.
 - Q6 — `docs/supply-chain.md` says "Never add `#![allow(unsafe_code)]` at crate level … without the maintainer's decision". Nothing enforces it. Should the build refuse a crate-level allow?
   Default: no tool; it stays a review rule and is listed in Limits. A text search on Rust source is easy to defeat, and a real check needs a parser the image does not have.
+  Answer: no tool; it stays a review rule and is listed in Limits. A text search on Rust source is easy to defeat, and a real check needs a parser the image does not have. (default applied automatically)
 - Q7 — A host with no default route. *(Answered by ADR 0039: no build.)* The refusal is tested and its message is clear (SC-AC35).
   Answer: given by ADR 0039: no build.
 - Q8 — IDs of the new check-all lines.
   Default: `SC-AC<n>`, matching this spec's numbers; the header comment of `check-all.sh` cites the three specifications.
+  Answer: `SC-AC<n>`, matching this spec's numbers; the header comment of `check-all.sh` cites the three specifications. (default applied automatically)
 - Q9 — Do today's explicit exclusions of the staged copy survive? `sc_stage` leaves out `factory-logs`, `.harness`, `.claude` and `specs`. ADR 0039 says the copy holds "tracked files, plus untracked files that are not ignored". `.claude/**` and `specs/**` are tracked, and a local file such as `.claude/settings.local.json` is untracked and not ignored: by the letter of the ADR they would enter the fetch container, which has the network. Options: (a) keep the four exclusions on top of the git list; (b) drop them and follow the git list alone.
   Default: (a). It sends less to a container that has the network, and it changes nothing of today's behaviour. It is narrower than the letter of ADR 0039, so the delivery report says so and the maintainer confirms or reverses it.
+  Answer: (a), confirmed by the maintainer on 11 December 2026 ("Garder les exclusions"): the four exclusions stay, narrower than the letter of ADR 0039. Recorded in ADR 0042.

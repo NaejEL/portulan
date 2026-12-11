@@ -29,18 +29,21 @@ Priority: 11
 - **Specs this one sits on, all PROPOSED.**
   - **SPEC-core-model-and-collector-output** gives the collector output: entities with identifiers and coverage, measures (name, unit, optional component), states (`boolean`, `word`, `text`, `timestamp`), records (dataset rows with typed fields, including `quantity`), links, `not_provided`, unit conversion, the ADR 0020 state ranking with its worst-of function, and the severity words `alert`, `warning` and `information` mapped to the states of the same names (its AC14). Its Q18 moves "the drift-rule format, drift-rule evaluation and finding generation" to this spec. Its Q26 leaves shared names "to the specification that needs them".
   - **SPEC-module-runtime** gives the module directory, the two roots (shipped and third-party), the strict YAML/JSON reader (ADR 0031), `static_check`, and the rule that a module directory holds no Rust.
-  - **SPEC-api-collectors-opnsense-pve-pbs** and **SPEC-executor-side-collectors** ship drift **inputs only**: "No rule, no threshold and no shared 'common' name is delivered here." They hand these evaluation cases to this spec, and this spec takes them over:
-    - **Drift 1:** no schedule at 80 % gives an alert, and at 79 % none. GC scheduled, last run 15 days ago, usage 85 % gives an alert, and with 13 days none. An estimated full date in 29 days gives a warning, and in 31 days none. With the threshold changed to 90 % and usage at 85 %, there is no alert. "Whether 'GC never ran' counts as 'not run for 14 days' is not said by ADR 0027."
+  - **SPEC-api-collectors-opnsense-pve-pbs** and **SPEC-executor-side-collectors** ship drift **inputs only**: no rule and no threshold. An earlier version of the first one listed these evaluation cases for this spec, which takes them over:
+    - **Drift 1:** no schedule at 80 % gives an alert, and at 79 % none. GC scheduled, last run 15 days ago, usage 85 % gives an alert, and with 13 days none. An estimated full date in 29 days gives a warning, and in 31 days none. With the threshold changed to 90 % and usage at 85 %, there is no alert. Whether "GC never ran" counts as "not run for 14 days" was left open there; ADR 0040 has since answered it (Q6).
     - **Drift 3:** a storage match makes the guest covered. No matching group gives a finding. With no storage match and a single PVE source, matching by VM ID applies. With two PVE sources and no mapping, coverage is not known and is never reported as "not covered". "A user mapping overrides the last two" (see Q11).
-    - **Drift 4:** "ADR 0027 sets no threshold for it."
+    - **Drift 4:** ADR 0027 sets no threshold for it.
     - **Drift 2 inputs:** one record per export path and client, with the client's kind (host, network, wildcard, netgroup, anonymous), and two datasets, configured and effective.
-  - **Working names the collector specs propose** (not a contract, and not glossary terms):
-    - PVE dataset `backup.target`, with fields `server_address`, `datastore`, `namespace` and `fingerprint`;
-    - PBS dataset `backup.group`, with fields `datastore`, `namespace`, `type`, `id` and `last_backup`;
-    - PBS datastore records with total and used (`quantity`, `By`), a GC-schedule boolean, the last GC end time ("absent when GC never ran") and the estimated full date;
-    - `filesystem.size` and `filesystem.used` with component `/`;
-    - the SnapRAID protection `word` state `parity_only`.
-- **Conflict found while reading (see Q6).** The PBS spec (its AC30) models "GC never ran" as an absent last-GC field. ADR 0038 says that an absent record field means *not provided*. Under the Accepted ADR, an evaluator cannot tell "never ran" from "not read".
+  - **Names the collector specs fix for the drift inputs** (declared in their manifests; not glossary terms; SPEC-api-collectors-opnsense-pve-pbs scope 5 and 6, SPEC-executor-side-collectors scope 4 and 5):
+    - **Drift 1**, dataset `backup.datastore`: `name` (text), `total`, `used` (`quantity`, `By`), `gc_scheduled` (boolean), `gc_ran` (boolean), `gc_last_ended` (timestamp), `estimated_full` (timestamp);
+    - **Drift 3, backup-server side**, dataset `backup.group`: `datastore`, `namespace` (text; the root namespace is written `/`), `type` (`word`: `vm`, `container`, `host`), `id` (text), `last_backup` (timestamp); and the state `certificate.fingerprint` (text) on the backup server's equipment;
+    - **Drift 3, guest side**: on each guest, the weak identifier scheme `vmid`, the state `guest.kind` (`word`: `vm`, `container`), the state `backup.job_covered` (boolean; not provided when the hypervisor's own answers do not settle it), and rows of the dataset `backup.target`: `guest_id` (text), `guest_kind` (`word`: `vm`, `container`), `storage` (text), `server_address`, `datastore`, `namespace` (text; `/` for the root), `fingerprint` (text). The last four are present only for a storage that points at a backup server;
+    - the state `inventory.may_be_incomplete` (boolean) on the equipment whose lists the credential may have filtered or the module had to cut;
+    - **Drift 2**, datasets `file_share.export_effective` and `file_share.export_configured`: `path`, `client` (text), `client_kind` (`word`: `host`, `network`, `wildcard`, `netgroup`, `anonymous`), `options` (text);
+    - **Drift 3 at pool level**, dataset `storage.array`: `name` (text), `protection` (`word`, whose only word is `parity_only`), `status` (`word`);
+    - **Drift 4**: `filesystem.size` and `filesystem.used` with component `/`.
+  - **The address of a backup server.** A script does not know its target's address; the core adds it to the equipment keyed `target` as an `ip_address` or `hostname` identifier (ADR 0040; SPEC-collection-scheduling-and-storage scope 13). The storage step of the drift-3 matcher compares `server_address` with those identifiers.
+- **"GC never ran" (ADR 0040).** "'GC never ran' is an explicit value emitted by the module, not an absent field." The PBS module emits the boolean field `gc_ran`; `false` means the server has no last run for that datastore. An absent `gc_ran` still means not provided (ADR 0038).
 - **Repository state, from reading it.**
   - `core/` holds `Cargo.toml` and `src/lib.rs` only.
   - There is no `modules/`, `schemas/`, `executors/` or `docs/modules.md`.
@@ -157,7 +160,8 @@ Priority: 11
   - GC scheduled, last GC 15 days ago, usage 79 % → no finding;
   - estimated full date 29 days after `now` → warning; 31 days → no finding; exactly 30 days → no finding; a date already past → warning (Q7);
   - usage threshold overridden to 90 %, no schedule, usage 85 % → no finding;
-  - GC scheduled and last-GC field absent, usage 90 % → the "not run for 14 days" rule gives `unknown` (Q6); the no-schedule rule gives `fine`;
+  - GC scheduled, `gc_ran` false, usage 90 % → alert from the "not run for 14 days" rule (Q6); usage 79 % → no finding;
+  - GC scheduled, `gc_ran` and `gc_last_ended` both absent, usage 90 % → the "not run for 14 days" rule gives `unknown` (Q6); the no-schedule rule gives `fine`;
   - total space 0 → the usage-based rules give `unknown` with reason `ratio_undefined`;
   - the maintainer's hand-found case, no GC schedule at 89 % → alert.
 - [ ] AC13 — **Drift 2 (ADR 0027).** Test `drift2_cases` passes with the shipped rules, on rows of the shared effective-exports dataset (Q10, Q13).
@@ -186,9 +190,9 @@ Priority: 11
   - the backup-server source unreachable → `unknown` with reason `source_unreachable`;
   - no backup-server source in the snapshot at all → the group-level result is `unknown`, and the job-coverage rule is still evaluated.
 - [ ] AC15 — **Drift 3 at pool level (ADR 0026, Q12).** Test `drift3_pool_cases` passes with the shipped rules:
-  - an array whose protection state is the `parity_only` word, with no backup declaration → finding;
-  - the same array with a user declaration that it is backed up → `fine`;
-  - the protection state listed in `not_provided` → `unknown`.
+  - a row of `storage.array` whose `protection` field is the `parity_only` word, with no backup declaration → finding;
+  - the same row with a user declaration that it is backed up → `fine`;
+  - a row whose `protection` field is absent → `unknown`.
 - [ ] AC16 — **Drift 4 (Q9).** Test `drift4_cases` passes with the shipped rules, on `filesystem.used` and `filesystem.size` with component `/`:
   - 72 % (the maintainer's hand-found case) → warning; 69 % → no finding; 90 % → alert;
   - used in `KiBy` and size in `By` give the same result as both in `By` (units converted by the core);
@@ -242,7 +246,7 @@ Priority: 11
 
 - **This spec alone does not make the user see a drift.** ADR 0018 is met only once storage, scheduling, the API and the front end exist and are joined: something must build the snapshot from the store, run the evaluation, keep the findings and the user's declarations, and serve them. No spec in the queue does that. Here, evaluation is proven on synthetic snapshots.
 - **Four specs upstream are unbuilt.** AC21's name check fails until the collector modules declare the Q13 names. If the shipped names differ, either the rule file or the module changes. Each such change is a request to the owning spec, never a silent edit.
-- **ADR 0038 against "GC never ran"** (Q6). As decided, "never ran" reads as "not provided", so the 14-day rule says `unknown` for a datastore whose GC never ran. The ADR 0002 case 1 ("never configured") is still caught by the no-schedule rule. A scheduled GC that never ran is not caught.
+- **"GC never ran" rests on the module's reading** (Q6). The rule trusts the field `gc_ran`. If the backup server stops reporting a last run for another reason, the module reports "never ran" and the rule gives an alert at 80 % usage.
 - **Weak identifiers.** Storage matching relies on a server address, and the fallback on a VM ID. Both are weak (ADR 0006). A wrong match gives a false "covered", which is the dangerous direction. Two backup servers holding the same VM ID give a match on either.
 - **Literal readings make noise.** Wildcards and networks are "unknown to the inventory" (a warning). "No observed use" fires as information for every undeclared client, because no first-version module observes use (Q10). A 70 % warning threshold on root filesystems may also be noisy (Q9).
 - **Runtime fit.** The runtime may refuse a manifest with no collection, or `portulan module test` may fail a module with no test (its AC22). In either case the Builder stops and reports: neither is changed from here (Q16). Reusing the runtime's strict YAML reader may need it to be reachable from `core/src/drift/`. If that needs any edit outside this Files scope, the Builder stops and reports.
@@ -271,7 +275,7 @@ Priority: 11
 - Q5 — Three-valued logic and `absent`.
   Default: Kleene logic as in AC6. A value that is not provided makes the condition unknown. Under ADR 0038, `absent` on a record field is always unknown. `absent` is true only for a state or measure neither present nor listed, and for a missing user declaration.
 - Q6 — "GC never ran" (handed over by the PBS spec).
-  Default: the evaluator follows ADR 0038, so an absent last-GC field gives `unknown`. If the maintainer wants "never ran" to count as "not run for 14 days", the PBS module must emit it as an explicit value (for example a boolean state), which is a request to SPEC-api-collectors-opnsense-pve-pbs. The rule then reads that value. The core does not special-case it.
+  Answer: given by ADR 0040: "'GC never ran' is an explicit value emitted by the module, not an absent field." The module emits the boolean field `gc_ran`. The "not run for 14 days" rule is written as data: `gc_scheduled` is true, and either `gc_ran` is false or `gc_last_ended` is 14 days old or more, and usage is at or above the threshold. An absent `gc_ran` gives `unknown` (ADR 0038). The core does not special-case it.
 - Q7 — Threshold boundaries.
   Default: "at or above 80 %" is inclusive. "Not run for 14 days" means an age of 14 days or more (inclusive). "Less than 30 days away" is strict, and a date already past counts.
 - Q8 — How thresholds are changed.
@@ -293,11 +297,11 @@ Priority: 11
   - **Single source:** the count covers every source that provides the guest-side dataset in the snapshot, reachable or not.
   - **Severity:** none is set by an ADR.
     Default: `alert`, as ADR 0027 uses for a certain data risk (drift 1, declared drift 2). The alternative is `warning`.
-  - **Inputs:** the guest's id must be emitted by the hypervisor module (for example as a weak identifier scheme). That is a request to SPEC-api-collectors-opnsense-pve-pbs if it is missing.
+  - **Inputs:** the guest's id is the weak identifier scheme `vmid` and the field `guest_id` of its `backup.target` rows; a group matches a guest when its `id` equals that text and its `type` equals the guest's `guest_kind`.
 - Q12 — Drift 3 at pool level. ADR 0026 settles "parity only = not backed up". How a pool is linked to a backup stays open (draft T8).
-  Default: coverage only by user declaration. An array whose protection is `parity_only` and that has no "backed up" declaration gives a finding (Q11 severity). Pools with no SnapRAID are not evaluated in this version, because no first-version module emits a generic "pool". Recorded as a gap against ADR 0002 case 3.
+  Default: coverage only by user declaration. A row of `storage.array` whose `protection` is `parity_only` and that has no "backed up" declaration gives a finding (Q11 severity). Pools with no SnapRAID are not evaluated in this version, because no first-version module emits a generic "pool". Recorded as a gap against ADR 0002 case 3.
 - Q13 — Shared names (O25; SPEC-core-model-and-collector-output Q26).
-  Default: the shipped rules use the collector specs' working names listed in Context. They are written in `docs/drift-rules.md` § Shared names as the convention, not in the glossary and never in Rust. The collector modules follow them.
+  Default: the shipped rules use the names the collector specs fix, listed in Context. They are written in `docs/drift-rules.md` § Shared names as the convention, not in the glossary and never in Rust. The collector modules follow them.
 - Q14 — Stale sources.
   Default: evaluated normally, because ADR 0020 says a stale source "still counts as answering". Each result carries the data's `collected_at` and a stale mark. The stale warning itself belongs to source availability, not to drift.
 - Q15 — The result model.
