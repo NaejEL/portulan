@@ -245,6 +245,17 @@ class HookTest(helpers.TempDirCase):
         helpers_res = helpers.harness(["factory-run", "record", "--run", str(run), "--agent", "factory-builder"], self.tmp)
         self.assertEqual(helpers_res.returncode, 1)
 
+    def test_hg05_a_file_deletion_in_a_cycle_is_refused_without_a_stop(self):
+        """Issue #34: `rm -f $W/x.log` (a temp file in a variable) is blocked, but the cycle goes on."""
+        run = runs.create(self.tmp, "factory-run", {"status": "running"})
+        scope.activate(self.tmp, "factory-run", run.relative_to(self.tmp).as_posix(), "s1")
+        res = phase4.hook("pre-bash", self.payload("rm -f $W/executor.log*"), self.tmp)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("file-delete", res.stderr)
+        self.assertIn(".harness/tmp/", res.stderr)
+        self.assertEqual(list((self.tmp / ".harness" / "runs").glob("STOP-*.md")), [])
+        self.assertNotIn("stopped", runs.load_state(run))
+
     def test_hg05_without_a_cycle_it_only_blocks(self):
         """HG-05: no active context -> no STOP file."""
         phase4.hook("pre-bash", self.payload("git push -f"), self.tmp)

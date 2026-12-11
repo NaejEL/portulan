@@ -1955,6 +1955,24 @@ def cmd_fr_bind(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_fr_close(args: argparse.Namespace) -> int:
+    """Issue #33: closes a run whose process died (still `running` in its state): status `failed`,
+    journaled, scope hooks of the run deactivated. A run already ended is left as it is."""
+    run = _run_path(args.run)
+    state = runs.load_state(run)
+    before = state.get("status")
+    if before != "running":
+        emit({"run": runs.display(run), "status": before, "closed": False})
+        return 0
+    state["status"] = "failed"
+    state["closed_by"] = args.reason
+    runs.save_state(run, state)
+    journal.append(run, {"event": "closed", "reason": args.reason, "previous_status": before})
+    scope.deactivate_run(Path(state.get("root") or args.root), run)
+    emit({"run": runs.display(run), "status": "failed", "closed": True})
+    return 0
+
+
 def cmd_chain_spawn(args: argparse.Namespace) -> int:
     root = Path(args.root)
     try:
@@ -2545,6 +2563,11 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--run", required=True)
     q.add_argument("--spec", required=True)
     q.set_defaults(func=cmd_fr_bind)
+    q = fsub.add_parser("close", help="closes a dead run still marked running (issue #33): status failed")
+    q.add_argument("--run", required=True)
+    q.add_argument("--root", default=".")
+    q.add_argument("--reason", default="closed by hand: the process of the run is gone")
+    q.set_defaults(func=cmd_fr_close)
 
     p = sub.add_parser("cx", help="code-index rules (CX-01 to CX-16)")
     csub = p.add_subparsers(dest="cxcmd", required=True)

@@ -5,7 +5,8 @@
 #
 # - pre-edit: scope of the spec during factory-run / lab-run (HP), scope of the
 #   PR diff during ship-pr (HD), secret files (Q15); second drift = stop (HR).
-# - pre-bash: the permanent destructive-command guard (HG), whatever the context.
+# - pre-bash: the permanent destructive-command guard (HG), whatever the context. In a cycle a
+#   block is also a stop (HG-05), except a file deletion: refused only (issue #34).
 # - post-edit: the configured linters, in verification mode, never blocking (HL).
 # - Exit 2 only for a wanted blocking. Any internal error (invalid stdin,
 #   unreadable marker, git failure, 5 s budget exceeded, any exception) exits 0,
@@ -74,6 +75,11 @@ def report_error(name, tool, root, exc):
         pass
 
 
+FILE_DELETE = 5     # guard.CATEGORIES: file-delete
+SCRATCH_HINT = ("The cycle goes on: leave the file where it is, or put scratch files under .harness/tmp/ "
+                "and delete them there by a literal path.")
+
+
 def block(message, extra=None):
     sys.stderr.write(message + "\n")
     if extra:
@@ -100,6 +106,10 @@ def pre_bash(payload, root):
     violation = guard.analyze(command, powershell=(tool == "PowerShell"), deletable=check)
     if violation is None:
         return 0, ctx_error
+    if ctx and violation.category == FILE_DELETE:
+        # Issue #34: a file deletion the guard cannot prove generated (a temp file in a variable) is
+        # refused, never run; the agent can do without it, so the cycle goes on.
+        return block(violation.message() + "\n" + SCRATCH_HINT), ctx_error
     if ctx:       # HG-05: with an active cycle the block is also a stop
         try:
             core("stops").write(root, ctx["skill"], "destructive",

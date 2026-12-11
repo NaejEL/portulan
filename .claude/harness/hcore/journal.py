@@ -34,7 +34,7 @@ SKILLS = _CORE_SKILLS + tuple(n for n in profiles.journal_names() if n not in _C
 NAME_RE = re.compile(r"^(%s)-[0-9]{8}-[0-9]{6}\.jsonl$" % "|".join(re.escape(s) for s in SKILLS))
 # AP-06, SX-05, CH-06, SM-03, HR-01, BQ-05: Phase 4 and 5 events.
 EVENTS = ("gate", "alias", "upgrade", "doctor", "autonomy", "stop", "chain", "merge_decision", "drift", "blocked",
-          "scope_overlap")
+          "scope_overlap", "closed")
 
 
 def _text(obj: Dict[str, Any], key: str) -> bool:
@@ -58,6 +58,8 @@ def _validate_phase4(obj: Dict[str, Any]) -> List[str]:
     if kind == "drift":
         ok = _text(obj, "path") and isinstance(obj.get("count"), int)
         return [] if ok else ["drift event: path (string) and count (integer) are required"]
+    if kind == "closed":
+        return [] if _text(obj, "reason") else ["closed event: reason is a required string"]
     if kind == "scope_overlap":
         ok = isinstance(obj.get("with"), list) and all(isinstance(x, str) for x in obj["with"])
         return [] if ok else ["scope_overlap event: with (list of spec paths) is required"]

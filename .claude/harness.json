@@ -10,12 +10,12 @@
   ],
   "skills": {
     "software-factory": {
-      "repo_commit": "d8d9159c7dec54297841269e57f4aad46ec6b2ca",
-      "repo_describe": "3.0.12",
+      "repo_commit": "1aac3496844abaf07baa22fbced998331a132173",
+      "repo_describe": "3.0.13",
       "repo_dirty": false,
-      "core_version": "4.1.11",
+      "core_version": "4.1.12",
       "installed_at": "2026-12-08T23:23:09+01:00",
-      "updated_at": "2026-12-09T19:25:45+01:00",
+      "updated_at": "2026-12-11T18:48:53+01:00",
       "options": {
         "stacks": [
           "rust"
@@ -33,7 +33,7 @@
           "kind": "generated",
           "blocks": {
             "harness.frontmatter": "65f46aec65e2eae135b8c4c97b45fc36928edf34478d88f70578321b910a28cf",
-            "harness.body": "25e6be1566eb4157dc26b454e60b3dfc8b44df42d322c358409b0f906d4df3d2"
+            "harness.body": "7ae6365b1816f3395f6483f6659ac4e4c5276e2376a57fa0d647555e4d2da382"
           }
         },
         ".claude/agents/factory-planner.md": {
@@ -47,7 +47,7 @@
           "kind": "generated",
           "blocks": {
             "harness.frontmatter": "e969f88e3d4ad5ebf7c39c136359c209665159f3404ce18f682aadcea95baea8",
-            "harness.body": "333f65b3a95c3f42d798352c201443e2077a1a7beff863e23636ad000d58e4af"
+            "harness.body": "0bf5b0b8145c45f682d94a2e9c8e859c21244d0de907a256d1eaaeb47dbd6e53"
           }
         },
         ".claude/harness/MANIFEST.json": {

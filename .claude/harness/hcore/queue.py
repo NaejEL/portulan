@@ -5,8 +5,10 @@
 #   unsatisfied ones), priority, worktree, last run, interrupted.
 # - FQ-03: derived statuses: merged (delivered on origin/<target>), delivered
 #   (delivered here or in a worktree), in progress (run `running` updated less than
-#   2 h ago, older = `interrupted`), blocked (blocked with open questions),
-#   proposed (proposed, a blocked spec whose questions are all answered, or an inactive ready one).
+#   2 h ago), blocked (blocked with open questions), proposed (proposed, a blocked spec whose
+#   questions are all answered, or an inactive ready one). A `running` run older than 2 h is
+#   `interrupted` (its process died): the flag is kept on the row, and the spec takes the status of
+#   its file again, so a new attempt can pick it (issue #33).
 # - FQ-04: `Depends on` is resolved by file name or id prefix; an unknown
 #   dependency or a cycle makes the specs concerned ineligible, with an error.
 # - FQ-05: order = topological, then `Priority` (absent = last), then file name.
@@ -125,8 +127,6 @@ def scan(run: Run, root: Path, target: str, fetch: bool = True, now: Optional[fl
         elif row["delivered_when"] and row["role"] == "ready" and (
                 row["verified"] or (run_info and run_info["status"] == "success")):
             row["status"] = VERIFIED
-        elif row["interrupted"]:
-            row["status"] = IN_PROGRESS
         elif row["role"] == "blocked":
             row["status"] = BLOCKED if row["unanswered"] else READY
         else:

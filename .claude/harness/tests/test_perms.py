@@ -13,6 +13,12 @@ def write(path, data):
     path.write_text(json.dumps(data) if not isinstance(data, str) else data, encoding="utf-8")
 
 
+BASE = ["Bash(git *)", "Bash(python *)", "Bash(npm test)"]
+QUIET = ["Bash(python .claude/harness/harness.py quiet -- git *)",
+         "Bash(python .claude/harness/harness.py quiet -- python *)",
+         "Bash(python .claude/harness/harness.py quiet -- npm test)"]
+
+
 class CoversTest(unittest.TestCase):
     def test_exact_prefix_colon_and_bare_rules(self):
         self.assertTrue(perms.covers("Bash(git *)", "Bash(git *)"))
@@ -22,6 +28,23 @@ class CoversTest(unittest.TestCase):
         self.assertFalse(perms.covers("Bash(npm test)", "Bash(npm *)"))
         self.assertFalse(perms.covers("Bash(git status)", "Bash(git *)"))
         self.assertFalse(perms.covers("Read", "Bash(git *)"))
+
+    def test_the_documented_quiet_form_is_covered_by_the_generated_rules(self):
+        """Issue #32: `quiet -- <command>` (unquoted, as the bodies say) is allowed whenever <command> is."""
+        from hcore import chain
+        tools = chain.with_quiet_variants(["Read", "Bash(py -3 .claude/harness/harness.py gate *)",
+                                           "Bash(bash tools/supply-chain/*)", "Bash(cargo:*)", "Bash"])
+        self.assertIn("Bash(py -3 .claude/harness/harness.py quiet -- bash tools/supply-chain/*)", tools)
+        self.assertIn("Bash(py -3 .claude/harness/harness.py quiet -- cargo *)", tools)
+        self.assertFalse(any("quiet -- py -3" in t or "quiet -- *" in t for t in tools))
+        self.assertEqual(chain.with_quiet_variants(tools), tools)
+        bodies = helpers.Path(__file__).resolve().parents[1] / "profiles" / "software" / "bodies"
+        for name in ("factory-builder.md", "factory-verifier.md"):
+            text = (bodies / name).read_text(encoding="utf-8")
+            self.assertNotIn('quiet -- "', text, name)
+            self.assertIn("quiet -- <command>", text, name)
+        used = "Bash(py -3 .claude/harness/harness.py quiet -- bash tools/supply-chain/bench.sh dash)"
+        self.assertTrue(any(perms.covers(t, used) for t in tools))
 
 
 class CheckGrantTest(helpers.TempDirCase):
@@ -33,17 +56,16 @@ class CheckGrantTest(helpers.TempDirCase):
               'claude -p "/factory-run x" --allowedTools "Read,Edit,Bash(git *),Bash(python *),Bash(npm test)"\n')
 
     def test_missing_rules_are_listed_and_the_user_or_project_rules_cover_them(self):
-        self.assertEqual(perms.cycle_needs(self.root), ["Bash(git *)", "Bash(python *)", "Bash(npm test)"])
-        self.assertEqual(perms.check(self.root, self.home)["missing"],
-                         ["Bash(git *)", "Bash(python *)", "Bash(npm test)"])
+        self.assertEqual(perms.cycle_needs(self.root), BASE + QUIET)
+        self.assertEqual(perms.check(self.root, self.home)["missing"], BASE + QUIET)
         write(self.home / ".claude" / "settings.json", {"permissions": {"allow": ["Bash(git:*)"]}})
         write(self.root / ".claude" / "settings.json", '{\n  // project\n  "permissions": {"allow": ["Bash(npm *)"]}\n}\n')
-        self.assertEqual(perms.missing(self.root, self.home), ["Bash(python *)"])
+        self.assertEqual(perms.missing(self.root, self.home), ["Bash(python *)"] + QUIET)
 
     def test_grant_writes_only_the_local_settings_and_is_idempotent(self):
         write(self.root / ".claude" / "settings.local.json", '{\n  // mine\n  "permissions": {"allow": ["Bash(ls *)"]}\n}\n')
         done = perms.grant(self.root, self.home)
-        self.assertEqual(done["added"], ["Bash(git *)", "Bash(python *)", "Bash(npm test)"])
+        self.assertEqual(done["added"], BASE + QUIET)
         text = (self.root / ".claude" / "settings.local.json").read_text(encoding="utf-8")
         self.assertIn("// mine", text)
         self.assertFalse((self.root / ".claude" / "settings.json").exists())
@@ -52,7 +74,8 @@ class CheckGrantTest(helpers.TempDirCase):
 
     def test_the_stamp_chain_list_wins_over_ci(self):
         write(self.root / ".claude" / "harness.json", {"chain": {"allowed_tools": ["Read", "Bash(make *)"]}})
-        self.assertEqual(perms.cycle_needs(self.root), ["Bash(make *)"])
+        self.assertEqual(perms.cycle_needs(self.root),
+                         ["Bash(make *)", "Bash(python .claude/harness/harness.py quiet -- make *)"])
 
     def test_cli(self):
         res = helpers.harness(["permissions", "check", "--root", str(self.root)], self.root)
@@ -73,9 +96,11 @@ class StartTest(helpers.TempDirCase):
             self.assertEqual(res.returncode, 0, res.stderr)
             return json.loads(res.stdout)
         first = start()
-        self.assertEqual(first["permissions_missing"]["rules"], ["Bash(zz-cycle-tool *)"])
+        self.assertEqual(first["permissions_missing"]["rules"],
+                         ["Bash(zz-cycle-tool *)", "Bash(python .claude/harness/harness.py quiet -- zz-cycle-tool *)"])
         self.assertIn("permissions grant", first["permissions_missing"]["grant"])
-        write(self.tmp / ".claude" / "settings.local.json", {"permissions": {"allow": ["Bash(zz-cycle-tool:*)"]}})
+        write(self.tmp / ".claude" / "settings.local.json", {"permissions": {"allow": [
+            "Bash(zz-cycle-tool:*)", "Bash(python .claude/harness/harness.py quiet -- zz-cycle-tool *)"]}})
         self.assertNotIn("permissions_missing", start())
 
 

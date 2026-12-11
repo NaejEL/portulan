@@ -106,9 +106,39 @@ def allowed_tools(root: Path, skill: str, chain: Optional[Dict[str, Any]] = None
             tools = [t.strip() for t in m.group(1).split(",") if t.strip()] if m else []
         except OSError:
             tools = []
-    tools = tools or list(DEFAULT_TOOLS)
+    tools = with_quiet_variants(tools or list(DEFAULT_TOOLS))
     if skill == "ship-pr" or chain.get("with_ship"):
         tools += [t for t in SHIP_TOOLS if t not in tools]
+    return tools
+
+
+HARNESS_CLI = ".claude/harness/harness.py"
+_BASH_RULE = re.compile(r"^Bash\((?P<pattern>.+)\)$")
+
+
+def with_quiet_variants(tools: Sequence[str]) -> List[str]:
+    """Issue #32: the agents run the tests as `<interpreter> .claude/harness/harness.py quiet -- <command>`;
+    each allowed project command (`Bash(bash tools/*)`) also gets its `quiet --` form, so the documented
+    invocation is allowed headless too. The interpreter is the one of the stamp's own harness rules."""
+    tools = list(tools)
+    interpreter = "python"
+    for tool in tools:
+        m = _BASH_RULE.match(tool.strip())
+        if m and (" %s " % HARNESS_CLI) in " %s " % m.group("pattern"):
+            interpreter = m.group("pattern").split(HARNESS_CLI)[0].strip() or interpreter
+            break
+    for tool in list(tools):
+        m = _BASH_RULE.match(tool.strip())
+        if not m:
+            continue
+        pattern = m.group("pattern").strip()
+        if pattern.endswith(":*"):
+            pattern = pattern[:-2] + " *"
+        if pattern == "*" or "harness.py" in pattern:
+            continue
+        variant = "Bash(%s %s quiet -- %s)" % (interpreter, HARNESS_CLI, pattern)
+        if variant not in tools:
+            tools.append(variant)
     return tools
 
 

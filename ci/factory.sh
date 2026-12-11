@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# harness: claude-skills 3.0.12 (core 4.1.11)
+# harness: claude-skills 3.0.13 (core 4.1.12)
 # >>> harness.ci >>>
 # Runs a headless software-factory cycle on an already approved spec.
 # Usage: ci/factory.sh <spec-path> [--yolo]
@@ -68,7 +68,7 @@ if [ "$yolo" -eq 1 ]; then
     cmd+=(--dangerously-skip-permissions)
 else
     cmd+=(--permission-mode acceptEdits)
-    cmd+=(--allowedTools "Read,Glob,Grep,Write,Edit,Bash(git *),Bash(python .claude/harness/harness.py factory-run *),Bash(python .claude/harness/harness.py gate *),Bash(python .claude/harness/harness.py spec *),Bash(python .claude/harness/harness.py journal *),Bash(python .claude/harness/harness.py begin *),Bash(python .claude/harness/harness.py activate *),Bash(python .claude/harness/harness.py deactivate *),Bash(python .claude/harness/harness.py ship-pr *),Bash(python /home/naej/repos/claude-skills/skills/_core/harness.py *),Bash(python .claude/harness/harness.py quiet -- tools/supply-chain/*),Bash(docker *),Bash(tools/supply-chain/*),Bash(./tools/supply-chain/*),Bash(bash tools/supply-chain/*)")
+    cmd+=(--allowedTools "Read,Glob,Grep,Write,Edit,Bash(git *),Bash(python *)")
 fi
 
 echo "Spec    : $spec"

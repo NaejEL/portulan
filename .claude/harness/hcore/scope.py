@@ -8,7 +8,8 @@
 # - HK-07: paths are normalised: `\` and `/`, case ignored for Windows paths, `..`
 #   resolved, relative to the root of the context.
 # - HP-01 to HP-03: the perimeter of the spec (`Files scope`) during the
-#   build; `.harness/runs/**`, the active spec and paths outside the root pass.
+#   build; `.harness/runs/**`, the scratch folder `.harness/tmp/**` (issue #34), the active spec
+#   and paths outside the root pass.
 # - HD-01: during ship-pr only the files of `git diff --name-only origin/<target>...HEAD`.
 # - HR-01: drifts are counted per run, under the run lock; the second one stops the cycle.
 # - HG-02 (5): `deletable` decides whether a deletion target is generated
@@ -218,7 +219,8 @@ def build_violation(root: Path, ctx: Dict[str, Any], rel: str) -> Optional[str]:
     if not perimeter:
         return None
     fold = _windows_style(str(root))
-    if in_runs_dir(rel) or rel == ctx.get("spec") or any(matches(g, rel, fold) for g in perimeter):
+    if (in_runs_dir(rel) or in_scratch_dir(rel) or rel == ctx.get("spec")
+            or any(matches(g, rel, fold) for g in perimeter)):
         return None
     return ("Blocked: %s is outside the scope declared by %s (Files scope: %s). Stay within the spec; "
             "if the spec is wrong, stop and report it." % (rel, ctx.get("spec"), ", ".join(perimeter)))
@@ -233,7 +235,7 @@ def pr_files(root: Path, target: str) -> List[str]:
 
 def diff_violation(root: Path, ctx: Dict[str, Any], rel: str) -> Optional[str]:
     """HD-01."""
-    if in_runs_dir(rel):
+    if in_runs_dir(rel) or in_scratch_dir(rel):
         return None
     target = ctx.get("target") or "main"
     if rel in pr_files(root, target):
