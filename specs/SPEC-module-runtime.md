@@ -2,7 +2,7 @@
 
 Status: PROPOSED
 Blocking questions: none
-Files scope: core/**, Cargo.toml, Cargo.lock, tools/supply-chain/check-all.sh, docs/modules.md, docs/supply-chain.md, README.md
+Files scope: core/**, Cargo.toml, Cargo.lock, tools/supply-chain/check-all.sh, tools/supply-chain/check-all-checks.sh, docs/modules.md, docs/supply-chain.md, README.md
 Depends on: SPEC-core-model-and-collector-output
 Priority: 5
 

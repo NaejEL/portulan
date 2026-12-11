@@ -1,7 +1,7 @@
 # SPEC — Core data model and collector output contract (Rust, `core/`)
 Status: PROPOSED
 Blocking questions: none
-Files scope: core/**, schemas/**, Cargo.toml, Cargo.lock, tools/supply-chain/check-all.sh, tools/supply-chain/container/fetch.sh, docs/supply-chain.md, README.md
+Files scope: core/**, schemas/**, Cargo.toml, Cargo.lock, tools/supply-chain/check-all.sh, tools/supply-chain/check-all-checks.sh, tools/supply-chain/container/fetch.sh, docs/supply-chain.md, README.md
 Depends on: SPEC-rust-supply-chain-corrections
 Priority: 2
 

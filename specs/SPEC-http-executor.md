@@ -1,7 +1,7 @@
 # SPEC — HTTP collection executor next to the core (ADR 0023)
 Status: BLOCKED
 Blocking questions: Q1
-Files scope: Cargo.toml, Cargo.lock, executors/http/**, docs/protocol/executor-http.md, tools/supply-chain/check-all.sh, docs/supply-chain.md, README.md
+Files scope: Cargo.toml, Cargo.lock, executors/http/**, docs/protocol/executor-http.md, tools/supply-chain/check-all.sh, tools/supply-chain/check-all-checks.sh, docs/supply-chain.md, README.md
 Depends on: SPEC-core-model-and-collector-output, SPEC-shell-executor
 Priority: 4
 

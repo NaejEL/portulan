@@ -1,7 +1,7 @@
 # SPEC — Portulan's own login and local accounts (core side: accounts, password hashing, sessions, first run, logout, rate limiting, HTTP endpoints)
 Status: BLOCKED
 Blocking questions: Q20
-Files scope: core/Cargo.toml, core/src/lib.rs, core/src/main.rs, core/src/auth/**, core/src/http/**, core/tests/auth_*.rs, core/tests/http_*.rs, core/tests/data/auth/**, schemas/api/**, Cargo.lock, tools/supply-chain/check-all.sh, docs/api/**, docs/supply-chain.md, README.md
+Files scope: core/Cargo.toml, core/src/lib.rs, core/src/main.rs, core/src/auth/**, core/src/http/**, core/tests/auth_*.rs, core/tests/http_*.rs, core/tests/data/auth/**, schemas/api/**, Cargo.lock, tools/supply-chain/check-all.sh, tools/supply-chain/check-all-checks.sh, docs/api/**, docs/supply-chain.md, README.md
 Depends on: SPEC-core-model-and-collector-output
 Priority: 12
 

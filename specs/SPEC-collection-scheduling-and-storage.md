@@ -1,7 +1,7 @@
 # SPEC — Collection scheduling, source availability and storage in the core
 Status: BLOCKED
 Blocking questions: Q1, Q2
-Files scope: core/**, schemas/**, Cargo.toml, Cargo.lock, tools/supply-chain/check-all.sh, tools/supply-chain/Dockerfile, tools/supply-chain/container/run.sh, docs/modules.md, docs/collection-and-storage.md, docs/supply-chain.md, README.md
+Files scope: core/**, schemas/**, Cargo.toml, Cargo.lock, tools/supply-chain/check-all.sh, tools/supply-chain/check-all-checks.sh, tools/supply-chain/Dockerfile, tools/supply-chain/container/run.sh, docs/modules.md, docs/collection-and-storage.md, docs/supply-chain.md, README.md
 Depends on: SPEC-core-model-and-collector-output, SPEC-module-runtime, SPEC-shell-executor, SPEC-http-executor, SPEC-rust-supply-chain-corrections
 Priority: 9
 

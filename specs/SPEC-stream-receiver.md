@@ -1,7 +1,7 @@
 # SPEC — Stream receiver: an executor next to the core that listens for pushed messages and hands them, undecoded, to modules (ADR 0041, ADR 0042)
 Status: PROPOSED
 Blocking questions: none
-Files scope: Cargo.toml, Cargo.lock, executors/stream/**, docs/protocol/executor-streams.md, tools/supply-chain/check-all.sh, docs/supply-chain.md, README.md
+Files scope: Cargo.toml, Cargo.lock, executors/stream/**, docs/protocol/executor-streams.md, tools/supply-chain/check-all.sh, tools/supply-chain/check-all-checks.sh, docs/supply-chain.md, README.md
 Depends on: SPEC-shell-executor, SPEC-http-executor
 Priority: 14
 
