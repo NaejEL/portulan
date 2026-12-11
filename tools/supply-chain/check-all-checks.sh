@@ -1012,13 +1012,21 @@ sc_ac31() {
 }
 
 # Decisions and product untouched: only paths of the files scope changed since the
-# merge base with main.
+# merge base with main. The factory's own bookkeeping is exempt: the `Status:` line of
+# this specification (maintainer's decision, 11 December 2026); any other change to it
+# still fails.
+SC_SPEC=specs/SPEC-rust-supply-chain-corrections.md
 sc_ac34() {
-  local base bad
+  local base bad other
   git rev-parse --verify -q main >/dev/null || { echo "no main branch to compare with: skipped"; return 0; }
   base="$(git merge-base HEAD main)" || return 1
   bad="$( { git diff --name-only "$base"; git ls-files --others --exclude-standard; } \
     | grep -vE '^(tools/supply-chain/|deny\.toml$|docs/supply-chain\.md$)' || true)"
+  if grep -qxF "$SC_SPEC" <<<"$bad"; then
+    other="$(git diff -U0 "$base" -- "$SC_SPEC" | grep -E '^[-+]' | grep -vE '^(\+\+\+|---) ' \
+      | grep -vE '^[-+]Status: [A-Z]+$' || true)"
+    [ -n "$other" ] || bad="$(grep -vxF "$SC_SPEC" <<<"$bad" || true)"
+  fi
   [ -z "$bad" ] || { echo "paths outside the files scope:"; echo "$bad"; return 1; }
 }
 
