@@ -178,6 +178,22 @@ class UpgradeBlocksTest(helpers.TempDirCase):
         self.assertEqual((again["changes"], again["applied"]["applied"]), ([], 0))
         self.assertEqual(uf.tree(self.root), before)
 
+    def test_issue36_the_project_allowed_tools_of_ci_scripts_survive_an_upgrade(self):
+        """Issue #36: a rule the project added is kept, a rule it removed never comes back."""
+        import re
+        custom = "Read,Edit,Bash(git *),Bash(docker *)"
+        for rel in ("ci/factory.sh", "ci/factory.ps1"):
+            path = self.root / rel
+            text = path.read_text(encoding="utf-8")
+            text, n = re.subn(r"(--allowedTools[\"']?[ ,]*[\"'])[^\"']*([\"'])", lambda m: m.group(1) + custom + m.group(2), text)
+            self.assertGreater(n, 0, rel)
+            path.write_text(text, encoding="utf-8")
+        uf.plan_and_apply(self.root, upgrade.SF, self.info, self.pv2)
+        for rel in ("ci/factory.sh", "ci/factory.ps1"):
+            text = uf.read(self.root, rel)
+            self.assertIn(custom, text, rel)
+            self.assertNotIn("Bash(python *)", text, rel)
+
     def test_up08_no_way_back(self):
         """UP-08: a project installed by a newer harness is refused (newer commit lineage or core_version)."""
         data = json.loads(uf.read(self.root, ".claude/harness.json"))

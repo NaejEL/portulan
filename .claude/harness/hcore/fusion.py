@@ -460,6 +460,29 @@ def union_allowed_tools(text: str, tools: Iterable[str]) -> Tuple[str, List[str]
     return new, warnings
 
 
+def keep_allowed_tools(new: str, old: str, extra: Iterable[str] = ()) -> str:
+    """Issue #36: a re-rendered ci/* script keeps the project's own --allowedTools values (the n-th
+    value of `old` for the n-th of `new`), completed with `extra` (the contributions) only: a rule
+    the project removed never comes back, a rule it added is never dropped."""
+    previous = [m.group("dq") if m.group("dq") is not None else m.group("sq") for m in _ALLOWED.finditer(old)]
+    if not previous:
+        return new
+    extra = list(extra)
+    seen: List[int] = []
+
+    def keep(m: "re.Match[str]") -> str:
+        value = previous[min(len(seen), len(previous) - 1)]
+        seen.append(m.start())
+        quote = '"' if m.group("dq") is not None else "'"
+        if ('"' if quote == "'" else "'") in value:
+            return m.group(0)
+        present = [t.strip() for t in value.split(",") if t.strip()]
+        sep = ", " if ", " in value else ","
+        start = m.start("dq") if quote == '"' else m.start("sq")
+        return new[m.start(): start] + sep.join(present + [t for t in extra if t not in present]) + quote
+    return _ALLOWED.sub(keep, new)
+
+
 # ------------------------------------------------ generated files (FU-04)
 
 def install_file(dest: Path, content: str) -> str:

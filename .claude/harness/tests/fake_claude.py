@@ -4,7 +4,7 @@
 # appended to the JSON-lines log named by FAKE_CLAUDE_LOG: argv, the relevant
 # environment, the cwd and the start and end times. The behaviour comes from the
 # scenario file named by FAKE_CLAUDE_SCENARIO: {"<spec file name>": {"action": ...}}
-# with the actions merge | open | fail | stop | sleep | deliver | abandon (and "ship" keys
+# with the actions merge | open | fail | stop | sleep | deliver | abandon | limit (and "ship" keys
 # for a child `ship-pr`). The git operations are real, on the repositories of the test.
 # A child factory-run journals a run carrying HARNESS_CHAIN_ID, ended in success
 # (`abandon`: left running, exit 0 — the background builder killed by `claude -p`, issue #14).
@@ -79,10 +79,31 @@ def main(argv):
     scenario = scenario_for(name)
     action = scenario.get("action", "merge")
     code = 0
+    if action == "limit":           # a usage limit the first `times` calls, then a normal merge
+        path = os.environ.get("FAKE_CLAUDE_LOG")
+        previous = sum(1 for x in open(path, encoding="utf-8") if name and name in json.loads(x)["args"]) \
+            if path and os.path.exists(path) else 0
+        if previous < int(scenario.get("times", 1)):
+            if scenario.get("partial"):                 # cut in the middle of the cycle: work left in the tree
+                with open("partial.txt", "w", encoding="utf-8") as fh:
+                    fh.write("half done\n")
+            entry.update(end=time.time(), exit=1)
+            log(entry)
+            sys.stdout.write(json.dumps({"is_error": True, "result": "Claude AI usage limit reached|%d"
+                                         % (int(time.time()) + 120)}))
+            return 1
+        action = "merge"
     if action == "sleep":
         time.sleep(float(scenario.get("seconds", 30)))
     elif action == "fail":
+        if scenario.get("partial"):                     # work left in the tree by the failed attempt
+            with open("partial.txt", "w", encoding="utf-8") as fh:
+                fh.write("half done\n")
         code = 1
+    elif action == "nodeliver":                         # approved, but the delivery commit never happened
+        write_run(skill, spec, "success")
+        with open("built-nodeliver.txt", "w", encoding="utf-8") as fh:
+            fh.write("built\n")
     elif action == "stop":
         write_stop()
         code = 1

@@ -10,12 +10,12 @@
   ],
   "skills": {
     "software-factory": {
-      "repo_commit": "1aac3496844abaf07baa22fbced998331a132173",
-      "repo_describe": "3.0.13",
+      "repo_commit": "a4d8e5f40a8012e2b85f7b068d952d138796a9ef",
+      "repo_describe": "3.0.19",
       "repo_dirty": false,
-      "core_version": "4.1.12",
+      "core_version": "4.1.18",
       "installed_at": "2026-12-08T23:23:09+01:00",
-      "updated_at": "2026-12-11T18:48:53+01:00",
+      "updated_at": "2026-12-11T21:31:43+01:00",
       "options": {
         "stacks": [
           "rust"
@@ -60,7 +60,7 @@
           "kind": "generated",
           "blocks": {
             "harness.frontmatter": "cd4e9561b47ff6e20a603c8981c7bf9c8c8a3859b82fe21ef3eb7a063f107100",
-            "harness.profile.software": "7e0c5607a4dc6565907285689d5e2574b7435e3d2b96e487ee3acf255dc5d4d6"
+            "harness.profile.software": "0324e6a7cb26b392a1efd17e0091a9f30f6a6344e9821d0fa3a8991a211a343b"
           }
         },
         ".gitignore": {
@@ -72,13 +72,13 @@
         "ci/factory.ps1": {
           "kind": "generated",
           "blocks": {
-            "harness.ci": "01e3532c812e797a82c3d05d26b2b743406919165655a1b9da81f2778b789f6e"
+            "harness.ci": "4c4bf6347e9b05be4498c0a94ed4123a3a5ddaa4f1082cc9d2336011fed34f89"
           }
         },
         "ci/factory.sh": {
           "kind": "generated",
           "blocks": {
-            "harness.ci": "ffbf7eb8fd9470e99ab9688f24c9e2286ffd090a223c6561c43351cb58fd7d7c"
+            "harness.ci": "a8c513027990fc4bf266b827377f12443446f00d91b4170a8d84e918f7927301"
           }
         }
       }
