@@ -654,10 +654,18 @@ expect_build_refused() {
   cat "$log"
   grep -Eq -- "$2" "$log" || { echo "the output does not name $2"; return 1; }
 }
+# expect_lints_refusal LOG: the refusal comes from lints.py (barrier 1, before anything
+# is compiled), not only from clippy's -D unsafe_code (barrier 2), which would match
+# the same 'unsafe_code' pattern.
+expect_lints_refusal() {
+  grep -Eq -- 'REFUSED: .*extra/Cargo\.toml must contain `\[lints\] workspace = true`' "$LOGS/$1.build.log" \
+    || { echo "lints.py did not refuse the member's manifest"; return 1; }
+}
 sc_ac4() {
   local rc=0
   ov_prepare; add_member '' "$UNSAFE_SRC" || rc=1
   expect_build_refused sc4 'unsafe[-_]code' || rc=1
+  expect_lints_refusal sc4 || rc=1
   ov_cleanup; return "$rc"
 }
 sc_ac5() {
@@ -665,6 +673,7 @@ sc_ac5() {
   ov_prepare; add_member '[lints.rust]
 unsafe_code = "allow"' "$UNSAFE_SRC" || rc=1
   expect_build_refused sc5 'unsafe[-_]code' || rc=1
+  expect_lints_refusal sc5 || rc=1
   ov_cleanup; return "$rc"
 }
 sc_ac6() {
