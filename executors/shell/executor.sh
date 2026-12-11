@@ -274,8 +274,7 @@ function pval(path, d,   c, key, np, idx, rest) {
   if (substr(s, i, 4) == "true") { emit(path, "l", "true"); i += 4; return 1 }
   if (substr(s, i, 5) == "false") { emit(path, "l", "false"); i += 5; return 1 }
   if (substr(s, i, 4) == "null") { emit(path, "l", "null"); i += 4; return 1 }
-  rest = substr(s, i, 40)
-  if (match(rest, /^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/)) { emit(path, "n", substr(rest, 1, RLENGTH)); i += RLENGTH; return 1 }
+  if (match(substr(s, i), /^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/)) { emit(path, "n", substr(s, i, RLENGTH)); i += RLENGTH; return 1 }
   return bad("value")
 }
 { doc = (NR > 1 ? doc "\n" : "") $0 }
@@ -732,7 +731,36 @@ if [ "$ONCE" = 1 ]; then                                                        
 fi
 RE_J=null; CAPN=null
 send_hello null                                                                   # EB-2
-while IFS= read -r line || [ -n "$line" ]; do
+# The input is read by one dd(1) per chunk, not by read(1): read drops raw NUL bytes on some shells,
+# so a NUL in a string would pass unseen (EB-13). tr turns each NUL into U+0001 inside the same
+# command substitution, so nothing is buffered between two requests. The marker x keeps the
+# trailing newlines that the substitution would strip. A line longer than the request limit is
+# kept only as its first MAXREQ+1 characters or more (enough for handle to refuse it as too large)
+# and the rest of it is dropped chunk by chunk until its LF, so that no huge string is scanned.
+BUF=; EOFIN=0; SKIP=0
+next_line() {
+  while :; do
+    case $BUF in
+      *"$NL"*) line=${BUF%%"$NL"*}; BUF=${BUF#*"$NL"}; return 0 ;;
+    esac
+    [ ${#BUF} -gt "$MAXREQ" ] && SKIP=1
+    if [ "$EOFIN" = 1 ]; then
+      [ -n "$BUF" ] || return 1
+      line=$BUF; BUF=; SKIP=0; return 0
+    fi
+    _chunk=$(dd bs=65536 count=1 2>/dev/null | tr '\000' '\001'; echo x)
+    _chunk=${_chunk%x}
+    [ -n "$_chunk" ] || EOFIN=1
+    if [ "$SKIP" = 1 ]; then
+      case $_chunk in
+        *"$NL"*) line=$BUF; BUF=${_chunk#*"$NL"}; SKIP=0; return 0 ;;
+      esac
+    else
+      BUF=$BUF$_chunk
+    fi
+  done
+}
+while next_line; do
   handle "$line"
 done
 exit 0

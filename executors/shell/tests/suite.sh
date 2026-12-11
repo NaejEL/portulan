@@ -207,6 +207,14 @@ mkin escnl '{"v":"0.1","id":"m-14\n","type":"collect","body":{"collection":"t/ho
 malf "escaped newline in id" "$W/in.escnl" "EB-13 EB-18"
 printf '{"v":"0.1","id":"m-15","type":"collect","body":{"collection":"t/hostname","pad":"a\001b"}}\n' >"$W/in.rawctl"
 malf "raw control character in a string" "$W/in.rawctl" "EB-13"
+{ printf '{"v":"0.1","id":"m-13b","type":"collect","body":{"collection":"t/'; printf '\000'; printf 'hostname"}}\n'; } >"$W/in.rawnul"
+malf "raw NUL byte inside a string (stream mode)" "$W/in.rawnul" "EB-13"
+{ printf '{"v":"0.1","id":"m-13c","type":"collect","body":{"collection":"t/'; printf '\000'; printf 'hostname"}}'; } | $EXEC --policy "$POLICY" --once >"$W/out.oncenul" 2>/dev/null
+emit once-nul "$W/out.oncenul"
+ans "SH-AC10 raw NUL byte inside a string (one-request mode)" "EB-13" "$W/out.oncenul" 1 refused null protocol.malformed
+{ printf '{"v":"0.1","id":"n-2","type":"collect","body":{"collection":"t/hostname","big":1.'; rep 7 120; printf 'e+'; rep 9 30; printf '}}\n'; } >"$W/in.longnum"
+{ cat "$W/in.longnum"; } | run longnum
+ans "SH-AC10 a valid number longer than 40 characters is accepted" "EB-12 EB-17" "$W/out.longnum" 2 collected '"n-2"'
 { printf '{"v":"0.1","id":"d-1","type":"collect","body":{"a":'; rep '[' 25; rep ']' 25; printf '}}\n'; } >"$W/in.deep25"
 malf "nesting deeper than 20" "$W/in.deep25" "EB-14"
 { printf '{"v":"0.1","id":"d-2","type":"collect","body":{"a":'; rep '[' 2000; rep ']' 2000; printf '}}\n'; } >"$W/in.deep2000"

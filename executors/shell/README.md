@@ -66,10 +66,10 @@ The first wrapper runs `tests/fetch.sh`, the only script that uses the network. 
 
 ## Known limits
 
-- **Unbounded stream-mode input.** `read -r` buffers a whole line, so a huge line in stream mode can exhaust memory. Only `--once`, or an operating system memory limit on the executor's account, bounds it (EB-68).
+- **Unbounded stream-mode input.** The reader (`dd` chunks, then a shell variable) holds a whole line, so a huge line in stream mode can exhaust memory. Only `--once`, or an operating system memory limit on the executor's account, bounds it (EB-68).
 - **Grandchildren and deadlines.** The deadline stops the process the executor starts. A process that the command itself starts and that keeps the output open can delay the answer until it exits; POSIX `sh` cannot kill a process group. The core closes the session as the backstop (EB-56). A watchdog that kills a process identified by its number could, in theory, hit a reused number; the executor checks that the process still exists first.
 - **Not tested on real hardware or behind Dropbear.** No MIPS or ARM router, no real OpenWrt device, no forced command. The cost of a request (about 30 ms on x86, made of dozens of forks) is unmeasured on a router (EB-69, EB-70).
 - **Volatile `/var/log`.** On some targets (OpenWrt, usually) `/var/log` is in RAM, so the target-side log is lost at reboot. A write failure is silent (EB-67).
 - **Policy trust.** The executor does not check who can write the policy file. If its own account can write it, the bound disappears; the operating system and the enrolment are what bound the executor (ADR 0008). A policy `pattern` goes to `grep -E`, so a pathological pattern can be slow.
-- **Text.** `duration_ms` is always `null` (no sub-second clock in POSIX `sh`). A raw NUL byte in a stream-mode request is handled by the shell in an implementation-dependent way; it is rejected where the shell keeps it (as a control character).
+- **Text.** `duration_ms` is always `null` (no sub-second clock in POSIX `sh`). A raw NUL byte in a request, in stream mode as in `--once`, is turned into U+0001 before parsing, so the request is refused as `protocol.malformed` (EB-13).
 - **Not implemented** (out of the base level): `act`, `script`, `http` and `stream` capabilities, policy signatures, privilege grants, message size negotiation, `executor.busy`.
