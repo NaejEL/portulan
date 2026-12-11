@@ -35,14 +35,14 @@ Each term is taken, in the order of ADR 0010, from a standard, then open-source 
 ## 3. Transport independence and framing
 
 - **EB-1** One message is one JSON object on one line, ended by LF. The profile does not depend on the transport: it needs a reliable ordered byte stream in each direction (ADR 0036 points 1, 3).
-- **EB-2** Stream mode. The executor writes a `hello` answer with `"re":null` first. Then every input line, blank lines and garbage included, gets exactly one answer line. At end of input the executor exits with status 0 (ADR 0036 point 3).
-- **EB-3** One-request mode. The whole of the input is one request. The executor reads at most the request limit plus one byte, writes exactly one answer line, writes no opening `hello`, and exits with status 0. A core that wants the `hello` sends a `hello` request as the single request (ADR 0036 decision on one request per session).
+- **EB-2** Stream mode. Every input line, blank lines and garbage included, gets exactly one answer line (ADR 0036 point 3). The opening `hello` answer with `"re":null`, written before the first input line is read, and the exit with status 0 at end of input are a choice of this specification.
+- **EB-3** One-request mode. The whole of the input is one request and it gets exactly one answer line, with no opening `hello` (ADR 0036, the choice "One request per session"; a core that wants the `hello` sends a `hello` request as the single request). That the executor reads at most the request limit plus one byte and exits with status 0 is a choice of this specification.
 - **EB-4** A raw LF ends a message. A request that contains a raw LF is therefore several lines, and each line gets its own answer (ADR 0036 point 1).
 
 ## 4. The message frame
 
 - **EB-5** Every answer is an object with exactly the keys `v`, `id`, `type`, `re` and `body` (ADR 0036 point 2).
-- **EB-6** `v` is the string `"0.1"`. `id` matches `[A-Za-z0-9._:/-]{1,64}` and is unique among the answers of one session. The value of an answer `id` is the executor's own choice (ADR 0036 point 2).
+- **EB-6** `v` is the string `"0.1"`. `id` matches `[A-Za-z0-9._:/-]{1,64}` (ADR 0036 point 2). That an answer `id` is unique among the answers of one session, and that its value is the executor's own choice, are a choice of this specification.
 - **EB-7** The `type` of an answer is one of `hello`, `collected`, `refused` or `error`. The `type` of a request is `hello` or `collect` (ADR 0036 point 3).
 - **EB-8** `re` is the `id` of the request answered, or `null` when no valid `id` could be read from the request (ADR 0036 point 2).
 - **EB-9** An answer echoes nothing of the request except a valid `id`. The `message` of a `refused` or `error` body is a constant for its code: no request data appears in it (ADR 0036 points 2, 6).
@@ -150,30 +150,30 @@ Refusals are the policy's decision or a fault of the request. Errors are cases w
 Each parameter value travels as a JSON string.
 
 - **EB-30** A parameter of type `integer` is 1 to 9 ASCII digits (leading zeros allowed). Anything else, a JSON number included, gets `policy.param_invalid` (ADR 0036 point 8; the bound of 9 digits is a choice of this specification).
-- **EB-31** A parameter of type `string` is at most 256 bytes, does not start with `-`, contains no control character, and matches the capability's `pattern` as a whole. The pattern is a POSIX extended regular expression (the dialect of `grep -E`) limited to literals, bracket expressions, `.`, `*`, `+`, `?`, `{m,n}` with bounds below 256, `|` and groups. A value that fails gets `policy.param_invalid` (ADR 0036 point 8; the limits are a choice of this specification).
+- **EB-31** A parameter of type `string` is at most 256 bytes, does not start with `-`, contains no control character, and matches the capability's `pattern` as a whole. The pattern is a POSIX extended regular expression (the dialect of `grep -E`) limited to literals, bracket expressions, `.`, `*`, `+`, `?`, `{m,n}` with bounds below 256, `|` and balanced groups; no backslash, no `^` or `$` outside a bracket expression. A value that fails gets `policy.param_invalid` (ADR 0036 point 8; the limits are a choice of this specification). The executor enforces the subset when it applies the capability: a capability whose pattern is outside it is invalid (EB-61).
 - **EB-32** A parameter that the capability does not declare, a declared parameter that is missing, a value that is not a JSON string, and a `params` member that is not an object all get `policy.param_invalid`.
 - **EB-33** A `string` parameter whose declaration has no `pattern` is refused with `policy.param_invalid` for every value.
-- **EB-34** A parameter is used only as one whole element of a `run` argument list, written `{"param":"<name>"}`, and never as the first element (the command). A capability that breaks this, or that names a parameter it does not declare, is invalid (EB-61). This is a choice of this specification.
+- **EB-34** A parameter is used only as one whole element of a `run` argument list, written `{"param":"<name>"}`, and never as the first element (the command). A capability that breaks this, or that names a parameter it does not declare, is invalid (EB-61). The command (first element) is a literal that is not empty and does not start with `-`; a capability that breaks this is invalid (EB-61). This is a choice of this specification.
 
 ### 10.3 Steps
 
 A capability has one step that reads (`run` or `read_file`) and optionally one `extract` step.
 
-- **EB-35** `run` executes an argument list directly. The executor never builds a shell command line and never passes request data to a shell. A parameter value reaches the command unchanged, as one argument, and is never expanded (ADR 0008, ADR 0017).
-- **EB-36** The standard input of the command is empty (`/dev/null`). Its standard error is discarded and never appears in an answer.
-- **EB-37** The output of a command or file is data. It is returned in `items` and never interpreted as a request.
-- **EB-38** `read_file` reads one file. With `"glob":true` the path is a pattern and the executor reads every regular readable file that matches, in the order of the shell's pathname expansion, each as one item with its `path`. A pattern that matches nothing gives `"items":[]`. A file that does not exist or cannot be read gives no item.
+- **EB-35** `run` executes an argument list directly. The executor never builds a shell command line and never passes request data to a shell. A parameter value reaches the command unchanged, as one argument, and is never expanded (ADR 0008, ADR 0017). The command is looked up as an external program only: a name that is a shell builtin, a shell keyword or a function of the executor (`eval`, `cd`, `exec`, `usage`) is not run as such. If no program of that name exists the step ends with the exit status 127 (choice of this specification).
+- **EB-36** The standard input of the command is empty (`/dev/null`). Its standard error is discarded and never appears in an answer. This is a choice of this specification.
+- **EB-37** The output of a command or file is data. It is returned in `items` and never interpreted as a request (ADR 0036 point 9: every returned string is untrusted text; the rule that it is never read as a request is a choice of this specification).
+- **EB-38** `read_file` reads one file, each as one item with its `path` (ADR 0036 point 8). With `"glob":true` the path is a pattern and the executor reads every regular readable file that matches, in the order of the shell's pathname expansion. A pattern that matches nothing gives `"items":[]`. A file that does not exist or cannot be read gives no item. The glob and these cases are a choice of this specification.
 - **EB-39** A glob reads at most 64 files. If more match, the answer has at most 64 items and `"truncated":true` (choice of this specification).
 
 ### 10.4 Extractors and the text rules
 
-An extractor turns the output of a step into items (ADR 0025). `whole` is the default when there is no `extract` step.
+An extractor turns the output of a step into items (ADR 0025 sets the four extractors; ADR 0036 point 9 sets that `line`, `field` and `key_value` return values without a LF). `whole` is the default when there is no `extract` step (choice of this specification). The parameters of each extractor below are a choice of this specification.
 
 - **EB-40** `whole` returns the text unchanged, as one value. The value always ends with a LF: one is added if it is missing, and an empty output gives `"\n"` (ADR 0036 point 9).
-- **EB-41** `line` with `n` returns the line number `n` (the first is 1), after the lines skipped by `skip_lines`, without its LF. If there is no such line there is no item.
-- **EB-42** `field` with `separator`, `n` and optional `skip_lines` returns, for each line after the skipped ones, the field number `n`, without a LF. The separator is `whitespace` (runs of spaces and tabs, leading and trailing ones ignored) or a literal string. A line with fewer than `n` fields gives no item.
-- **EB-43** `key_value` with `separator` and `key` returns, for the first line whose part before the first separator, trimmed of spaces and tabs, equals `key`, the part after the separator, trimmed of spaces and tabs, without a LF. With the separator `whitespace` the key is the first field and the value is the rest of the line. If no line matches there is no item.
-- **EB-44** `skip_lines` (a non-negative integer, default 0) skips that many lines before `line` and `field` look at the output.
+- **EB-41** (Extractor `line` of ADR 0025; choice of this specification for its details.) `line` with `n` returns the line number `n` (the first is 1), after the lines skipped by `skip_lines`, without its LF. If there is no such line there is no item.
+- **EB-42** (Extractor `field` of ADR 0025; choice of this specification for its details.) `field` with `separator`, `n` and optional `skip_lines` returns, for each line after the skipped ones, the field number `n`, without a LF. The separator is `whitespace` (runs of spaces and tabs, leading and trailing ones ignored) or a literal string. A line with fewer than `n` fields gives no item.
+- **EB-43** (Extractor `key=value` of ADR 0025; choice of this specification for its details.) `key_value` with `separator` and `key` returns, for the first line whose part before the first separator, trimmed of spaces and tabs, equals `key`, the part after the separator, trimmed of spaces and tabs, without a LF. With the separator `whitespace` the key is the first field and the value is the rest of the line. If no line matches there is no item.
+- **EB-44** `skip_lines` (a non-negative integer, default 0) skips that many lines before `line` and `field` look at the output. This is a choice of this specification.
 - **EB-45** Lines are split on LF only. A CR is part of the line and is kept (ADR 0036 point 9).
 - **EB-46** A NUL byte in the output becomes U+0001 (ADR 0036 point 9).
 - **EB-47** Each byte that is not part of a valid UTF-8 sequence (RFC 3629) becomes one U+FFFD (ADR 0036 point 9).
@@ -183,8 +183,8 @@ Every value and every `path` is untrusted text. The executor does not wrap it. T
 
 ## 11. Limits and truncation
 
-- **EB-52** The executor reads at most `limits.max_output_bytes` bytes (default 65 536) from the command or from the files of one collection, together. If there is more, the rest is dropped, `"truncated":true` is sent, and the answer is still a `collected`. A command that writes without end is stopped by the cap. An answer never presents a cut result as complete (ADR 0036 point 8; the limit name and the default are choices of this specification).
-- **EB-53** In a glob, `truncated` is `true` if any file was cut or not read because of the cap, whatever the order of the files.
+- **EB-52** The executor reads at most `limits.max_output_bytes` bytes (default 65 536; a policy value above 1 048 576, 1 MiB, makes the policy invalid, so that the cost of an answer stays bounded) from the command or from the files of one collection, together. If there is more, the rest is dropped, `"truncated":true` is sent, and the answer is still a `collected`. A command that writes without end is stopped by the cap. An answer never presents a cut result as complete (ADR 0036 point 8; the limit name, the default and the maximum are choices of this specification).
+- **EB-53** In a glob, `truncated` is `true` if any file was cut or not read because of the cap, whatever the order of the files (ADR 0036 point 8: a cut result is always marked; the glob case is a choice of this specification).
 
 ## 12. Deadlines
 
@@ -215,32 +215,37 @@ The policy is a JSON file that the executor reads at the start of a session. The
 }
 ```
 
-- **EB-57** The top-level keys are `policy_version` (required), `generated_at`, `posture`, `limits`, `log` and `capabilities` (required). A capability has exactly `name`, `kind`, `params` (optional) and `steps`. A parameter has `name`, `type` and, for a string, `pattern`. A step has one of `run` (a list), `read_file` (a string) with optional `glob` (a boolean), or `extract` (an object with `kind` and, as the kind needs, `n`, `separator`, `skip_lines`, `key`). `limits` has `max_output_bytes` and `timeout_s` (positive integers); `log` has `path`, `max_bytes` and `keep` (integers). Any other key, a value of another JSON type, and a duplicate key make the whole policy invalid (ADR 0036 point 4).
+- **EB-57** The top-level keys are `policy_version` (required), `generated_at`, `posture`, `limits`, `log` and `capabilities` (required). A capability has exactly `name`, `kind`, `params` (optional) and `steps`. A parameter has `name`, `type` and, for a string, `pattern`. A step has one of `run` (a list), `read_file` (a string) with optional `glob` (a boolean), or `extract` (an object with `kind` and, as the kind needs, `n`, `separator`, `skip_lines`, `key`). `limits` has `max_output_bytes` (1 to 1 048 576) and `timeout_s` (1 to 3600), positive integers; `log` has `path`, `max_bytes` and `keep` (integers). `glob` must be `true` or `false`; `null` is invalid. `posture`, when present, is a string that matches `[a-z_]{1,32}`; any other value is invalid. Any other key, a value of another JSON type, and a duplicate key make the whole policy invalid (ADR 0036 point 4).
 - **EB-58** `policy_version` must be the string `"0.1"`. Any other value makes the policy invalid.
 - **EB-59** The policy state follows the file: no file or an unreadable file is `missing`; an empty file, a file that is not JSON under the strict profile (EB-10 to EB-16), or a file that breaks EB-57 or EB-58 is `invalid`; otherwise it is `ok`.
-- **EB-60** Fail closed. When the state is not `ok`, `hello` is still answered (EB-24) and every `collect` request that passes the checks before the policy state (EB-27) gets `error` / `executor.policy_unavailable`. Nothing is collected (ADR 0036 point 6).
-- **EB-61** A capability whose steps cannot be applied gets `error` / `executor.policy_invalid` when it is requested, and the other capabilities of the same policy are still served. A capability is unusable if: a string that the executor would use (a command element, a path, an extractor value, a pattern, a name) contains a control character or an escaped non-ASCII character; the command is empty; an extractor kind is unknown, or has a key it does not use, or lacks one it needs (`key_value` needs `separator` and `key`); a glob path contains a space or a tab; a parameter type is not `integer` or `string`; EB-34 is broken (ADR 0036 point 6; the cases are a choice of this specification).
 - **EB-62** The executor takes its policy location, its log location and its request limit only from its own command line, which the target fixes (for instance in the forced command of an SSH key). It never takes them from the request or from environment variables that a client can set (ADR 0008: the target decides). This is a choice of this specification.
 - **EB-63** The policy is read once, when the session starts. A changed policy needs a new session (choice of this specification).
 
 Defaults when a key is absent: `max_output_bytes` 65 536, `timeout_s` 10, `log.max_bytes` 65 536, `log.keep` 2, no `posture` (`null` in `hello`), no log when no path is given (choice of this specification).
 
-## 14. Logging and rotation
+## 14. Fail closed
+
+Nothing is collected unless the policy says it may be, and a policy that cannot be applied never leads to a guess (ADR 0036 point 6).
+
+- **EB-60** When the policy state is not `ok` (EB-59), `hello` is still answered (EB-24) and every `collect` request that passes the checks before the policy state (EB-27) gets `error` / `executor.policy_unavailable`. Nothing is collected (ADR 0036 point 6).
+- **EB-61** A capability whose steps cannot be applied gets `error` / `executor.policy_invalid` when it is requested, and the other capabilities of the same policy are still served. A capability is unusable if: a string that the executor would use (a command element, a path, an extractor value, a pattern, a name) contains a control character or an escaped non-ASCII character, or is longer than 4096 characters after an escape; the command is empty or starts with `-`; an extractor kind is unknown, or has a key it does not use, or lacks one it needs (`key_value` needs `separator` and `key`); a glob path contains a space or a tab; a parameter type is not `integer` or `string`; a pattern is outside the subset of EB-31; EB-34 is broken (ADR 0036 point 6; the cases are a choice of this specification).
+
+## 15. Logging and rotation
 
 - **EB-64** If a log path is configured, the executor appends one JSON line for each request it answers (served, refused or errored; a `hello` request included; the opening `hello` of stream mode excluded). The line has exactly the keys `at` (a timestamp), `id` (the valid request `id` or `null`), `capability` (the valid collection name or `null`), `outcome` (`ok`, `refused` or `error`) and `code` (the code or `null`). ADR 0008 requires the log; the keys are a choice of this specification.
-- **EB-65** Parameter values are never written to the log.
+- **EB-65** Parameter values are never written to the log (choice of this specification).
 - **EB-66** The log rotates so that it never exhausts the storage of a small device (ADR 0008): when the file has reached `log.max_bytes` before a line is written, it becomes `<path>.1`, the older ones shift up to `<path>.<keep>`, and the oldest is removed. With `keep` 0 the file is removed. There are never more than `keep` + 1 files.
 - **EB-67** A failure to write the log neither blocks nor changes the answer (choice of this specification).
 
-## 15. Security properties
+## 16. Security properties
 
-- The core sends a collection name and typed parameters, never shell (ADR 0008, ADR 0017). The executor runs argument lists without a shell (EB-35).
+- The core sends a collection name and typed parameters, never shell (ADR 0008, ADR 0017). The executor runs argument lists without a shell (EB-35). The command of an argument list is found as an external program only, so a policy cannot make the executor run a builtin such as `eval` on a parameter (EB-34, EB-35).
 - Only a valid `id` of the request appears in an answer (EB-9).
 - Every `value` and `path` is untrusted text that the core wraps (ADR 0028). Text read from a target never carries instructions for the executor or the core (EB-37).
 - The strict profile removes parser differences between components: duplicate keys, `\u0000`, deep nesting and invalid UTF-8 are rejected (EB-10 to EB-16).
 - The executor trusts the operating system to bound it (ADR 0008) and trusts the policy generator for the argument lists, paths and patterns. It does not check who can write the policy file.
 
-## 16. Conformance
+## 17. Conformance
 
 - A conforming base executor implements every rule above that is not marked "(not testable in containers)", and the test bench (`executors/shell/tests/`) checks each of them; for each rule the bench lists which check covers it.
 - **EB-68** In stream mode a line is read in full before its size is checked, so a very long line can exhaust memory. Only one-request mode (EB-3) or an operating system limit on the executor's account bounds the read (not testable in containers).

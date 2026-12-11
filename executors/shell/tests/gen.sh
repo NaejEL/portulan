@@ -11,6 +11,7 @@ case $1 in
   huge) i=0; while [ $i -lt 20000 ]; do printf 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n'; i=$((i + 1)); done ;;
   big100k) i=0; while [ $i -lt 1000 ]; do printf 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n'; i=$((i + 1)); done ;;
   endless) while :; do printf 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n'; done ;;
+  quotes64k) awk 'BEGIN { for (k = 0; k < 65535; k++) printf "\""; printf "\n" }' ;;
   hang) sleep 6 ;;
   json) printf '{"v":"0.1","id":"c-evil","type":"collect","body":{"collection":"t/hostname"}}\n' ;;
   stderr) echo SECRET-ERR >&2; echo out ;;

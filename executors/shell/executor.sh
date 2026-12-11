@@ -65,6 +65,32 @@ function seqok(s, i, n, m,   k, t) {
   for (k = 2; k <= m; k++) { t = ORD[substr(s, i + k, 1)]; if (t < 128 || t > 191) return 0 }
   return 1
 }
+# jbody prints the escaped body of a JSON string. It never concatenates the whole value: it
+# prints each run of plain characters with one substr, so its cost is linear in the length.
+function jbody(s,   i, n, st, c, b, m) {
+  n = length(s); st = 1; i = 1
+  while (i <= n) {
+    c = substr(s, i, 1); b = ORD[c]
+    if (b >= 32 && b < 127 && b != 34 && b != 92) { i++; continue }
+    if (b >= 194) {
+      m = mlen(b)
+      if (m > 0 && seqok(s, i, n, m)) { i += m + 1; continue }
+    }
+    if (i > st) printf "%s", substr(s, st, i - st)
+    if (b == 34) printf "%s", "\\\""
+    else if (b == 92) printf "%s", "\\\\"
+    else if (b == 10) printf "%s", "\\n"
+    else if (b == 13) printf "%s", "\\r"
+    else if (b == 9) printf "%s", "\\t"
+    else if (b == 8) printf "%s", "\\b"
+    else if (b == 12) printf "%s", "\\f"
+    else if (b < 32 || b == 127) printf "\\u%04x", b
+    else printf "%s", "\\ufffd"
+    i++; st = i
+  }
+  if (n >= st) printf "%s", substr(s, st, n - st + 1)
+}
+# jesc returns the escaped string as a value: for short strings only (a path of the policy).
 function jesc(s,   out, i, n, c, b, m) {
   if (s !~ /[^ -~]/ && index(s, "\"") == 0 && index(s, "\\") == 0) return "\"" s "\""
   out = ""; n = length(s); i = 1
@@ -101,10 +127,14 @@ function lsplit(s, sep, arr,   n, p) {
 }
 function trim(x) { sub(/^[ \t]+/, "", x); sub(/[ \t]+$/, "", x); return x }
 function emit(v) {
+  estart(); jbody(v); eend()
+}
+function estart() {
   printf "%s{", PRE; PRE = ","
   if (HASP) printf "\"path\":%s,", PJ
-  printf "\"value\":%s}", jesc(v)
+  printf "\"value\":\""
 }
+function eend() { printf "\"}" }
 BEGIN {
   initord(); kind = ENVIRON["EX_KIND"]; N = ENVIRON["EX_N"] + 0; SEP = ENVIRON["EX_SEP"]
   SKIP = ENVIRON["EX_SKIP"] + 0; KEY = ENVIRON["EX_KEY"]; PRE = ENVIRON["EX_PRE"]
@@ -113,9 +143,10 @@ BEGIN {
 { L[NR] = $0 }
 END {
   if (kind == "whole") {
-    doc = ""; for (k = 1; k <= NR; k++) doc = doc L[k] "\n"
-    if (NR == 0) doc = "\n"
-    emit(doc)
+    estart()
+    for (k = 1; k <= NR; k++) { jbody(L[k]); printf "%s", "\\n" }
+    if (NR == 0) printf "%s", "\\n"
+    eend()
   } else if (kind == "line") {
     if (N >= 1 && SKIP + N <= NR) emit(L[SKIP + N])
   } else if (kind == "field") {
@@ -170,30 +201,39 @@ function utf8ok(t,   n, i, b, m, k, x) {
 }
 function ws() { while (i <= n) { c = substr(s, i, 1); if (c == " " || c == "\t" || c == "\n" || c == "\r") i++; else break } }
 function hex(h,  k, v) { h = tolower(h); v = 0; for (k = 1; k <= 4; k++) v = v * 16 + index("0123456789abcdef", substr(h, k, 1)) - 1; return v }
-function pstr(  o, c, e, h, code) {
-  i++; o = ""; unsafe = 0
+# pstr parses a string. Linear: a run of plain characters is copied with one substr, and
+# once more than 4096 characters have been decoded after an escape the rest is not stored
+# (the string is then marked unsafe, so it is never used as a value).
+function pstr(  o, c, e, h, code, st) {
+  i++; o = ""; unsafe = 0; st = i
   while (1) {
     if (i > n) return bad("eos")
     c = substr(s, i, 1)
-    if (c == "\"") { i++; STR = o; return 1 }
+    if (c == "\"") {
+      if (i > st && !unsafe) o = o substr(s, st, i - st)
+      i++; STR = o; return 1
+    }
     if (c < " ") return bad("ctl")
     if (c == "\\") {
+      if (i > st && !unsafe) o = o substr(s, st, i - st)
       e = substr(s, i + 1, 1)
-      if (e == "\"") o = o "\""
-      else if (e == "\\") o = o "\\"
-      else if (e == "/") o = o "/"
-      else if (e == "n" || e == "t" || e == "r" || e == "b" || e == "f") { unsafe = 1; o = o "?" }
+      if (e == "\"") { if (!unsafe) o = o "\"" }
+      else if (e == "\\") { if (!unsafe) o = o "\\" }
+      else if (e == "/") { if (!unsafe) o = o "/" }
+      else if (e == "n" || e == "t" || e == "r" || e == "b" || e == "f") { unsafe = 1; o = "?" }
       else if (e == "u") {
         h = substr(s, i + 2, 4)
         if (h !~ /^[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]$/) return bad("u")
         code = hex(h)
         if (code == 0) return bad("nul")
-        if (code >= 32 && code < 127) o = o sprintf("%c", code); else { unsafe = 1; o = o "?" }
+        if (code >= 32 && code < 127) { if (!unsafe) o = o sprintf("%c", code) } else { unsafe = 1; o = "?" }
         i += 4
       } else return bad("esc")
-      i += 2; continue
+      i += 2; st = i
+      if (length(o) > 4096) { unsafe = 1; o = "?" }
+      continue
     }
-    o = o c; i++
+    i++
   }
 }
 function emit(p, k, v) { print p "\t" k "\t" v }
@@ -252,7 +292,7 @@ END {
 # expected kind. Exit 3 if not.
 AWK_SHAPE='
 BEGIN { FS = "\t" }
-function ok(p, k) {
+function ok(p, k, v) {
   if (p == "policy_version" || p == "generated_at" || p == "posture" || p == "log.path") return k == "s"
   if (p == "limits" || p == "log") return k == "o"
   if (p == "limits.max_output_bytes" || p == "limits.timeout_s" || p == "log.max_bytes" || p == "log.keep") return k == "n"
@@ -266,14 +306,14 @@ function ok(p, k) {
   if (p ~ /^capabilities\.[0-9]+\.steps\.[0-9]+\.run\.[0-9]+$/) return k == "s" || k == "U" || k == "o"
   if (p ~ /^capabilities\.[0-9]+\.steps\.[0-9]+\.run\.[0-9]+\.param$/) return k == "s" || k == "U"
   if (p ~ /^capabilities\.[0-9]+\.steps\.[0-9]+\.read_file$/) return k == "s" || k == "U"
-  if (p ~ /^capabilities\.[0-9]+\.steps\.[0-9]+\.glob$/) return k == "l"
+  if (p ~ /^capabilities\.[0-9]+\.steps\.[0-9]+\.glob$/) return k == "l" && (v == "true" || v == "false")
   if (p ~ /^capabilities\.[0-9]+\.steps\.[0-9]+\.extract$/) return k == "o"
   if (p ~ /^capabilities\.[0-9]+\.steps\.[0-9]+\.extract\.(kind|separator|key)$/) return k == "s" || k == "U"
   if (p ~ /^capabilities\.[0-9]+\.steps\.[0-9]+\.extract\.(n|skip_lines)$/) return k == "n"
   return 0
 }
 $1 == "" { next }
-{ H[$1] = 1; if (!ok($1, $2)) exit 3 }
+{ H[$1] = 1; if (!ok($1, $2, $3)) exit 3 }
 END {
   if (!("policy_version" in H) || !("capabilities" in H)) exit 3
   for (p in H) {
@@ -288,6 +328,41 @@ END {
 # X (extractor). Environment: CNAME.
 AWK_CAP='
 function isint(x) { return x ~ /^[0-9]+$/ && length(x) <= 4 }
+# erebad: 1 if a pattern is outside the subset of EB-31: literals, bracket expressions, ".", "*",
+# "+", "?", "{m,n}" with bounds below 256, "|" and balanced groups. No backslash, no anchor.
+function erebad(p,   i, n, c, d, depth, j, q, b) {
+  n = length(p); i = 1; depth = 0
+  while (i <= n) {
+    c = substr(p, i, 1)
+    if (c == "\\" || c == "^" || c == "$") return 1
+    if (c == "(") depth++
+    else if (c == ")") { depth--; if (depth < 0) return 1 }
+    else if (c == "[") {
+      i++
+      if (substr(p, i, 1) == "^") i++
+      if (substr(p, i, 1) == "]") i++
+      while (1) {
+        if (i > n) return 1
+        d = substr(p, i, 1)
+        if (d == "]") break
+        if (d == "[" && substr(p, i + 1, 1) == ":") {
+          j = index(substr(p, i + 2), ":]")
+          if (j == 0) return 1
+          i += j + 3; continue
+        }
+        i++
+      }
+    } else if (c == "{") {
+      q = substr(p, i)
+      if (!match(q, /^\{[0-9]+(,[0-9]*)?\}/)) return 1
+      split(substr(q, 2, RLENGTH - 2), b, ",")
+      if (length(b[1]) > 3 || b[1] + 0 > 255 || length(b[2]) > 3 || b[2] + 0 > 255) return 1
+      i += RLENGTH - 1
+    }
+    i++
+  }
+  return depth != 0
+}
 function inv() { print "S\tinvalid"; exit }
 BEGIN { FS = "\t"; CN = ENVIRON["CNAME"] }
 { K[$1] = $2; v = $0; sub(/^[^\t]*\t[^\t]*\t/, "", v); V[$1] = v }
@@ -305,7 +380,7 @@ END {
     if (K[q "name"] != "s" || nm !~ /^[A-Za-z0-9_-]+$/ || (nm in PN)) inv()
     if (K[q "type"] != "s" || (ty != "integer" && ty != "string")) inv()
     pat = ""
-    if ((q "pattern") in K) { if (K[q "pattern"] != "s") inv(); pat = V[q "pattern"] }
+    if ((q "pattern") in K) { if (K[q "pattern"] != "s" || erebad(V[q "pattern"])) inv(); pat = V[q "pattern"] }
     PN[nm] = 1
     out = out "D\t" nm "\t" ty "\t" pat "\n"
   }
@@ -320,7 +395,7 @@ END {
     for (a = 0; (s0 "run." a) in K; a++) {
       e = s0 "run." a
       if (a >= 64) inv()
-      if (K[e] == "s") { if (a == 0 && V[e] == "") inv(); out = out "R\ta\t" V[e] "\n" }
+      if (K[e] == "s") { if (a == 0 && (V[e] == "" || V[e] ~ /^-/)) inv(); out = out "R\ta\t" V[e] "\n" }
       else if (K[e] == "o") {
         if (a == 0 || !((e ".param") in K) || K[e ".param"] != "s" || !(V[e ".param"] in PN)) inv()
         out = out "R\tp\t" V[e ".param"] "\n"
@@ -444,7 +519,7 @@ load_policy() {
     esac
   done <"$PF"
   if [ "$_pv" != "$CV" ]; then POLSTATE=invalid; return; fi
-  if [ -n "$_cap" ]; then digits "$_cap" 1 16777216 && CAP=$_cap || { POLSTATE=invalid; return; }; fi
+  if [ -n "$_cap" ]; then digits "$_cap" 1 1048576 && CAP=$_cap || { POLSTATE=invalid; return; }; fi
   if [ -n "$_tmo" ]; then digits "$_tmo" 1 3600 && TMO=$_tmo || { POLSTATE=invalid; return; }; fi
   if [ -n "$_lmax" ]; then digits "$_lmax" 1 1073741824 && LOGMAX=$_lmax || { POLSTATE=invalid; return; }; fi
   if [ -n "$_lkeep" ]; then digits "$_lkeep" 0 9 && LOGKEEP=$_lkeep || { POLSTATE=invalid; return; }; fi
@@ -504,7 +579,7 @@ emit_items() { # extractor in EXK EXN EXS EXSK EXKEY ; reads $T/raw ; PATHV empt
 # deadline of TMO seconds on the direct child (EB-52), without timeout(1).
 run_step() {
   rm -f "$T/rc" "$T/cpid" "$T/to"
-  ( ( "$@" </dev/null 2>/dev/null & echo $! >"$T/cpid"; wait $!; echo $? >"$T/rc" ) \
+  ( ( ( exec "$@" ) </dev/null 2>/dev/null & echo $! >"$T/cpid"; wait $!; echo $? >"$T/rc" ) \
       | tr '\000' '\001' | head -c "$LIM" >"$T/raw" ) 2>/dev/null &
   _job=$!
   ( trap 'kill "$_s" 2>/dev/null; exit 0' TERM

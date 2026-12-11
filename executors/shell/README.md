@@ -57,6 +57,13 @@ bash tools/supply-chain/executor-shell-bench.sh   # offline: the five labels, or
 
 The first wrapper runs `tests/fetch.sh`, the only script that uses the network. The second runs `tests/run.sh`, which prints `PASS <label>` or `FAIL <label>` for each label and then `run: PASS` or `run: FAIL`. `run.sh` also checks every answer line and log line on the host with `python3 -I tests/verify.py` (strict JSON), the examples of the protocol document, and that every rule of the document is covered by a passing check. `run.sh --executor 'COMMAND'` runs the suite against another executor started with the same options.
 
+## Policy notes
+
+- `limits.max_output_bytes` is at most 1 048 576 (1 MiB); a larger value makes the policy invalid. The bound keeps the cost of an answer small on a router. This is a choice of the specification (EB-52).
+- A command is run with `exec` in a subshell, so only external programs are found: a policy `["eval", {"param": "x"}]` does not evaluate the parameter, the step ends with exit status 127. The command must not be empty and must not start with `-` (EB-34, EB-35, EB-61).
+- `posture`, when present, matches `[a-z_]{1,32}`; `glob` is `true` or `false` (`null` is invalid); a `pattern` stays within the subset of EB-31. Otherwise the policy (or, for a pattern, the capability) is invalid (EB-57, EB-61).
+- A JSON string of a request or a policy that has an escape and is longer than 4096 characters after it is treated as unusable (never as a value): the request is refused or the capability is invalid.
+
 ## Known limits
 
 - **Unbounded stream-mode input.** `read -r` buffers a whole line, so a huge line in stream mode can exhaust memory. Only `--once`, or an operating system memory limit on the executor's account, bounds it (EB-68).

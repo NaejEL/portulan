@@ -17,8 +17,9 @@ cd "$W" || exit 70
 PASS=0; FAILN=0
 TAB=$(printf '\t')
 
-ok() { PASS=$((PASS + 1)); echo "PASS|$1"; [ -z "$2" ] || echo "COVER|$1|$2"; }
-no() { FAILN=$((FAILN + 1)); echo "FAIL|$1|$2"; }
+ok() { PASS=$((PASS + 1)); printf '%s\n' "PASS|$1"; [ -z "$2" ] || printf '%s\n' "COVER|$1|$2"; }
+no() { FAILN=$((FAILN + 1)); printf '%s\n' "FAIL|$1|$2"; }
+info() { printf '%s\n' "INFO|-|$1"; }
 has() { # NAME IDS FILE FIXED
   if grep -F -q -- "$4" "$3"; then ok "$1" "$2"; else no "$1" "missing: $4"; fi
 }
@@ -48,6 +49,10 @@ run() { # SESSION [options] ; stdin = requests ; stdout -> $W/out.SESSION
   _s=$1; shift
   $EXEC --policy "$POLICY" "$@" >"$W/out.$_s" 2>"$W/err.$_s"
   emit "$_s" "$W/out.$_s"
+  for _lf in "$W"/executor.log*; do
+    [ -f "$_lf" ] && awk -v t="$_s" '{ print "LOGL|" t "|" $0 }' "$_lf"
+  done
+  [ "${KEEPLOG:-0}" = 1 ] || rm -f "$W"/executor.log*
 }
 q() { _p=${3:-'{}'}; printf '{"v":"0.1","id":"%s","type":"collect","body":{"collection":"%s","params":%s}}\n' "$1" "$2" "$_p"; }
 rep() { head -c "$2" /dev/zero | tr '\000' "$1"; } # CHAR N
@@ -116,7 +121,7 @@ POL
 sed -e "s|@W@|$W|g" -e "s|@T@|$TESTS|g" "$W/policy.tpl" >"$W/policy.json"
 POLICY=$W/policy.json
 
-echo "INFO|-|shell=$(readlink /bin/sh 2>/dev/null || echo sh) awk=$(command -v awk) timeout=$(command -v timeout || echo absent) sha256sum=$(command -v sha256sum || echo absent) jq=$(command -v jq || echo absent) jsonfilter=$(command -v jsonfilter || echo absent)"
+info "shell=$(readlink /bin/sh 2>/dev/null || echo sh) awk=$(command -v awk) timeout=$(command -v timeout || echo absent) sha256sum=$(command -v sha256sum || echo absent) jq=$(command -v jq || echo absent) jsonfilter=$(command -v jsonfilter || echo absent)"
 
 # ---------------------------------------------------------------- AC4, AC6: isolation and shape
 if [ "$(id -u)" = 1000 ] && ! ( : >"$EXDIR/probe" ) 2>/dev/null; then
@@ -151,7 +156,7 @@ has "SH-AC22 missing command is 127" "EB-50" "$rv" '"exit_code":127'
 has "SH-AC18 glob matching nothing" "EB-38" "$rv" '"re":"c-9","body":{"items":[]'
 has "SH-AC22 read_file exit_code is null" "EB-50" "$rv" '"re":"c-1","body":{"items":[{"path":"'"$W"'/data.txt","value":"line one"}],"exit_code":null'
 has "SH-AC18 missing file gives no items" "EB-38" "$rv" '"re":"c-10","body":{"items":[]'
-rx "SH-AC22 result fields" "EB-49" "$rv" '"re":"c-1","body":\{"items":\[.*\],"exit_code":null,"truncated":false,"timed_out":false,"started_at":"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z","duration_ms":(null|[0-9]+)\}\}$'
+rx "SH-AC22 result fields (started_at is a timestamp, duration_ms is null or an integer)" "EB-49 EB-51" "$rv" '"re":"c-1","body":\{"items":\[.*\],"exit_code":null,"truncated":false,"timed_out":false,"started_at":"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z","duration_ms":(null|[0-9]+)\}\}$'
 if awk 'NR > 1 && !/"type":"collected"/ { exit 1 }' "$rv"; then ok "SH-AC9 answer types" "EB-7"; else no "SH-AC9 answer types" "not collected"; fi
 # frame: five keys, a unique id per answer, a final LF
 _bad=$(awk '!(/^\{/ && /"v":"0\.1"/ && /"id":"[A-Za-z0-9._:\/-]+"/ && /"type":"(hello|collected|refused|error)"/ && /"re":/ && /"body":\{/ && /\}$/) { b++ }
@@ -160,6 +165,8 @@ _bad=$(awk '!(/^\{/ && /"v":"0\.1"/ && /"id":"[A-Za-z0-9._:\/-]+"/ && /"type":"(
 has "SH-AC9 re is the request id" "EB-8" "$rv" '"re":"c-2"'
 # stream: end of input and exit status
 { q e-1 t/hostname; } | $EXEC --policy "$POLICY" >"$W/out.eof" 2>/dev/null; rc=$?
+emit eof "$W/out.eof"
+rm -f "$W"/executor.log*
 [ $rc -eq 0 ] && ok "SH-AC8 exit 0 at end of input" "EB-2" || no "SH-AC8 exit 0 at end of input" "rc=$rc"
 # input line without final LF, blank lines and garbage: one answer each
 { printf '\n'; printf 'garbage\n'; q b-1 t/hostname; printf '   \n'; printf '%s' "$(q b-2 t/hostname)"; } | run lines
@@ -331,7 +338,7 @@ has "SH-AC7 a PORTULAN_POLICY variable is ignored (default path state)" "EB-62" 
 count "SH-AC20 one answer per request" "EB-48" "$W/out.hostile" 12
 hasnot "SH-AC20 no refusal for hostile output" "EB-48" "$W/out.hostile" '"code"'
 has "SH-AC20 field and line honour skip_lines (field)" "EB-44" "$W/out.hostile" '"re":"h-9","body":{"items":[{"value":"b"},{"value":"d"}]'
-has "SH-AC20 field and line honour skip_lines (line)" "EB-44" "$W/out.hostile" '"re":"h-10","body":{"items":[{"value":"MemTotal:   123 kB"}]'
+has "SH-AC20 field and line honour skip_lines (line)" "EB-44" "$W/out.hostile" '"re":"h-10","body":{"items":[{"path":"'"$W"'/data.txt","value":"MemTotal:   123 kB"}]'
 has "SH-AC20 field with a literal separator" "EB-42" "$W/out.hostile" '"re":"h-11","body":{"items":[{"value":"b"},{"value":"e"}]'
 # the exact decoded values (whole, NUL, bad UTF-8, CR, round trips) are checked by verify.py
 
@@ -383,8 +390,37 @@ if [ "$_n" -le 64 ] && [ "$_n" -ge 1 ]; then ok "SH-AC23 a glob of 70 files give
 case $(ln "$tr" 5) in *'"truncated":true'*) ok "SH-AC23 truncated is true past 64 files" "EB-39" ;; *) no "SH-AC23 truncated is true past 64 files" "no" ;; esac
 case $(ln "$tr" 6) in *'"truncated":false'*) ok "SH-AC23 a complete result is not marked truncated" "EB-52" ;; *) no "SH-AC23 a complete result is not marked truncated" "no" ;; esac
 
+# cost of the escaper and of the request parser grows linearly: 64 KiB of text with quotes, a
+# request of about 65 000 bytes, and one made of escapes, each within a generous bound
+awk 'BEGIN { for (k = 0; k < 1024; k++) print "line \"quoted\" \\ back" sprintf("%03d", k % 1000) " 0123456789012345678901234567890123" }' >"$W/perf.txt"
+head -c 65536 "$W/perf.txt" >"$W/perf64.txt"
+cat >"$W/pol-perf.json" <<POL
+{ "policy_version": "0.1",
+  "capabilities": [
+    { "name": "f/whole", "kind": "collect", "steps": [ { "read_file": "$W/perf64.txt" } ] },
+    { "name": "f/quotes", "kind": "collect", "steps": [ { "run": ["sh", "$TESTS/gen.sh", "quotes64k"] } ] }
+  ] }
+POL
+t0=$(date +%s); q f-1 f/whole | run perfwhole --policy "$W/pol-perf.json"; t1=$(date +%s); _d=$((t1 - t0))
+info "a 64 KiB whole read answered in $_d s"
+has "SH-AC23 a 64 KiB whole read is complete" "EB-52" "$W/out.perfwhole" '"re":"f-1","body":{"items":[{"path":"'"$W"'/perf64.txt","value":"line \"quoted\" \\ back000'
+[ "$_d" -le 10 ] && ok "SH-AC23 a 64 KiB whole read within 10 s ($_d s)" "EB-48 EB-52" || no "SH-AC23 a 64 KiB whole read within 10 s" "$_d s"
+t0=$(date +%s); q f-2 f/quotes | run perfquotes --policy "$W/pol-perf.json"; t1=$(date +%s); _d=$((t1 - t0))
+info "64 KiB of quotes (all escaped) answered in $_d s"
+[ "$_d" -le 10 ] && ok "SH-AC23 64 KiB of characters that all need an escape within 10 s ($_d s)" "EB-48" || no "SH-AC23 64 KiB of characters that all need an escape within 10 s" "$_d s"
+{ printf '{"v":"0.1","id":"f-3","type":"collect","body":{"collection":"t/hostname","pad":"'; rep a 64900; printf '"}}\n'; q f-4 t/hostname; } >"$W/in.req65k"
+t0=$(date +%s); run req65k <"$W/in.req65k"; t1=$(date +%s); _d=$((t1 - t0))
+info "a request of about 65 000 bytes parsed in $_d s"
+ans "SH-AC13 a request of about 65 000 bytes is served" "EB-19" "$W/out.req65k" 2 collected '"f-3"'
+[ "$_d" -le 10 ] && ok "SH-AC13 parsing a request of about 65 000 bytes within 10 s ($_d s)" "EB-10 EB-19" || no "SH-AC13 parsing a request of about 65 000 bytes within 10 s" "$_d s"
+{ printf '{"v":"0.1","id":"f-5","type":"collect","body":{"collection":"t/hostname","pad":"'; awk 'BEGIN { for (k = 0; k < 30000; k++) printf "\\\"" }'; printf '"}}\n'; q f-6 t/hostname; } >"$W/in.reqesc"
+_sz=$(wc -c <"$W/in.reqesc")
+t0=$(date +%s); run reqesc <"$W/in.reqesc"; t1=$(date +%s); _d=$((t1 - t0))
+info "a request of $_sz bytes made of escapes parsed in $_d s"
+[ "$_d" -le 10 ] && ok "SH-AC13 parsing a request made of escapes within 10 s ($_d s)" "EB-10" || no "SH-AC13 parsing a request made of escapes within 10 s" "$_d s"
+
 # ---------------------------------------------------------------- AC24: deadlines without timeout(1)
-echo "INFO|-|timeout(1): $(command -v timeout || echo absent)"
+info "timeout(1): $(command -v timeout || echo absent)"
 t0=$(date +%s); { q t-1 t/sleepdirect; q t-2 t/hostname; } | run to1; t1=$(date +%s)
 _d=$((t1 - t0))
 ans "SH-AC24 a sleeping child is stopped, timed_out is true" "EB-54" "$W/out.to1" 2 collected '"t-1"'
@@ -396,7 +432,7 @@ has "SH-AC24 endless output is capped" "EB-52 EB-54" "$W/out.to2" '"re":"t-3","b
 ans "SH-AC24 the session goes on after endless output" "EB-54" "$W/out.to2" 3 collected '"t-4"'
 t0=$(date +%s); { q t-5 t/hang; q t-6 t/hostname; } | run to3; t1=$(date +%s)
 _d=$((t1 - t0))
-echo "INFO|-|grandchild keeps the output open (sleep 6): 2 requests answered in $_d s"
+info "grandchild keeps the output open (sleep 6): 2 requests answered in $_d s"
 ans "SH-AC24 a grandchild holding the output: the request is answered" "EB-56" "$W/out.to3" 2 collected '"t-5"'
 ans "SH-AC24 a grandchild holding the output: the next request is served" "EB-56" "$W/out.to3" 3 collected '"t-6"'
 [ "$_d" -le 10 ] && ok "SH-AC24 both answered within 10 s ($_d s)" "EB-56" || no "SH-AC24 both answered within 10 s" "$_d s"
@@ -410,8 +446,10 @@ POL
 t0=$(date +%s); { q d-1 d/sleep; q d-2 d/big; } | $EXEC --policy "$W/policy-defaults.json" >"$W/out.def" 2>/dev/null; t1=$(date +%s)
 emit defaults "$W/out.def"
 _d=$((t1 - t0))
-has "SH-AC24 the default deadline is 10 s" "EB-55" "$W/out.def" '"re":"d-1","body":{"items":[],"exit_code":null,"truncated":false,"timed_out":true'
+has "SH-AC24 the default deadline is 10 s" "EB-55" "$W/out.def" '"re":"d-1","body":{"items":[{"value":"\n"}],"exit_code":null,"truncated":false,"timed_out":true'
 [ "$_d" -ge 8 ] && [ "$_d" -le 13 ] && ok "SH-AC24 the default deadline took $_d s" "EB-55" || no "SH-AC24 the default deadline took $_d s" "expected about 10"
+printf '{"v":"0.1","id":"dh-1","type":"hello","body":{}}\n' | run defhello --policy "$W/policy-defaults.json"
+has "SH-AC15 posture is null when the policy has none" "EB-25" "$W/out.defhello" '"posture":null,"policy":{"state":"ok"'
 has "SH-AC24 the default output cap is 65536 bytes" "EB-52" "$W/out.def" '"re":"d-2","body":{"items":[{"value":"AAAA'
 
 # ---------------------------------------------------------------- AC25, AC26: policy
@@ -435,6 +473,12 @@ sed 's/"name": "t\/hostname", "kind": "collect"/"name": "t\/hostname", "kind": "
 sed 's/{ "kind": "line", "n": 1 }/{ "kind": "line", "n": 1, "m": 2 }/' "$POLICY" >"$W/pol-extra3.json"; pol_closed "unknown extractor key" "$W/pol-extra3.json" invalid "EB-57"
 sed 's/"timeout_s": 2/"timeout_s": "2"/' "$POLICY" >"$W/pol-type.json"; pol_closed "limit of the wrong type" "$W/pol-type.json" invalid "EB-57"
 printf '%s\n' '{"policy_version": "0.1"}' >"$W/pol-nocaps.json"; pol_closed "no capabilities key" "$W/pol-nocaps.json" invalid "EB-57"
+sed 's/"posture": "observation_only"/"posture": "Bad Posture"/' "$POLICY" >"$W/pol-posture.json"; pol_closed "posture outside [a-z_]{1,32}" "$W/pol-posture.json" invalid "EB-57"
+sed 's/"glob": true/"glob": null/' "$POLICY" >"$W/pol-globnull.json"; pol_closed "glob that is null" "$W/pol-globnull.json" invalid "EB-57"
+sed 's/"max_output_bytes": 4096/"max_output_bytes": 1048577/' "$POLICY" >"$W/pol-bigcap.json"; pol_closed "max_output_bytes above 1 MiB" "$W/pol-bigcap.json" invalid "EB-57"
+sed 's/"max_output_bytes": 4096/"max_output_bytes": 1048576/' "$POLICY" >"$W/pol-maxcap.json"
+printf '{"v":"0.1","id":"mc-1","type":"hello","body":{}}\n' | run maxcap --policy "$W/pol-maxcap.json"
+has "SH-AC25 max_output_bytes of exactly 1 MiB is valid" "EB-57" "$W/out.maxcap" '"policy":{"state":"ok"'
 printf '{"policy_version": "0.1", "capabilities": []}\n' >"$W/pol-emptycaps.json"
 printf '%s\n' "$(q n-9 t/hostname)" | run emptycaps --policy "$W/pol-emptycaps.json"
 ans "SH-AC25 an empty list of capabilities is a valid policy" "EB-57" "$W/out.emptycaps" 2 refused '"n-9"' policy.action_not_permitted
@@ -451,11 +495,11 @@ printf '%s\n%s\n' "$(q o-13 'bad name')" "$(q o-14 t/safe '{"msg":"a;b"}')" | ru
 ans "SH-AC25 the name is checked before the parameters" "EB-27" "$W/out.order3" 2 refused '"o-13"' protocol.malformed
 ans "SH-AC25 then the parameters" "EB-27" "$W/out.order3" 3 refused '"o-14"' policy.param_invalid
 
-cat >"$W/pol-unsafe.json" <<POL
+cat >"$W/pol-unsafe.raw" <<POL
 { "policy_version": "0.1",
   "capabilities": [
     { "name": "u/ctl", "kind": "collect", "steps": [ { "run": ["printf", "a\nb"] } ] },
-    { "name": "u/uni", "kind": "collect", "steps": [ { "run": ["printf", "é"] } ] },
+    { "name": "u/uni", "kind": "collect", "steps": [ { "run": ["printf", "@E9@"] } ] },
     { "name": "u/ext", "kind": "collect", "steps": [ { "read_file": "$W/data.txt" }, { "extract": { "kind": "bogus" } } ] },
     { "name": "u/empty", "kind": "collect", "steps": [ { "run": [] } ] },
     { "name": "u/glob", "kind": "collect", "steps": [ { "read_file": "$W/g dir/*", "glob": true } ] },
@@ -463,10 +507,21 @@ cat >"$W/pol-unsafe.json" <<POL
     { "name": "u/pundecl", "kind": "collect", "steps": [ { "run": ["printf", { "param": "nope" }] } ] },
     { "name": "u/kvmissing", "kind": "collect", "steps": [ { "read_file": "$W/data.txt" }, { "extract": { "kind": "key_value", "separator": ":" } } ] },
     { "name": "u/ptype", "kind": "collect", "params": [ { "name": "x", "type": "float" } ], "steps": [ { "run": ["printf", "x"] } ] },
+    { "name": "u/ere1", "kind": "collect", "params": [ { "name": "x", "type": "string", "pattern": "^a" } ], "steps": [ { "run": ["printf", { "param": "x" }] } ] },
+    { "name": "u/ere2", "kind": "collect", "params": [ { "name": "x", "type": "string", "pattern": "a{300}" } ], "steps": [ { "run": ["printf", { "param": "x" }] } ] },
+    { "name": "u/ere3", "kind": "collect", "params": [ { "name": "x", "type": "string", "pattern": "(ab" } ], "steps": [ { "run": ["printf", { "param": "x" }] } ] },
+    { "name": "u/dash", "kind": "collect", "steps": [ { "run": ["-n", "x"] } ] },
+    { "name": "u/evalp", "kind": "collect", "params": [ { "name": "x", "type": "string", "pattern": "[A-Za-z ]{1,40}" } ], "steps": [ { "run": ["eval", { "param": "x" }] } ] },
+    { "name": "u/evalc", "kind": "collect", "steps": [ { "run": ["eval", "touch PWNB"] } ] },
+    { "name": "u/fn", "kind": "collect", "steps": [ { "run": ["usage"] } ] },
+    { "name": "u/ereok", "kind": "collect", "params": [ { "name": "x", "type": "string", "pattern": "([a-c]|[[:digit:]]){1,3}.*x+y?" } ], "steps": [ { "run": ["printf", "%s\\\\n", { "param": "x" }] } ] },
     { "name": "u/ok", "kind": "collect", "steps": [ { "read_file": "$W/data.txt" }, { "extract": { "kind": "line", "n": 1 } } ] }
   ] }
 POL
-{ q u-1 u/ctl; q u-2 u/uni; q u-3 u/ext; q u-4 u/empty; q u-5 u/glob; q u-6 u/pfirst '{"x":"1"}'; q u-7 u/pundecl; q u-8 u/kvmissing; q u-9 u/ptype; q u-10 u/ok; } | run unsafe --policy "$W/pol-unsafe.json"
+sed 's/@E9@/\\u00e9/' "$W/pol-unsafe.raw" >"$W/pol-unsafe.json"   # the six ASCII characters backslash u 0 0 e 9
+{ q u-1 u/ctl; q u-2 u/uni; q u-3 u/ext; q u-4 u/empty; q u-5 u/glob; q u-6 u/pfirst '{"x":"1"}'; q u-7 u/pundecl; q u-8 u/kvmissing; q u-9 u/ptype; q u-10 u/ok
+  q u-11 u/ere1 '{"x":"a"}'; q u-12 u/ere2 '{"x":"a"}'; q u-13 u/ere3 '{"x":"ab"}'; q u-14 u/dash
+  q u-15 u/evalp '{"x":"touch PWNB"}'; q u-16 u/evalc; q u-17 u/fn; q u-18 u/ereok '{"x":"ab1x"}'; } | run unsafe --policy "$W/pol-unsafe.json"
 uf=$W/out.unsafe
 ans "SH-AC26 a control character in the argv" "EB-61" "$uf" 2 error '"u-1"' executor.policy_invalid
 ans "SH-AC26 a non-ASCII escape in the argv" "EB-61" "$uf" 3 error '"u-2"' executor.policy_invalid
@@ -478,6 +533,16 @@ ans "SH-AC26 a parameter that is not declared" "EB-34 EB-61" "$uf" 8 error '"u-7
 ans "SH-AC26 key_value without a key" "EB-61" "$uf" 9 error '"u-8"' executor.policy_invalid
 ans "SH-AC26 an unknown parameter type" "EB-61" "$uf" 10 error '"u-9"' executor.policy_invalid
 ans "SH-AC26 the other capabilities are still served" "EB-61" "$uf" 11 collected '"u-10"'
+ans "SH-AC26 a pattern with an anchor is outside the EB-31 subset" "EB-31 EB-61" "$uf" 12 error '"u-11"' executor.policy_invalid
+ans "SH-AC26 a pattern with a bound of 256 or more" "EB-31 EB-61" "$uf" 13 error '"u-12"' executor.policy_invalid
+ans "SH-AC26 a pattern with an unbalanced group" "EB-31 EB-61" "$uf" 14 error '"u-13"' executor.policy_invalid
+ans "SH-AC26 a command that starts with a dash" "EB-61" "$uf" 15 error '"u-14"' executor.policy_invalid
+ans "SH-AC26 a pattern inside the subset is served" "EB-31" "$uf" 19 collected '"u-18"'
+has "SH-AC26 a pattern inside the subset gives the value" "EB-31" "$uf" '"re":"u-18","body":{"items":[{"value":"ab1x\n"}]'
+rx "SH-AC19 a parameter given to the command eval is never evaluated (exit 127)" "EB-35" "$uf" '"re":"u-15","body":\{.*"exit_code":127,'
+rx "SH-AC19 the command eval is not found, only programs are run (exit 127)" "EB-35" "$uf" '"re":"u-16","body":\{.*"exit_code":127,'
+rx "SH-AC19 a function of the executor is not callable as a command (exit 127)" "EB-35" "$uf" '"re":"u-17","body":\{.*"exit_code":127,'
+[ ! -e "$W/PWNB" ] && ok "SH-AC19 eval of a parameter created nothing" "EB-35" || no "SH-AC19 eval of a parameter created nothing" "PWNB exists"
 hasnot "SH-AC26 an unsafe capability collects nothing" "EB-61" "$uf" '"re":"u-1","body":{"items"'
 
 # policy read once at the start of a session
@@ -487,6 +552,7 @@ ans "SH-AC25 the policy is read once at the start of a session" "EB-63" "$W/out.
 
 # ---------------------------------------------------------------- AC27: target-side log
 rm -f "$W"/executor.log*
+KEEPLOG=1
 { i=0; while [ $i -lt 30 ]; do q l-$i t/hostname; i=$((i + 1)); done; q l-x unknown/x; } | run logs
 nlog=$(ls "$W"/executor.log* 2>/dev/null | wc -l)
 if [ "$nlog" -ge 2 ] && [ "$nlog" -le 3 ]; then ok "SH-AC27 31 requests rotate the log ($nlog files)" "EB-66"; else no "SH-AC27 31 requests rotate the log" "files=$nlog"; fi
@@ -494,7 +560,6 @@ big=$(cat "$W"/executor.log* | wc -c)
 [ "$big" -lt 2200 ] && ok "SH-AC27 the log is bounded ($big bytes)" "EB-66" || no "SH-AC27 the log is bounded" "$big bytes"
 cat "$W"/executor.log* >"$W/all.log"
 has "SH-AC27 the refusal of unknown/x is logged" "EB-64" "$W/all.log" '"capability":"unknown/x"'
-for f in "$W"/executor.log*; do awk -v t="logs" '{ print "LOGL|" t "|" $0 }' "$f"; done
 has "SH-AC27 a refusal has outcome refused" "EB-64" "$W/all.log" '"outcome":"refused","code":"policy.action_not_permitted"'
 has "SH-AC27 a served request has outcome ok" "EB-64" "$W/all.log" '"outcome":"ok"'
 rm -f "$W"/executor.log*
@@ -505,16 +570,18 @@ hasnot "SH-AC27 refused parameter values are never logged either" "EB-65" "$W/p.
 has "SH-AC27 an error is logged" "EB-64" "$W/p.log" '"outcome":"refused","code":"protocol.malformed"'
 _n=$(awk 'END { print NR }' "$W/p.log")
 [ "$_n" -eq 5 ] && ok "SH-AC27 one log line per request" "EB-64" || no "SH-AC27 one log line per request" "lines=$_n"
-for f in "$W"/executor.log*; do awk -v t="logp" '{ print "LOGL|" t "|" $0 }' "$f"; done
 rm -f "$W"/executor.log*
-_ok=1
-_r=0; while [ $_r -lt 4 ]; do
-  { i=0; while [ $i -lt 50 ]; do q l-$_r-$i t/hostname; i=$((i + 1)); done; } | run logmany-$_r
+_ok=1; _max=0
+_r=0; while [ $_r -lt 200 ]; do
+  q "l-$_r" t/hostname | run "logmany-$_r"
   _n=$(ls "$W"/executor.log* 2>/dev/null | wc -l)
+  [ "$_n" -gt "$_max" ] && _max=$_n
   [ "$_n" -le 3 ] || _ok=0
   _r=$((_r + 1))
 done
-[ $_ok -eq 1 ] && ok "SH-AC27 200 requests never leave more than keep+1 files" "EB-66" || no "SH-AC27 200 requests never leave more than keep+1 files" "files=$_n"
+[ $_ok -eq 1 ] && ok "SH-AC27 200 requests never leave more than keep+1 files (max $_max, counted after each request)" "EB-66" || no "SH-AC27 200 requests never leave more than keep+1 files" "max files=$_max"
+KEEPLOG=0
+rm -f "$W"/executor.log*
 printf '{"v":"0.1","id":"nl-1","type":"collect","body":{"collection":"t/hostname"}}\n' | run nolog --log "$W/no-such-dir/executor.log"
 ans "SH-AC27 a log that cannot be written does not change the answer" "EB-67" "$W/out.nolog" 2 collected '"nl-1"'
 printf '{"v":"0.1","id":"ol-1","type":"collect","body":{"collection":"t/hostname"}}\n' | run optlog --log "$W/other.log"
@@ -530,5 +597,5 @@ else
   no "SH-AC32 the README example gets a collected answer on the example policy" "no example request in README.md"
 fi
 
-echo "SUMMARY|pass=$PASS fail=$FAILN"
+printf '%s\n' "SUMMARY|pass=$PASS fail=$FAILN"
 [ "$FAILN" -eq 0 ]
