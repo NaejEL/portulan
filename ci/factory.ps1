@@ -49,7 +49,7 @@ if ($Yolo) {
 }
 else {
     $claudeArgs += @('--permission-mode', 'acceptEdits')
-    $claudeArgs += @('--allowedTools', 'Read,Glob,Grep,Write,Edit,Bash(git *),Bash(python *)')
+    $claudeArgs += @('--allowedTools', 'Read,Glob,Grep,Write,Edit,Bash(git *),Bash(python .claude/harness/harness.py factory-run *),Bash(python .claude/harness/harness.py gate *),Bash(python .claude/harness/harness.py spec *),Bash(python .claude/harness/harness.py journal *),Bash(python .claude/harness/harness.py begin *),Bash(python .claude/harness/harness.py activate *),Bash(python .claude/harness/harness.py deactivate *),Bash(python .claude/harness/harness.py ship-pr *),Bash(python /home/naej/repos/claude-skills/skills/_core/harness.py *),Bash(python .claude/harness/harness.py quiet -- tools/supply-chain/*),Bash(docker *),Bash(tools/supply-chain/*),Bash(./tools/supply-chain/*),Bash(bash tools/supply-chain/*)')
     $mode = 'acceptEdits + allowlist'
 }
 
