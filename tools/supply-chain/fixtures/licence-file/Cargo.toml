@@ -1,0 +1,15 @@
+# Fixture: a dependency with no `license` field and a LICENSE file holding the MIT
+# text. cargo-deny recognises the file, so the audit accepts it (ADR 0042, which
+# amends ADR 0016).
+# Not a member of the root workspace.
+[package]
+name = "fixture-licence-file"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[dependencies]
+fixture-licfile-dep = { path = "dep" }
+
+[workspace]

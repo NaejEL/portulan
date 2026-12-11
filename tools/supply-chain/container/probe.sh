@@ -92,7 +92,7 @@ probe_secrets() {
   [ "$names" = "$expected" ] || probe_fail "environment variables are '$names', expected '$expected'"
   echo "probe (env) PASS: environment limited to $expected"
 
-  [ -z "${SSH_AUTH_SOCK:-}" ] || probe_fail "SSH_AUTH_SOCK is set"
+  # (An SSH agent variable is refused by the check above: it is not one of the four.)
   [ "$HOME" != "$host_home" ] && [[ "$HOME" == /tmp/* ]] || probe_fail "HOME is not the container's own"
   [ ! -e "$host_home" ] || probe_fail "the host home directory $host_home exists in the container"
 
@@ -107,8 +107,10 @@ probe_secrets() {
   for s in /run/* /var/run/* /tmp/* /src/* /cache/* /dev/* /sc/* /policy/*; do
     [ ! -S "$s" ] || probe_fail "a socket file is present: $s"
   done
-  [ ! -e /src/.git ] || probe_fail "/src contains .git"
-  echo "probe (sockets) PASS: no container-runtime socket, no SSH agent, no .git"
+  local git_found
+  git_found="$(find /src -name .git 2>/dev/null | head -n1)"
+  [ -z "$git_found" ] || probe_fail "/src contains a .git entry: $git_found"
+  echo "probe (sockets) PASS: no container-runtime socket, no SSH agent, no .git at any depth"
 
   # Mounts: only the expected ones, with the expected access modes.
   local mp opts root dev fstype source super devdev seen=""

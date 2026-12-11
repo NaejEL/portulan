@@ -1,0 +1,15 @@
+# Synthetic lockfile: the index entry of this version has "yanked": null.
+version = 4
+
+[[package]]
+name = "fixture-crate"
+version = "1.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3333333333333333333333333333333333333333333333333333333333333333"
+
+[[package]]
+name = "fixture-root"
+version = "0.0.0"
+dependencies = [
+ "fixture-crate",
+]

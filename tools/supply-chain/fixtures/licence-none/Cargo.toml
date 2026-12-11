@@ -1,0 +1,14 @@
+# Fixture: a dependency with no licence field, no licence-file field and no licence
+# file (ADR 0016, ADR 0042). The audit must reject it, naming the package.
+# Not a member of the root workspace.
+[package]
+name = "fixture-licence-none"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[dependencies]
+fixture-nolicence-dep = { path = "dep" }
+
+[workspace]

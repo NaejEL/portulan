@@ -1,6 +1,6 @@
 # SPEC — Rust supply chain: corrections after review (root refusal first)
 
-Status: APPROVED
+Status: DELIVERED
 Blocking questions: none
 Files scope: tools/supply-chain/**, deny.toml, docs/supply-chain.md
 Depends on: SPEC-rust-supply-chain-safeguards, SPEC-rust-supply-chain-patch-and-yanked

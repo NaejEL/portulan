@@ -1,0 +1,14 @@
+# Fixture: a dependency whose licence expression is `GPL-2.0-only OR MIT`: one branch
+# is on the allow-list, so the audit must accept it (ADR 0016).
+# Not a member of the root workspace.
+[package]
+name = "fixture-licence-or"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[dependencies]
+fixture-or-dep = { path = "dep" }
+
+[workspace]

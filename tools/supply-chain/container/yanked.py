@@ -11,8 +11,12 @@ audited tree and never the environment.
 
 Fail closed: an unreachable index, a crate or a version absent from the index, a
 package from another source, or an unreadable lockfile is an error, not a pass.
-Exit 0 only if every locked registry package is present and not yanked. The last
-line of the output is the only one that starts with "yanked check:".
+Only an explicit `"yanked": false` passes: a missing key, null, a string or a number
+blocks, and so does an index line that is not a JSON object.
+Exit 0 only if every locked registry package is present and not yanked. Exit 3 when
+the index says that a locked version is yanked, exit 1 when the check could not decide
+(the fetch keeps its cache for 1 and removes it for 3), exit 2 for a usage error. The
+last line of the output is the only one that starts with "yanked check:".
 """
 import json
 import os
@@ -24,6 +28,9 @@ import urllib.request
 CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 INDEX_URL = "https://index.crates.io"
 TIMEOUT = 20
+
+
+MISSING = object()
 
 
 class Undecided(Exception):
@@ -71,10 +78,20 @@ def is_yanked(name, version, text):
             entry = json.loads(line)
         except ValueError:
             raise Undecided(f"unreadable index entry for crate {name}")
+        if not isinstance(entry, dict):
+            raise Undecided(f"unreadable index entry for crate {name}: "
+                            "a line is not a JSON object")
         if entry.get("vers") == version:
             found = True
-            if entry.get("yanked") is True:
+            value = entry.get("yanked", MISSING)
+            # Only an explicit false passes. Anything else, including a missing key,
+            # null, a string or a number, blocks.
+            if value is True:
                 return True
+            if value is not False:
+                shown = "absent" if value is MISSING else json.dumps(value)
+                raise Undecided(f"{name} {version}: the 'yanked' value is {shown}, "
+                                "expected true or false")
     if not found:
         raise Undecided(f"no entry for version {version} of crate {name} in the index")
     return False
@@ -94,6 +111,7 @@ def main():
 
     packages = set()
     problems = []
+    yanked_found = False
     for lock in args:
         try:
             with open(lock, "rb") as f:
@@ -128,6 +146,7 @@ def main():
                     cache[name] = read_entry(name, index_dir)
                 if is_yanked(name, version, cache[name]):
                     problems.append(f"{name} {version} is yanked")
+                    yanked_found = True
             except Undecided as e:
                 problems.append(str(e))
                 if "cannot reach" in str(e):
@@ -137,10 +156,18 @@ def main():
         print(f"BLOCKED: {p}")
     if problems:
         print(f"yanked check: FAIL ({len(problems)} problem(s), {len(packages)} registry package(s))")
-        return 1
+        # 3: the index positively says that a locked version is yanked. 1: the check
+        # could not decide. The fetch keeps its cache for 1 and removes it for 3.
+        return 3 if yanked_found else 1
     print(f"yanked check: PASS ({len(packages)} registry package(s) checked)")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        code = main()
+    except Exception as e:  # fail closed, with the pass-or-fail line and no traceback
+        print(f"BLOCKED: unexpected error: {type(e).__name__}: {e}")
+        print("yanked check: FAIL (unexpected error)")
+        code = 1
+    sys.exit(code)
