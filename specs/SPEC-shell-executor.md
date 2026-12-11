@@ -1,5 +1,5 @@
 # SPEC — Reference minimal shell executor (base level) and its protocol text
-Status: PROPOSED
+Status: DELIVERED
 Blocking questions: none
 Files scope: executors/shell/**, docs/protocol/executor-base.md, tools/supply-chain/executor-shell-fetch.sh, tools/supply-chain/executor-shell-bench.sh
 Depends on: none
@@ -363,26 +363,31 @@ These shapes are part of this spec. They are written out so that the Builder nee
   - (c) awk by default, the others for diagnosis only.
 
   Default: (a). The prototype README shows that `jq` and `jsonfilter` accept duplicate keys and drop `\u0000`, which is the parser differential a strict profile exists to prevent, and awk is mandatory anyway. The dash-jq, ash-jq and openwrt labels are kept, to show that the presence of those tools changes nothing.
+  Answer: (a). The prototype README shows that `jq` and `jsonfilter` accept duplicate keys and drop `\u0000`, which is the parser differential a strict profile exists to prevent, and awk is mandatory anyway. The dash-jq, ash-jq and openwrt labels are kept, to show that the presence of those tools changes nothing. (default applied automatically)
 - Q2 — How does the executor receive its configuration (policy path, log path override, request cap)? Options:
   - (a) `PORTULAN_*` environment variables, as in the prototype;
   - (b) command-line options, fixed by the forced command, with the environment ignored;
   - (c) both.
 
   Default: (b). ADR 0008 says "the target decides". Whether an SSH server passes client-sent variables to a forced command is UNVERIFIED for Dropbear, and an option fixed in the target's own configuration cannot be changed by the session.
+  Answer: (b). ADR 0008 says "the target decides". Whether an SSH server passes client-sent variables to a forced command is UNVERIFIED for Dropbear, and an option fixed in the target's own configuration cannot be changed by the session. (default applied automatically)
 - Q3 — *(Option (a) is decided by ADR 0036, point 10 and its deadline choice; the values below remain this spec's.)* Deadline semantics, given that `timeout(1)` may be missing. Options:
   - (a) the executor enforces the per-step deadline on the direct child by its own means on every target, reports `timed_out:true` with `exit_code:null`, and the protocol states that grandchildren are covered only by the core closing the session;
   - (b) use `timeout(1)` where present, declare "cannot enforce" in `hello` otherwise;
   - (c) rely only on the core.
 
   Default: (a). The OpenWrt root filesystem tested has no `timeout(1)`, and OpenWrt is a first-version target (ADR 0014, ADR 0029), so a deadline that depends on it would not hold there. Draft §11 item 8 (a) already has "the core enforces a deadline by closing the session". `exit_code` is `null` because the prototype saw 124 or 143 depending on the image, so the value would depend on the tool. An absent `limits.timeout_s` means 10 s, as in the prototype.
+  Answer: (a). The OpenWrt root filesystem tested has no `timeout(1)`, and OpenWrt is a first-version target (ADR 0014, ADR 0029), so a deadline that depends on it would not hold there. Draft §11 item 8 (a) already has "the core enforces a deadline by closing the session". `exit_code` is `null` because the prototype saw 124 or 143 depending on the image, so the value would depend on the tool. An absent `limits.timeout_s` means 10 s, as in the prototype. (default applied automatically)
 - Q4 — Result fields for `read_file`, and truncation across a glob. Options:
   - (a) `exit_code:null` for `read_file`; `truncated:true` if any file was cut or more than 64 files matched;
   - (b) keep the prototype (`exit_code:0`; `truncated` from the last file only; silent stop at 64 files).
 
   Default: (a). No process runs for a file read. The prototype's `truncated` is a bug (`executor.sh` l. 310–314, 354–360). A silent stop at 64 files would make a partial result look complete, which ADR 0002 forbids in spirit ("never confused with 'nothing to report'").
+  Answer: (a). No process runs for a file read. The prototype's `truncated` is a bug (`executor.sh` l. 310–314, 354–360). A silent stop at 64 files would make a partial result look complete, which ADR 0002 forbids in spirit ("never confused with 'nothing to report'"). (default applied automatically)
 - Q5 — *(Answered by ADR 0036: the profile allows one request, one answer, no opening `hello`.)* Does one-request mode send a `hello` first? Options: (a) no, exactly one answer line, as in the prototype; (b) `hello`, then the answer.
 
   Default: (a). It mirrors the prototype. A core that wants the `hello` sends `hello` as the single request.
+  Answer: (a). It mirrors the prototype. A core that wants the `hello` sends `hello` as the single request. (default applied automatically)
 - Q6 — How do the wire-profile rules that no ADR recorded become decisions? *(Answered: the maintainer asked for an ADR first, then accepted ADR 0036 with all seven of its choices on 10 December 2026.)* Consequences kept in this spec:
   Answer: the maintainer asked for an ADR first, then accepted ADR 0036 with all seven of its choices on 10 December 2026.
   - `docs/protocol/executor-base.md` cites ADR 0036 for the rules it backs: the framing, the frame, the strict profile, the two answer types and their codes, the `hello` and `collected` bodies, the text rules, the deadlines and the 64 KiB floor.
@@ -393,27 +398,36 @@ These shapes are part of this spec. They are written out so that the Builder nee
 - Q8 — The names the prototype invented: `limits.max_output_bytes`, `limits.timeout_s`, `log.path` / `max_bytes` / `keep`, `policy.state`, `executor.policy_unavailable`, `executor.policy_invalid`. Options: (a) keep them, flag them as Portulan terms in the document, and leave the glossary to the main session; (b) rename them now. (`levels` is renamed `capabilities`: ADR 0025 already gives the word.)
 
   Default: (a). Renaming without a source would only invent other names. The prototype README (l. 105) says they are not contract text yet. ADR 0010 requires them to be flagged, which the document does.
+  Answer: (a). Renaming without a source would only invent other names. The prototype README (l. 105) says they are not contract text yet. ADR 0010 requires them to be flagged, which the document does. (default applied automatically)
 - Q9 — The derived jq images install jq through `apt` or `apk` at fetch time. Options: (a) keep the prototype's recipe, run in the fetch step only, and print the installed jq version; (b) also pin the package version, accepting that the fetch fails when the mirror drops it; (c) drop the dash-jq and ash-jq labels.
 
   Default: (a). jq is never run by the executor (AC6), so its exact version cannot change a result, and the risk is listed.
+  Answer: (a). jq is never run by the executor (AC6), so its exact version cannot change a result, and the risk is listed. (default applied automatically)
 - Q10 — What goes into the target log, and what happens when writing fails? Options: (a) one line per request, collections included, without parameter values; a write failure neither blocks nor changes the answer; (b) also log parameter values; (c) a write failure turns the answer into an `error`.
 
   Default: (a). It is the prototype's behaviour. It logs a superset of "every action" (ADR 0008) whatever the reading of contract question C5.22, and at base level there is no action whose effect a lost log line would hide.
+  Answer: (a). It is the prototype's behaviour. It logs a superset of "every action" (ADR 0008) whatever the reading of contract question C5.22, and at base level there is no action whose effect a lost log line would hide. (default applied automatically)
 - Q11 — *(Answered by ADR 0036, point 9: LF only, CR kept.)* Line endings (ADR 0025: "line endings" belong to the text rules). Options: (a) lines split on LF only, with a CR kept and escaped as `\r`; (b) a CR before LF is stripped.
 
   Default: (a). It is the prototype's tested behaviour (the `ctrl` case keeps CR), and the core keeps the higher extraction (ADR 0025).
+  Answer: (a). It is the prototype's tested behaviour (the `ctrl` case keeps CR), and the core keeps the higher extraction (ADR 0025). (default applied automatically)
 - Q12 — Should the bench be tied to the shell executor or be generic? Options: (a) the suite takes the executor command as a parameter (default: the shell executor) and talks to it only through stdin, stdout and a policy file; (b) a suite dedicated to the shell executor.
 
   Default: (a). ADR 0011 says the bench "examines an executor from the outside" and "certifies executors". (a) costs one parameter and keeps the suite reusable. It stays in `executors/shell/tests/` for now.
+  Answer: (a). ADR 0011 says the bench "examines an executor from the outside" and "certifies executors". (a) costs one parameter and keeps the suite reusable. It stays in `executors/shell/tests/` for now. (default applied automatically)
 - Q13 — How does the Builder read a prototype that is not in git? Options: (a) it does not need to: this spec states the shapes (section "Wire and policy shapes"), the image references (AC1) and the behaviours (the criteria); when `prototypes/shell-executor/` happens to be readable, the Builder may read it, and where it differs from this spec, this spec wins; (b) the maintainer commits the prototype first.
 
   Default: (a). The prototype is deliberately not committed.
+  Answer: (a). The prototype is deliberately not committed. (default applied automatically)
 - Q14 — Should `README.md` ("There is no product code yet") or `docs/open-questions.md` (U3) be updated? Options: (a) no, both stay out of scope and the main session raises them with the maintainer; (b) the Builder updates them.
 
   Default: (a). U3 stays Unverified until the maintainer reviews the evidence (contract draft §5.9), and documentation-only changes go straight to `main` (CLAUDE.md §5).
+  Answer: (a). U3 stays Unverified until the maintainer reviews the evidence (contract draft §5.9), and documentation-only changes go straight to `main` (CLAUDE.md §5). (default applied automatically)
 - Q15 — Should the executor refuse a policy file that its own account can write? Options: (a) no check, as in the prototype; (b) fail closed with `executor.policy_unavailable` when the file is writable by the executor.
 
   Default: (a). ADR 0008 places trust in the OS and in the enrolment, which is out of scope. The bench runs as uid 1000 on policies it writes itself, so (b) would need a different fixture. Listed in Risks so the maintainer can decide.
+  Answer: (a). ADR 0008 places trust in the OS and in the enrolment, which is out of scope. The bench runs as uid 1000 on policies it writes itself, so (b) would need a different fixture. Listed in Risks so the maintainer can decide. (default applied automatically)
 - Q16 — Which UID do the containers use? Options: (a) `1000:1000`, as in the prototype; (b) the invoking user's UID, as in ADR 0016's build container.
 
   Default: (a). It mirrors the prototype. The containers get only a read-only mount, so the UID affects no file on the host.
+  Answer: (a). It mirrors the prototype. The containers get only a read-only mount, so the UID affects no file on the host. (default applied automatically)

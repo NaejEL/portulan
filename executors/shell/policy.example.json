@@ -1,0 +1,18 @@
+{
+  "policy_version": "0.1",
+  "generated_at": "2026-12-09T08:00:00Z",
+  "posture": "observation_only",
+  "limits": { "max_output_bytes": 65536, "timeout_s": 5 },
+  "log": { "path": "/var/log/portulan/executor.log", "max_bytes": 65536, "keep": 2 },
+  "capabilities": [
+    { "name": "example_linux/hostname", "kind": "collect",
+      "steps": [ { "read_file": "/proc/sys/kernel/hostname" }, { "extract": { "kind": "line", "n": 1 } } ] },
+    { "name": "example_linux/meminfo", "kind": "collect",
+      "steps": [ { "read_file": "/proc/meminfo" }, { "extract": { "kind": "key_value", "separator": ":", "key": "MemTotal" } } ] },
+    { "name": "example_linux/df", "kind": "collect",
+      "steps": [ { "run": ["df", "-P", "-k"] }, { "extract": { "kind": "field", "separator": "whitespace", "skip_lines": 1, "n": 6 } } ] },
+    { "name": "example_linux/echo", "kind": "collect",
+      "params": [ { "name": "msg", "type": "string", "pattern": "[A-Za-z0-9 ._]{1,32}" }, { "name": "n", "type": "integer" } ],
+      "steps": [ { "run": ["printf", "%s %s\\n", { "param": "msg" }, { "param": "n" }] } ] }
+  ]
+}
