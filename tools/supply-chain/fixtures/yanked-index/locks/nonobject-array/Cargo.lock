@@ -1,0 +1,16 @@
+# Synthetic lockfile: the index entry of this crate is a line that is valid JSON and
+# not an object (`[]`).
+version = 4
+
+[[package]]
+name = "fixture-nonobj-a"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6666666666666666666666666666666666666666666666666666666666666666"
+
+[[package]]
+name = "fixture-root"
+version = "0.0.0"
+dependencies = [
+ "fixture-nonobj-a",
+]

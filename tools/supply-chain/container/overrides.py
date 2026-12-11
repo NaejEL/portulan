@@ -8,7 +8,8 @@ as TOML. A top-level `patch` or `replace` key, written in any TOML form (table,
 dotted key, inline table), is refused. A comment, a string value or a table such as
 [package.metadata.patch] is not a top-level key and is accepted. A manifest that
 cannot be parsed is refused too: the check must not guess. A symlink to a directory
-is refused as well (it is not followed, so its manifests would go unseen).
+is refused as well (it is not followed, so its manifests would go unseen), and so is a
+directory that cannot be read.
 An exception to this refusal needs the maintainer's decision; there is no mechanism
 to record one.
 """
@@ -19,8 +20,13 @@ import tomllib
 FORBIDDEN = ("patch", "replace")
 
 
-def manifests(root, links):
-    for dirpath, dirnames, filenames in os.walk(root):
+def manifests(root, links, unreadable):
+    def on_error(e):
+        # A directory that cannot be listed would be skipped with the manifests it
+        # holds: it is refused instead.
+        unreadable.append((os.path.relpath(e.filename, root), e.strerror or str(e)))
+
+    for dirpath, dirnames, filenames in os.walk(root, onerror=on_error):
         # os.walk does not follow directory symlinks, so a manifest behind one would
         # go unscanned: a symlinked directory is refused rather than skipped.
         for d in dirnames:
@@ -39,7 +45,12 @@ def main():
     scanned = 0
     refused = 0
     links = []
-    paths = sorted(manifests(root, links))
+    unreadable = []
+    paths = sorted(manifests(root, links, unreadable))
+    for rel, why in sorted(unreadable):
+        print(f"REFUSED: {rel} cannot be read ({why}); the [patch]/[replace] "
+              "check cannot see the manifests it holds (ADR 0021).")
+        refused += 1
     for link in sorted(links):
         print(f"REFUSED: {link} is a symlink to a directory; the [patch]/[replace] "
               "check does not follow it and cannot see its manifests (ADR 0021).")

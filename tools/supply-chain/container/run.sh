@@ -2,8 +2,10 @@
 # Runs inside the isolated, network-less container (ADR 0016).
 # Usage: run.sh MODE --rustc VERSION --gateway IP --host-home DIR --fixture KIND -- [MODE ARGS]
 # Modes: probe | audit | build | unsafe FILE | yanked [--index-dir DIR] LOCKFILE...
+#        | selftest
 # The yanked mode exists for check-all.sh: it runs the same yanked.py as the fetch
-# container, after the probe, against a synthetic index (ADR 0021).
+# container, after the probe, against a synthetic index (ADR 0021). The selftest mode
+# is for check-all.sh too: it runs probe functions on loopback.
 # KIND is empty in production. Only check-all.sh sets it, to select a fixture setup
 # (advisory-synthetic | git-dep). The audited tree never selects anything by its
 # content: with an empty KIND the audit always uses the cached RustSec database and
@@ -124,6 +126,53 @@ run_audit() {
   cd /
 }
 
+# The unsafe rules, whatever a member's manifest says (ADR 0016):
+# 1. every workspace member must take the workspace lints, with no lint table of its
+#    own (lints.py, before anything is compiled);
+# 2. clippy gets the same two rules on its command line: unsafe_code is denied (an
+#    `#[allow(unsafe_code)]` on an item still overrides it, which is the documented
+#    way to allow unsafe), and undocumented_unsafe_blocks is forbidden, so that an
+#    `allow` of it in a source file is an error.
+clippy_flags=(-D warnings -D unsafe_code -F clippy::undocumented_unsafe_blocks)
+check_member_lints() {
+  cargo metadata "${cargo_pin[@]}" --locked --offline --no-deps --format-version 1 \
+    | python3 /sc/lints.py
+}
+
+# Run by check-all.sh only (mode selftest): the TCP test of probe conditions (c) and (d)
+# cannot be made to fail for real without a network, so it is shown on loopback to
+# reject a peer that answers; and condition (d) is shown to reject a missing or
+# malformed gateway.
+selftest() {
+  local port=18080 closed=18081 out rc listener
+  python3 -c '
+import socket, sys, time
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(5); time.sleep(60)' "$port" &
+  listener=$!
+  sleep 1
+  echo "selftest: conditions (c) and (d) cannot be made to fail for real without a network; probe_tcp is run on loopback instead"
+  rc=0; out="$( (probe_tcp 127.0.0.1 "$port") 2>&1 )" || rc=$?
+  echo "$out"
+  [ "$rc" -ne 0 ] && [[ "$out" == *"PROBE FAIL: a TCP connection to 127.0.0.1:$port succeeded"* ]] \
+    || die "probe_tcp did not reject a peer that accepts the connection"
+  echo "selftest (tcp-listening) PASS: a connection that succeeds is rejected"
+  rc=0; out="$( (probe_tcp 127.0.0.1 "$closed") 2>&1 )" || rc=$?
+  echo "$out"
+  [ "$rc" -ne 0 ] && [[ "$out" == *"refused the connection"* ]] \
+    || die "probe_tcp did not reject a peer that refuses the connection"
+  echo "selftest (tcp-refused) PASS: a refused connection is rejected"
+  local bad
+  for bad in "" "not-an-address"; do
+    rc=0; out="$( (probe_network "$bad") 2>&1 )" || rc=$?
+    echo "$out"
+    [ "$rc" -ne 0 ] && [[ "$out" == *"PROBE FAIL: (d)"* ]] \
+      || die "probe_network accepted the gateway '$bad'"
+    echo "selftest (gateway '$bad') PASS: condition (d) rejects it"
+  done
+  kill "$listener" 2>/dev/null || true
+}
+
 case "$mode" in
   audit)
     run_audit
@@ -136,19 +185,28 @@ case "$mode" in
     run_audit
     echo "audit: PASS"
     cd /src
-    cargo clippy "${cargo_pin[@]}" --locked --offline --workspace --all-targets -- -D warnings
+    check_member_lints
+    cargo clippy "${cargo_pin[@]}" --locked --offline --workspace --all-targets -- "${clippy_flags[@]}"
     cargo build "${cargo_pin[@]}" --locked --offline --workspace
     cargo test "${cargo_pin[@]}" --locked --offline --workspace
     ;;
   unsafe)
     # Compile a candidate lib.rs inside a copy of the real workspace, so that it
-    # inherits the real workspace lints.
+    # inherits the real workspace lints. Only the library target of portulan-core is
+    # compiled: a binary or an integration test of the crate that uses the real
+    # library would not compile against a candidate, for a reason unrelated to unsafe.
     candidate="/src/$1"
     [ -f "$candidate" ] || die "no such candidate file: $1"
     cp -a /src /tmp/ws
     cp "$candidate" /tmp/ws/core/src/lib.rs
     cd /tmp/ws
-    cargo clippy "${cargo_pin[@]}" --locked --offline --workspace -- -D warnings
+    check_member_lints
+    cargo clippy "${cargo_pin[@]}" --locked --offline -p portulan-core --lib -- "${clippy_flags[@]}"
+    ;;
+  selftest)
+    # Test-only mode, selected by check-all.sh and by nothing else. The real probe has
+    # already passed above. These checks run the same probe functions on loopback.
+    selftest
     ;;
   *) die "unknown mode $mode" ;;
 esac

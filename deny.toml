@@ -23,8 +23,10 @@ yanked = "allow"
 # The allow-list is longer than what the current dependencies use: that is expected.
 unused-allowed-license = "allow"
 # Allow-list decided by the maintainer (ADR 0016). An `A OR B` expression passes if
-# one branch is allowed. A package with no declared licence is refused. Any other
-# licence needs a written, justified exception.
+# one branch is allowed. A package with no declared licence and no licence file that
+# cargo-deny recognises as an allowed licence is refused; a package with no `license`
+# field and such a file passes (ADR 0042, which amends ADR 0016). Any other licence
+# needs a written, justified exception.
 allow = [
     "MIT",
     "Apache-2.0",
