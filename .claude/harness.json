@@ -107,6 +107,7 @@
       "Bash(tools/supply-chain/*)",
       "Bash(./tools/supply-chain/*)",
       "Bash(bash tools/supply-chain/*)"
-    ]
+    ],
+    "timeout_min": 240
   }
 }
