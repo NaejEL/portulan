@@ -1,0 +1,142 @@
+# An OPNsense firewall read over its HTTP API with a read-only key. Every request is a GET.
+# The shape of system_time and of the processor stream was observed on a live firewall;
+# every other field name is read in the OPNsense source and stays UNVERIFIED live.
+manifest_version: 1
+name: opnsense
+version: "0.1.0"
+description: "An OPNsense firewall read over its HTTP API with a key that holds the privilege Lobby: Dashboard only. It reports memory, temperature, load, uptime, processor utilisation (a short sample of a stream), file systems, the installed version and, from endoflife.date, the latest version. GET requests only."
+script: script.js
+coverage:
+  equipment: module_in_read
+  service: module_in_read
+touches:
+  http:
+    - method: GET
+      path: /api/diagnostics/system/system_resources
+    - method: GET
+      path: /api/diagnostics/system/system_temperature
+    - method: GET
+      path: /api/diagnostics/system/system_time
+    - method: GET
+      path: /api/diagnostics/cpu_usage/stream
+      stream:
+        events: 1
+        within_seconds: 5
+        discard: 1
+    - method: GET
+      path: /api/diagnostics/system/system_disk
+    - method: GET
+      path: /api/diagnostics/system/system_information
+    - method: GET
+      path: /api/v1/products/opnsense/
+      destination: endoflife_date
+  credentials:
+    - kind: api_key
+      read_only: true
+      header:
+        name: Authorization
+        prefix: "Basic "
+        form: basic
+  internet:
+    - name: endoflife_date
+      base_url: "https://endoflife.date"
+collections:
+  - name: system_resources
+    capability: http
+    request:
+      http:
+        method: GET
+        path: /api/diagnostics/system/system_resources
+    extract: whole
+    decode: json
+    interval: 60s
+    returns:
+      measures:
+        - {name: memory.total, unit: By}
+        - {name: memory.used, unit: By}
+        - {name: memory.zfs_arc, unit: By}
+
+  - name: system_temperature
+    capability: http
+    request:
+      http:
+        method: GET
+        path: /api/diagnostics/system/system_temperature
+    extract: whole
+    decode: json
+    interval: 60s
+    returns:
+      measures:
+        - {name: temperature, unit: Cel}
+
+  - name: system_time
+    capability: http
+    request:
+      http:
+        method: GET
+        path: /api/diagnostics/system/system_time
+    extract: whole
+    decode: json
+    interval: 60s
+    returns:
+      measures:
+        - {name: cpu.load_1m, unit: "1"}
+        - {name: cpu.load_5m, unit: "1"}
+        - {name: cpu.load_15m, unit: "1"}
+        - {name: uptime, unit: s}
+
+  - name: cpu_usage
+    capability: http
+    request:
+      http:
+        method: GET
+        path: /api/diagnostics/cpu_usage/stream
+        stream:
+          events: 1
+          within_seconds: 5
+          discard: 1
+    extract: whole
+    decode: text
+    interval: 60s
+    returns:
+      measures:
+        - {name: cpu.utilisation, unit: "%"}
+
+  - name: system_disk
+    capability: http
+    request:
+      http:
+        method: GET
+        path: /api/diagnostics/system/system_disk
+    extract: whole
+    decode: json
+    interval: 5min
+    returns:
+      measures:
+        - {name: filesystem.size, unit: By}
+        - {name: filesystem.used, unit: By}
+
+  - name: system_information
+    capability: http
+    request:
+      http:
+        method: GET
+        path: /api/diagnostics/system/system_information
+    extract: whole
+    decode: json
+    interval: 6h
+    returns:
+      software: [firmware_os]
+      links: [runs_on]
+
+  # Only the script requests it. It reaches endoflife.date, never the firewall.
+  - name: latest_version
+    capability: http
+    request:
+      http:
+        method: GET
+        path: /api/v1/products/opnsense/
+        destination: endoflife_date
+    extract: whole
+    decode: json
+    request_only: true

@@ -1,0 +1,5 @@
+{
+  "about": { "collection": "cpu_usage", "synthesised": true, "source": "shape verified on a live firewall (OPNsense 26.7, 9 October 2026); total and idle are both 0" },
+  "items": [ { "value": "{\"total\":0,\"user\":0,\"nice\":0,\"sys\":0,\"intr\":0,\"idle\":0}" } ],
+  "sample": { "events": 1, "discarded": 1, "ended_by": "count" }
+}

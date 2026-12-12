@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "apt_update", "synthesised": true, "source": "docs/drafts/collectors-v1-targets.md section 2, [PBS-API] GET /nodes/{node}/apt/update: no package can be updated; UNVERIFIED on a live device" },
+  "json": { "data": [] }
+}

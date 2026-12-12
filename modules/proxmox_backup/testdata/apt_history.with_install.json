@@ -1,0 +1,10 @@
+{
+  "about": { "collection": "apt_history", "synthesised": true, "source": "docs/drafts/collectors-v1-targets.md section 2, [PBS-API] GET /nodes/{node}/apt/history: transactions with packages[] package, old-version, new-version; UNVERIFIED on a live device, values invented" },
+  "json": {
+    "data": [
+      { "start-time": 1764900000, "end-time": 1764900100, "packages": [ { "package": "proxmox-backup-client", "old-version": "3.2.5-1", "new-version": "3.2.7-1", "action": "upgrade" } ] },
+      { "start-time": 1764999900, "end-time": 1765000000, "packages": [ { "package": "proxmox-backup-server", "old-version": "3.2.5-1", "new-version": "3.2.7-1", "action": "upgrade" } ] },
+      { "start-time": 1764000000, "end-time": 1764000100, "packages": [ { "package": "proxmox-backup-server", "old-version": "3.2.3-1", "new-version": "3.2.5-1", "action": "upgrade" } ] }
+    ]
+  }
+}

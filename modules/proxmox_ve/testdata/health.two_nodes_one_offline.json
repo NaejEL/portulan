@@ -1,0 +1,9 @@
+{
+  "about": { "collection": "health", "synthesised": true, "source": "docs/drafts/collectors-v1.md section 3, [PVE-API] GET /nodes: UNVERIFIED on a live device, values invented" },
+  "json": {
+    "data": [
+      { "node": "pve-a", "status": "online", "cpu": 0.05, "maxcpu": 8, "mem": 12884901888, "maxmem": 34359738368, "uptime": 1553050, "level": "", "id": "node/pve-a", "type": "node" },
+      { "node": "pve-b", "status": "offline", "level": "", "id": "node/pve-b", "type": "node" }
+    ]
+  }
+}

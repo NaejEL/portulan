@@ -1,5 +1,5 @@
 # SPEC — First API collector modules: OPNsense (two modules), Proxmox VE, Proxmox Backup Server
-Status: PROPOSED
+Status: DELIVERED
 Blocking questions: none
 Files scope: modules/opnsense/**, modules/opnsense_services/**, modules/proxmox_ve/**, modules/proxmox_backup/**
 Depends on: SPEC-module-runtime, SPEC-http-executor
@@ -419,42 +419,54 @@ Notation:
 
 - Q1 — Module names.
   Default: `opnsense`, `opnsense_services`, `proxmox_ve` and `proxmox_backup`, in the grammar SPEC-module-runtime fixes. No `portulan.` prefix (ADR 0004).
+  Answer: `opnsense`, `opnsense_services`, `proxmox_ve` and `proxmox_backup`, in the grammar SPEC-module-runtime fixes. No `portulan.` prefix (ADR 0004). (default applied automatically)
 - Q2 — Manifest format, file names and test location.
   Answer: given by SPEC-module-runtime and ADR 0031: `manifest.yaml`, one script named by the manifest, `tests/*.test.js`, `testdata/`.
 - Q3 — Origin of the recorded answers. No live device is available.
   Default: every recorded answer is written by hand in the runtime's form with `about.synthesised: true` and a source; file names follow scope 7. Real recordings are a later step.
+  Answer: every recorded answer is written by hand in the runtime's form with `about.synthesised: true` and a source; file names follow scope 7. Real recordings are a later step. (default applied automatically)
 - Q4 — What goes into declarative `map` forms and what into the script?
   Default: every scheduled collection of these modules is served by a script function, because each needs arithmetic, text parsing, arrays or requests, which `map` does not do (SPEC-module-runtime Q6). A collection for which `map` is enough may use it; the tests judge the documents, not the split.
+  Answer: every scheduled collection of these modules is served by a script function, because each needs arithmetic, text parsing, arrays or requests, which `map` does not do (SPEC-module-runtime Q6). A collection for which `map` is enough may use it; the tests judge the documents, not the split. (default applied automatically)
 - Q5 — Memory used where the source gives no "available" (OPNsense, PBS, and a PVE node without the field). ADR 0028 defines memory used as total − available; ADR 0040 keeps the reading.
   Default: the module emits the source's own `used` figure under `memory.used`, and its README says that the definition is the source's. The alternative, a second measure name for a source-defined figure, would hide the reading from every screen and rule that reads `memory.used`.
+  Answer: the module emits the source's own `used` figure under `memory.used`, and its README says that the definition is the source's. The alternative, a second measure name for a source-defined figure, would hide the reading from every screen and rule that reads `memory.used`. (default applied automatically)
 - Q6 — Source of the OPNsense latest version.
   Answer: given by ADR 0035: endoflife.date, shown as an internet access. Scope 5a gives the rule.
 - Q7 — Read-only grant for Proxmox VE.
   Answer: given by ADR 0035: `PVEAuditor` on `/`, privilege-separated token with an expiry.
 - Q8 — The PBS `{node}` value and URL prefix, both Unverified.
   Default: `{node}` is a typed parameter the user enters at enrolment (SPEC-policy-generation-and-enrolment Q18); the README gives `localhost`, marked UNVERIFIED; the prefix is `/api2/json`.
+  Answer: `{node}` is a typed parameter the user enters at enrolment (SPEC-policy-generation-and-enrolment Q18); the README gives `localhost`, marked UNVERIFIED; the prefix is `/api2/json`. (default applied automatically)
 - Q9 — Where do drift rules live?
   Answer: in SPEC-drift-evaluation. This spec ships no rule.
 - Q10 — Names of the drift inputs.
   Default: those of scope 6 and scope 5d: `backup.datastore`, `backup.group`, `backup.target`, `backup.job_covered`, `guest.kind`, the scheme `vmid`, `certificate.fingerprint`, `inventory.may_be_incomplete`. SPEC-drift-evaluation's shipped rules use the same names (its Q13). They are working names in manifests, not glossary terms; whether some become shared names of the product is O25.
+  Answer: those of scope 6 and scope 5d: `backup.datastore`, `backup.group`, `backup.target`, `backup.job_covered`, `guest.kind`, the scheme `vmid`, `certificate.fingerprint`, `inventory.may_be_incomplete`. SPEC-drift-evaluation's shipped rules use the same names (its Q13). They are working names in manifests, not glossary terms; whether some become shared names of the product is O25. (default applied automatically)
 - Q11 — "GC never ran".
   Answer: given by ADR 0040: an explicit value from the module, the boolean field `gc_ran` (scope 5d).
 - Q12 — Coverage degree of guests, templates, and PBS groups.
   Default: guests are `module_in_read`; a template is a guest with `guest.template` true; a PBS backup group never creates a guest entity.
+  Answer: guests are `module_in_read`; a template is a guest with `guest.template` true; a PBS backup group never creates a guest entity. (default applied automatically)
 - Q13 — Which services each module emits.
   Default: `opnsense` and `proxmox_ve`: one, the web interface, keyed `target_admin`. `opnsense_services`: every service the firewall lists. `proxmox_backup`: every unit of `/nodes/{node}/services`, the proxy keyed `target_admin`.
+  Answer: `opnsense` and `proxmox_ve`: one, the web interface, keyed `target_admin`. `opnsense_services`: every service the firewall lists. `proxmox_backup`: every unit of `/nodes/{node}/services`, the proxy keyed `target_admin`. (default applied automatically)
 - Q14 — Encoding of "partial by permission".
   Default: the boolean state `inventory.may_be_incomplete`, by the rules of scope 5c and 5d.
+  Answer: the boolean state `inventory.may_be_incomplete`, by the rules of scope 5c and 5d. (default applied automatically)
 - Q15 — Identifier schemes outside ADR 0006's five.
   Default: `vmid`, `smbios_uuid` and `pbs_instance_id`, declared in the manifests and therefore weak. For the maintainer if he wants one of them strong.
+  Answer: `vmid`, `smbios_uuid` and `pbs_instance_id`, declared in the manifests and therefore weak. For the maintainer if he wants one of them strong. (default applied automatically)
 - Q16 — Collection intervals.
   Default: those of the scope 3 tables, written with the `interval` key.
+  Answer: those of the scope 3 tables, written with the `interval` key. (default applied automatically)
 - Q17 — Who runs the module tests in `<build>`?
   Answer: SPEC-module-runtime, with `every_module_passes_its_tests`.
 - Q18 — Latest version when the node knows of no update.
   Answer: given by ADR 0040: equal to the installed version, with the age of the package index shown (scope 5c, 5d).
 - Q19 — How is the age of the package index read on Proxmox VE and PBS, whose `apt/update` gives no date?
   Default: from the node's task list, the end time of the newest successful `aptupdate` task (Unverified, U12 and U13); not provided when none is found.
+  Answer: from the node's task list, the end time of the newest successful `aptupdate` task (Unverified, U12 and U13); not provided when none is found. (default applied automatically)
 - Q20 — The target's address and the administration address.
   Answer: given by ADR 0040: the core adds them. The modules mark the entities with the keys `target` and `target_admin` (scope 4).
 - Q21 — How is the OPNsense processor utilisation read? Its only known source under "Lobby: Dashboard" is `api/diagnostics/cpu_usage/stream`, a stream that never ends.

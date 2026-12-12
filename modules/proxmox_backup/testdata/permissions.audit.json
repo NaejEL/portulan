@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "permissions", "synthesised": true, "source": "docs/drafts/collectors-v1-targets.md section 2, [PBS-API] GET /access/permissions: the privileges of the read-only grant (ADR 0026); UNVERIFIED on a live device" },
+  "json": { "data": { "/": { "System.Audit": 1 }, "/system": { "System.Audit": 1 }, "/datastore": { "Datastore.Audit": 1 } } }
+}

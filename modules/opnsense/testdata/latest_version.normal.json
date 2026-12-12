@@ -1,0 +1,13 @@
+{
+  "about": { "collection": "latest_version", "synthesised": true, "source": "docs/research/factual-open-questions.md, endoflife.date v1 products answer: result.releases[] with name and latest.name, latest.date; field names UNVERIFIED, values invented" },
+  "json": {
+    "schema_version": "1.2.0",
+    "result": {
+      "name": "opnsense",
+      "releases": [
+        { "name": "26.7", "isMaintained": true, "latest": { "name": "26.7.11", "date": "2026-12-02" } },
+        { "name": "26.1", "isMaintained": true, "latest": { "name": "26.1.10", "date": "2026-10-14" } }
+      ]
+    }
+  }
+}

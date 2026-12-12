@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "qemu_config", "synthesised": true, "source": "docs/drafts/collectors-v1.md section 3, [PVE-API] GET /nodes/{node}/qemu/{vmid}/config: UNVERIFIED on a live device, values invented" },
+  "json": { "data": { "name": "web-1", "cores": 2, "smbios1": "uuid=1b4e28ba-2fa1-11d2-883f-b9a761bde3fb,manufacturer=RXhhbXBsZQ==", "net0": "virtio=00:00:5E:00:53:01,bridge=vmbr0,firewall=1", "boot": "order=scsi0" } }
+}

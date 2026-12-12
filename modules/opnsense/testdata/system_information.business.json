@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "system_information", "synthesised": true, "source": "docs/drafts/collectors-v1-targets.md section 5, [OPN-SYS]: a series that the site of the latest versions does not describe (an edition with its own numbering); invented" },
+  "json": { "name": "fw-1", "versions": [ "OPNsense 26.10.1-amd64", "FreeBSD 14.3-RELEASE-p4" ], "updates": "" }
+}

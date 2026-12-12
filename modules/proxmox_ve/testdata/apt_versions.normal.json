@@ -1,0 +1,9 @@
+{
+  "about": { "collection": "apt_versions", "synthesised": true, "source": "docs/drafts/collectors-v1.md section 3, [PVE-API] GET /nodes/{node}/apt/versions: UNVERIFIED on a live device, values invented" },
+  "json": {
+    "data": [
+      { "Package": "proxmox-ve", "Title": "Proxmox Virtual Environment", "Version": "8.2.0", "OldVersion": "8.2.0", "CurrentState": "Installed", "Origin": "Proxmox" },
+      { "Package": "pve-manager", "Title": "Proxmox Virtual Environment Management Tools", "Version": "8.2.4", "OldVersion": "8.2.4", "CurrentState": "Installed", "Origin": "Proxmox" }
+    ]
+  }
+}

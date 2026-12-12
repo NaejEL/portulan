@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "cluster_backup", "synthesised": true, "source": "docs/drafts/collectors-v1.md section 3, [PVE-API] GET /cluster/backup: a job that lists VMID 100; UNVERIFIED on a live device, values invented" },
+  "json": { "data": [ { "id": "backup-2", "type": "vzdump", "enabled": 1, "all": 0, "vmid": "100", "storage": "pbs-store", "schedule": "daily" } ] }
+}

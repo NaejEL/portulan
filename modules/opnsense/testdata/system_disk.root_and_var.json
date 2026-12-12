@@ -1,0 +1,9 @@
+{
+  "about": { "collection": "system_disk", "synthesised": true, "source": "docs/drafts/collectors-v1.md section 2, [OPN-DISK] master: devices with total_bytes, used_bytes, available_bytes, mountpoint; values invented" },
+  "json": {
+    "devices": [
+      { "device": "/dev/ada0p3", "type": "ufs", "total": "100G", "used": "10G", "available": "90G", "total_bytes": 107374182400, "used_bytes": 10737418240, "available_bytes": 96636764160, "mountpoint": "/" },
+      { "device": "/dev/ada0p4", "type": "ufs", "total": "50G", "used": "5G", "available": "45G", "total_bytes": 53687091200, "used_bytes": 5368709120, "available_bytes": 48318382080, "mountpoint": "/var" }
+    ]
+  }
+}
