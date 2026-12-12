@@ -1,0 +1,13 @@
+{
+  "about": { "collection": "node_status", "synthesised": true, "source": "docs/drafts/collectors-v1-targets.md section 2, [PBS-API] GET /nodes/{node}/status: UNVERIFIED on a live device, values invented" },
+  "json": {
+    "data": {
+      "cpu": 0.03,
+      "loadavg": [ 0.1, 0.2, 0.3 ],
+      "memory": { "total": 17179869184, "used": 4294967296, "free": 12884901888 },
+      "root": { "total": 107374182400, "used": 21474836480, "avail": 85899345920 },
+      "uptime": 1553050,
+      "info": { "fingerprint": "01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF" }
+    }
+  }
+}

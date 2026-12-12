@@ -1,0 +1,11 @@
+{
+  "about": { "collection": "services", "synthesised": true, "source": "docs/drafts/collectors-v1.md section 2, [OPN-SVC] master: api/core/service/search, UNVERIFIED live; values invented" },
+  "json": {
+    "total": 3, "rowCount": 3, "current": 1,
+    "rows": [
+      { "id": "configd", "locked": 1, "running": 1, "description": "System Configuration Daemon", "name": "configd" },
+      { "id": "unbound", "locked": 0, "running": 1, "description": "Unbound DNS", "name": "unbound" },
+      { "id": "ntpd", "locked": 0, "running": 0, "description": "Network Time Daemon", "name": "ntpd" }
+    ]
+  }
+}

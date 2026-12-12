@@ -1,0 +1,363 @@
+# A Proxmox VE node or cluster read over its HTTP API with a read-only API token. Every
+# request is a GET. Every field name below is UNVERIFIED on a live device.
+manifest_version: 1
+name: proxmox_ve
+version: "0.1.0"
+description: "A Proxmox VE node or cluster read over its HTTP API with a privilege-separated API token that holds PVEAuditor on /. It reports node health, storage, disks, guests (virtual machines and containers), their identifiers, the backup inputs of drift detection and the version of the proxmox-ve package. GET requests only. Every device fact is UNVERIFIED on a live device."
+script: script.js
+coverage:
+  equipment: module_in_read
+  guest: module_in_read
+  service: module_in_read
+touches:
+  http:
+    - method: GET
+      path: "/api2/json/nodes"
+    - method: GET
+      path: "/api2/json/cluster/status"
+    - method: GET
+      path: "/api2/json/access/permissions"
+    - method: GET
+      path: "/api2/json/nodes/{node}/status"
+    - method: GET
+      path: "/api2/json/nodes/{node}/storage"
+    - method: GET
+      path: "/api2/json/nodes/{node}/disks/list"
+    - method: GET
+      path: "/api2/json/nodes/{node}/disks/zfs"
+    - method: GET
+      path: "/api2/json/cluster/resources?type=vm"
+    - method: GET
+      path: "/api2/json/cluster/backup"
+    - method: GET
+      path: "/api2/json/cluster/backup-info/not-backed-up"
+    - method: GET
+      path: "/api2/json/storage"
+    - method: GET
+      path: "/api2/json/nodes/{node}/qemu/{vmid}/config"
+    - method: GET
+      path: "/api2/json/nodes/{node}/lxc/{vmid}/interfaces"
+    - method: GET
+      path: "/api2/json/nodes/{node}/apt/versions"
+    - method: GET
+      path: "/api2/json/nodes/{node}/apt/update"
+    - method: GET
+      path: "/api2/json/nodes/{node}/apt/repositories"
+    - method: GET
+      path: "/api2/json/nodes/{node}/tasks?typefilter=aptupdate&limit=5"
+  credentials:
+    - kind: api_token
+      read_only: true
+      header:
+        name: Authorization
+        prefix: "PVEAPIToken="
+        form: value
+collections:
+  # ---- scheduled
+  - name: health
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes"
+    extract: whole
+    decode: json
+    interval: 60s
+    returns:
+      measures:
+        - {name: cpu.utilisation, unit: "%"}
+        - {name: cpu.load_1m, unit: "1"}
+        - {name: cpu.load_5m, unit: "1"}
+        - {name: cpu.load_15m, unit: "1"}
+        - {name: memory.total, unit: By}
+        - {name: memory.used, unit: By}
+        - {name: filesystem.size, unit: By}
+        - {name: filesystem.used, unit: By}
+        - {name: uptime, unit: s}
+        - {name: temperature, unit: Cel}
+      states:
+        - {name: node.online, type: boolean}
+      links: [runs_on]
+
+  - name: storage
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes"
+    extract: whole
+    decode: json
+    interval: 15min
+    returns:
+      states:
+        - {name: node.online, type: boolean}
+        - {name: inventory.may_be_incomplete, type: boolean}
+      datasets:
+        - name: hypervisor.storage
+          fields:
+            - {name: name, type: text}
+            - {name: type, type: text}
+            - {name: total, type: quantity, unit: By}
+            - {name: used, type: quantity, unit: By}
+            - {name: shared, type: boolean}
+            - {name: active, type: boolean}
+
+  - name: disks
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes"
+    extract: whole
+    decode: json
+    interval: 6h
+    returns:
+      states:
+        - {name: node.online, type: boolean}
+      datasets:
+        - name: disk.health
+          fields:
+            - {name: device, type: text}
+            - {name: model, type: text}
+            - {name: serial, type: text}
+            - {name: size, type: quantity, unit: By}
+            - {name: health, type: word, words: [passed, failed, unknown]}
+            - {name: wearout, type: quantity, unit: "%"}
+        - name: storage.zfs_pool
+          fields:
+            - {name: name, type: text}
+            - {name: size, type: quantity, unit: By}
+            - {name: allocated, type: quantity, unit: By}
+            - {name: free, type: quantity, unit: By}
+            - {name: health, type: word, words: [online, degraded, faulted, offline, unavailable, removed, unknown]}
+
+  - name: guests
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/cluster/resources?type=vm"
+    extract: whole
+    decode: json
+    interval: 15min
+    returns:
+      states:
+        - {name: guest.kind, type: word, words: [vm, container]}
+        - {name: guest.run_state, type: word, words: [running, stopped, other]}
+        - {name: guest.template, type: boolean}
+        - {name: backup.job_covered, type: boolean}
+        - {name: inventory.may_be_incomplete, type: boolean}
+      datasets:
+        - name: backup.target
+          fields:
+            - {name: guest_id, type: text}
+            - {name: guest_kind, type: word, words: [vm, container]}
+            - {name: storage, type: text}
+            - {name: server_address, type: text}
+            - {name: datastore, type: text}
+            - {name: namespace, type: text}
+            - {name: fingerprint, type: text}
+      links: [hosted_on]
+      identifier_schemes: [vmid]
+
+  - name: guest_identifiers
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/cluster/resources?type=vm"
+    extract: whole
+    decode: json
+    interval: 1h
+    returns:
+      states:
+        - {name: inventory.may_be_incomplete, type: boolean}
+      identifier_schemes: [vmid, smbios_uuid]
+
+  - name: freshness
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes"
+    extract: whole
+    decode: json
+    interval: 6h
+    returns:
+      states:
+        - {name: node.online, type: boolean}
+        - {name: package_index.refreshed_at, type: timestamp}
+      software: [firmware_os]
+
+  # ---- only the script requests them
+  - name: cluster_status
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/cluster/status"
+    extract: whole
+    decode: json
+    request_only: true
+
+  - name: permissions
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/access/permissions"
+    extract: whole
+    decode: json
+    request_only: true
+
+  - name: node_status
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/status"
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+
+  - name: node_storage
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/storage"
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+
+  - name: disks_list
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/disks/list"
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+
+  - name: disks_zfs
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/disks/zfs"
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+
+  - name: cluster_backup
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/cluster/backup"
+    extract: whole
+    decode: json
+    request_only: true
+
+  - name: not_backed_up
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/cluster/backup-info/not-backed-up"
+    extract: whole
+    decode: json
+    request_only: true
+
+  - name: storage_config
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/storage"
+    extract: whole
+    decode: json
+    request_only: true
+
+  - name: qemu_config
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/qemu/{vmid}/config"
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+      - {name: vmid, type: integer}
+
+  - name: lxc_interfaces
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/lxc/{vmid}/interfaces"
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+      - {name: vmid, type: integer}
+
+  - name: apt_versions
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/apt/versions"
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+
+  - name: apt_update
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/apt/update"
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+
+  - name: apt_repositories
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/apt/repositories"
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+
+  - name: apt_update_tasks
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/tasks?typefilter=aptupdate&limit=5"
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}

@@ -1,0 +1,9 @@
+{
+  "about": { "collection": "apt_state", "synthesised": true, "source": "docs/drafts/collectors-v1-targets.md section 2, [PBS-API] GET /nodes/{node}/apt/versions: UNVERIFIED on a live device, values invented" },
+  "json": {
+    "data": [
+      { "Package": "proxmox-backup-client", "Title": "Proxmox Backup Client tools", "Version": "3.2.7-1", "OldVersion": "3.2.7-1", "CurrentState": "Installed", "Origin": "Proxmox" },
+      { "Package": "proxmox-backup-server", "Title": "Proxmox Backup Server", "Version": "3.2.7-1", "OldVersion": "3.2.7-1", "CurrentState": "Installed", "Origin": "Proxmox" }
+    ]
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "about": { "collection": "cpu_usage", "synthesised": true, "source": "shape verified on a live firewall (OPNsense 26.7, 9 October 2026); the firewall closed the stream early" },
+  "items": [],
+  "sample": { "events": 0, "discarded": 0, "ended_by": "closed" }
+}

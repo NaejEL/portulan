@@ -1,0 +1,12 @@
+{
+  "about": { "collection": "node_status", "synthesised": true, "source": "docs/drafts/collectors-v1.md section 3, [PVE-API] GET /nodes/{node}/status: the memory object has no available member; UNVERIFIED on a live device, values invented" },
+  "json": {
+    "data": {
+      "cpu": 0.1,
+      "memory": { "total": 34359738368, "used": 10737418240, "free": 23622320128 },
+      "rootfs": { "total": 107374182400, "used": 21474836480, "avail": 85899345920 },
+      "uptime": 1553050,
+      "loadavg": [ "0.07", "0.14", "0.15" ]
+    }
+  }
+}

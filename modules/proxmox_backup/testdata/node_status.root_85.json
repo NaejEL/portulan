@@ -1,0 +1,13 @@
+{
+  "about": { "collection": "node_status", "synthesised": true, "source": "docs/drafts/collectors-v1-targets.md section 2, [PBS-API] GET /nodes/{node}/status: the root file system is 85 per cent full; UNVERIFIED on a live device, values invented" },
+  "json": {
+    "data": {
+      "cpu": 0.5,
+      "loadavg": [ 1.5, 1.25, 1 ],
+      "memory": { "total": 17179869184, "used": 8589934592, "free": 8589934592 },
+      "root": { "total": 107374182400, "used": 91268055040, "avail": 16106127360 },
+      "uptime": 84250,
+      "info": { "fingerprint": "01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF" }
+    }
+  }
+}

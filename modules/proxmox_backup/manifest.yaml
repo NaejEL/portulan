@@ -1,0 +1,343 @@
+# A Proxmox Backup Server read over its HTTP API with a read-only API token. Every request
+# is a GET. The {node} of the node-level paths is a value of the source, entered at
+# enrolment. Every field name below is UNVERIFIED on a live device.
+manifest_version: 1
+name: proxmox_backup
+version: "0.1.0"
+description: "A Proxmox Backup Server read over its HTTP API with a read-only API token. It reports health, identity, services, disks, the version of the proxmox-backup-server package, the datastores with their garbage collection state and the backup groups, which are the inputs of drift detection. GET requests only. Every device fact is UNVERIFIED on a live device."
+script: script.js
+coverage:
+  equipment: module_in_read
+  service: module_in_read
+touches:
+  http:
+    - method: GET
+      path: "/api2/json/nodes/{node}/status"
+    - method: GET
+      path: "/api2/json/nodes/{node}/identity"
+    - method: GET
+      path: "/api2/json/nodes/{node}/services"
+    - method: GET
+      path: "/api2/json/nodes/{node}/disks/list"
+    - method: GET
+      path: "/api2/json/nodes/{node}/disks/zfs"
+    - method: GET
+      path: "/api2/json/nodes/{node}/apt/versions"
+    - method: GET
+      path: "/api2/json/nodes/{node}/apt/update"
+    - method: GET
+      path: "/api2/json/nodes/{node}/apt/repositories"
+    - method: GET
+      path: "/api2/json/nodes/{node}/apt/history"
+    - method: GET
+      path: "/api2/json/nodes/{node}/apt/installed-changelog?name={package}"
+    - method: GET
+      path: "/api2/json/nodes/{node}/tasks?typefilter=aptupdate&limit=5"
+    - method: GET
+      path: "/api2/json/config/datastore"
+    - method: GET
+      path: "/api2/json/status/datastore-usage"
+    - method: GET
+      path: "/api2/json/admin/gc"
+    - method: GET
+      path: "/api2/json/access/permissions"
+    - method: GET
+      path: "/api2/json/admin/datastore/{store}/namespace"
+    - method: GET
+      path: "/api2/json/admin/datastore/{store}/groups"
+    - method: GET
+      path: "/api2/json/admin/datastore/{store}/groups?ns={ns}"
+  credentials:
+    - kind: api_token
+      read_only: true
+      header:
+        name: Authorization
+        prefix: "PBSAPIToken="
+        form: value
+collections:
+  # ---- scheduled
+  - name: node_status
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/status"
+    extract: whole
+    decode: json
+    interval: 60s
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+    returns:
+      measures:
+        - {name: cpu.utilisation, unit: "%"}
+        - {name: cpu.load_1m, unit: "1"}
+        - {name: cpu.load_5m, unit: "1"}
+        - {name: cpu.load_15m, unit: "1"}
+        - {name: memory.total, unit: By}
+        - {name: memory.used, unit: By}
+        - {name: filesystem.size, unit: By}
+        - {name: filesystem.used, unit: By}
+        - {name: uptime, unit: s}
+        - {name: temperature, unit: Cel}
+      states:
+        - {name: certificate.fingerprint, type: text}
+
+  - name: identity
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/identity"
+    extract: whole
+    decode: json
+    interval: 15min
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+    returns:
+      identifier_schemes: [pbs_instance_id]
+
+  - name: services
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/services"
+    extract: whole
+    decode: json
+    interval: 5min
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+    returns:
+      states:
+        - {name: service.run_state, type: word, words: [running, stopped]}
+      links: [runs_on]
+
+  - name: disks
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/disks/list"
+    extract: whole
+    decode: json
+    interval: 6h
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+    returns:
+      datasets:
+        - name: disk.health
+          fields:
+            - {name: device, type: text}
+            - {name: model, type: text}
+            - {name: serial, type: text}
+            - {name: size, type: quantity, unit: By}
+            - {name: health, type: word, words: [passed, failed, unknown]}
+            - {name: wearout, type: quantity, unit: "%"}
+        - name: storage.zfs_pool
+          fields:
+            - {name: name, type: text}
+            - {name: size, type: quantity, unit: By}
+            - {name: allocated, type: quantity, unit: By}
+            - {name: free, type: quantity, unit: By}
+            - {name: health, type: word, words: [online, degraded, faulted, offline, unavailable, removed, unknown]}
+
+  - name: apt_state
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/apt/versions"
+    extract: whole
+    decode: json
+    interval: 6h
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+    returns:
+      states:
+        - {name: package_index.refreshed_at, type: timestamp}
+      software: [firmware_os]
+
+  - name: datastores
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/config/datastore"
+    extract: whole
+    decode: json
+    interval: 15min
+    returns:
+      states:
+        - {name: inventory.may_be_incomplete, type: boolean}
+      datasets:
+        - name: backup.datastore
+          fields:
+            - {name: name, type: text}
+            - {name: total, type: quantity, unit: By}
+            - {name: used, type: quantity, unit: By}
+            - {name: gc_scheduled, type: boolean}
+            - {name: gc_ran, type: boolean}
+            - {name: gc_last_ended, type: timestamp}
+            - {name: estimated_full, type: timestamp}
+
+  - name: groups
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/config/datastore"
+    extract: whole
+    decode: json
+    interval: 1h
+    returns:
+      states:
+        - {name: inventory.may_be_incomplete, type: boolean}
+      datasets:
+        - name: backup.group
+          fields:
+            - {name: datastore, type: text}
+            - {name: namespace, type: text}
+            - {name: type, type: word, words: [vm, container, host]}
+            - {name: id, type: text}
+            - {name: last_backup, type: timestamp}
+
+  # ---- only the script requests them
+  - name: disks_zfs
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/disks/zfs"
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+
+  - name: apt_update
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/apt/update"
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+
+  - name: apt_repositories
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/apt/repositories"
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+
+  - name: apt_history
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/apt/history"
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+
+  - name: apt_installed_changelog
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/apt/installed-changelog?name={package}"
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+      - {name: package, type: string, pattern: "^[a-z0-9][a-z0-9+.-]{1,63}$"}
+
+  - name: apt_update_tasks
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/nodes/{node}/tasks?typefilter=aptupdate&limit=5"
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: node, type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+
+  - name: datastore_usage
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/status/datastore-usage"
+    extract: whole
+    decode: json
+    request_only: true
+
+  - name: gc_status
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/admin/gc"
+    extract: whole
+    decode: json
+    request_only: true
+
+  - name: permissions
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/access/permissions"
+    extract: whole
+    decode: json
+    request_only: true
+
+  - name: namespaces
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/admin/datastore/{store}/namespace"
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: store, type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"}
+
+  - name: groups_root
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/admin/datastore/{store}/groups"
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: store, type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"}
+
+  - name: groups_in_namespace
+    capability: http
+    request:
+      http:
+        method: GET
+        path: "/api2/json/admin/datastore/{store}/groups?ns={ns}"
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: store, type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"}
+      - {name: ns, type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}(/[A-Za-z0-9][A-Za-z0-9_-]{0,31}){0,6}$"}

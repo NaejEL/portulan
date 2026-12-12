@@ -1,0 +1,10 @@
+{
+  "about": { "collection": "services", "synthesised": true, "source": "docs/drafts/collectors-v1-targets.md section 2, [PBS-API] GET /nodes/{node}/services: UNVERIFIED on a live device, values invented" },
+  "json": {
+    "data": [
+      { "service": "postfix", "name": "postfix", "desc": "Postfix Mail Transfer Agent", "state": "stopped", "unit-state": "inactive" },
+      { "service": "proxmox-backup-proxy", "name": "proxmox-backup-proxy", "desc": "Proxmox Backup API Proxy Server", "state": "running", "unit-state": "active" },
+      { "service": "proxmox-backup", "name": "proxmox-backup", "desc": "Proxmox Backup API Server", "state": "running", "unit-state": "active" }
+    ]
+  }
+}

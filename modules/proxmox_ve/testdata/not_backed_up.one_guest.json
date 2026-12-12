@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "not_backed_up", "synthesised": true, "source": "docs/drafts/collectors-v1.md section 3, [PVE-API] GET /cluster/backup-info/not-backed-up: UNVERIFIED on a live device, values invented" },
+  "json": { "data": [ { "vmid": 101, "name": "ct-1", "type": "lxc" } ] }
+}
