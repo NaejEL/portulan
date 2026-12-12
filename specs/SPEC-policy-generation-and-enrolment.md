@@ -1,6 +1,6 @@
 # SPEC — Policy generation and enrolment: local policies from manifests, pasted commands for executor targets, HTTP appliance enrolment, touches before activation, opt-in beyond GET (core side)
-Status: BLOCKED
-Blocking questions: Q4
+Status: PROPOSED
+Blocking questions: none
 Files scope: core/**, schemas/enrolment-api.schema.json, docs/enrolment.md, docs/modules.md
 Depends on: SPEC-module-runtime, SPEC-shell-executor, SPEC-http-executor, SPEC-login-and-local-accounts
 Priority: 10
