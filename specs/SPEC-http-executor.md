@@ -1,5 +1,5 @@
 # SPEC — HTTP collection executor next to the core (ADR 0023)
-Status: BLOCKED
+Status: DELIVERED
 Blocking questions: Q1
 Files scope: Cargo.toml, Cargo.lock, executors/http/**, docs/protocol/executor-http.md, tools/supply-chain/check-all.sh, tools/supply-chain/check-all-checks.sh, docs/supply-chain.md, README.md
 Depends on: SPEC-core-model-and-collector-output, SPEC-shell-executor
@@ -45,7 +45,7 @@ Priority: 4
    - The only request data an answer echoes is the `id`, restricted to `[A-Za-z0-9._:/-]{1,64}`.
 3. **Local policy**:
    - One JSON file, read once at start.
-   - It declares targets (Q6): name, `https://` base URL, a `tls` object giving the trust mode (scope 6) and an optional credential description (scope 5). A target with no `credential_header` is sent no credential.
+   - It declares targets (Q6): name, `https://` base URL (or `http://` with `"in_clear": true`, Q8), a `tls` object giving the trust mode (scope 6, absent for an `in_clear` target) and an optional credential description (scope 5). A target with no `credential_header` is sent no credential.
    - It declares capabilities in the policy format of `docs/protocol/executor-base.md`, with one more step kind, `http_request`: the targets the capability allows, a `method`, a path template with typed parameters, an optional `query` list, limits and an extractor. Parameter types are those of the base: `integer`, and `string` with a pattern.
    - A `query` entry is a name with either a constant `value` or a `param` naming a declared parameter (for example `ns` taken from the parameter `ns`). The order of the list is the order sent.
    - It declares a `log` section.
@@ -62,7 +62,7 @@ Priority: 4
    - Form `value` is the generic one: the request's credential supplies one secret value, and the header sent is the prefix followed by that value. A Bearer token (RFC 6750) is this form with name `Authorization` and prefix `Bearer `. A product's own token header is this form with its own name and prefix.
    - Form `basic` (RFC 7617) exists because that scheme encodes two parts: the credential supplies `user_id` and `password`, and the value sent after the prefix `Basic ` is their Base64 encoding. It is an IETF scheme, not product knowledge (Q24).
    - The request cannot set or change the name, the prefix or the form. A credential whose shape does not fit the target's form is refused.
-   - The credential is held only for the duration of the request. It is never written to disk, logs, stdout or stderr, and never sent before the certificate check of scope 6 succeeds.
+   - The credential is held only for the duration of the request. It is never written to disk, logs, stdout or stderr, and, for an `https://` target, never sent before the certificate check of scope 6 succeeds. An `in_clear` target has no certificate check: its credential, when the policy gives it a `credential_header`, is sent in clear, and the answer shows it with `"in_clear": true` (Q8, maintainer's decision, 12 December 2026).
 6. **TLS, with one of two trust modes per target** (ADR 0029, ADR 0038). Each target's `tls` object has a required `trust` field:
    - `"trust": "pin"`, with `"pin": "sha256:<64 lowercase hex>"`: the SHA-256 of the end-entity certificate (Q7). It is the fingerprint the user pasted into Portulan at enrolment (ADR 0035). A self-signed certificate is accepted when it matches. A mismatch aborts before any HTTP byte is sent and yields `error` `http.pin_mismatch` (Q13). This is the mode of every appliance.
    - `"trust": "public_roots"`, with no `pin`: ordinary validation of the certificate chain against the root set, of the validity dates, and of the host name of the base URL. A failure aborts before any HTTP byte is sent and yields `error` `http.tls_failed`. This is the mode of a destination that a module declares as internet access.
@@ -99,7 +99,7 @@ Priority: 4
 - [ ] AC5 — **No unsafe.** `grep -rnE 'unsafe|allow\(unsafe_code\)' executors/http/src` prints nothing.
 - [ ] AC6 — **Hello.** Test `hello_declares_http_and_policy_digest` passes. It asserts that:
   - the first stdout line is a `hello` with `v` = `"0.1"` and `body.executor.name` = `"portulan-executor-http"`;
-  - `body.capabilities` is exactly `["base", "http"]` (ADR 0025; the same key as the shell executor);
+  - `body.capabilities` is exactly `["base", "http", "streams"]` (ADR 0025; the same key as the shell executor; `streams` for the bounded read of scope 7a, ADR 0040, as AC25 requires);
   - `body.policy.digest` equals `sha256:` followed by the SHA-256 of the policy file bytes.
 - [ ] AC7 — **Strict framing.** Test `strict_profile_rejects_malformed` passes. Each of these lines gets a `refused` answer with code `protocol.malformed`, and the next valid request on the same session is still answered:
   - a duplicate key;
@@ -120,7 +120,7 @@ Priority: 4
   - a `method` outside the closed list (`TRACE`, `CONNECT`, `FETCH`, and `get` in lower case);
   - a `body` key in an `http_request` step;
   - a `query` entry with both `value` and `param`, or naming an undeclared parameter;
-  - an `http://` base URL;
+  - an `http://` base URL without `"in_clear": true`, or with a `tls` object (Q8);
   - a malformed pin;
   - a `tls` object with no `trust`, with a `trust` other than `pin` or `public_roots`, with `public_roots` and a `pin`, or with `pin` mode and no `pin`;
   - a `public_roots` target when `public_roots_file` is absent, unreadable, or holds no certificate;
@@ -185,8 +185,8 @@ Priority: 4
   - Test `base_run_step_argv_only` passes: an argv containing `;`, `$(…)` and a backtick is run without a shell, and the output comes back literally. No file is created by the payload.
 - [ ] AC20 — **Audit log.** Test `audit_log_lines_and_rotation` passes:
   - each `collect` (success, refusal, error) adds exactly one JSON line with `at` (RFC 3339 UTC), `id`, `capability`, `target`, `outcome`, `duration_ms`, plus `code` when refused or errored, and `method` and `http_status` when a request was sent;
-  - with `max_bytes` 4096 and `keep` 2, after 500 requests no more than 2 log files exist and none exceeds 4096 bytes.
-- [ ] AC21 — **Test certificates generic.** The committed test certificates and keys live only under `executors/http/tests/`. Their subject and SAN contain only `example.test`, `127.0.0.1` or RFC 5737 addresses; the test CA is named `Portulan test CA` and is referenced by no file outside `executors/http/tests/`. `grep -rn 'tests/' executors/http/src` shows no reference to them from non-test code.
+  - with `max_bytes` 4096 and `keep` 2, after 500 requests no more than 3 log files exist (`keep` + 1, EB-66, like the shell executor; maintainer's decision, 12 December 2026) and none exceeds 4096 bytes.
+- [ ] AC21 — **Test certificates generic.** The committed test certificates and keys live only under `executors/http/tests/`. Their subject and SAN contain only `example.test`, `127.0.0.1` or RFC 5737 addresses; the test CA is named `Portulan test CA` and is referenced by no file outside `executors/http/tests/`. `grep -rn 'tests/' executors/http/src` shows no reference to them from non-test code. They are generated by a documented `openssl` command (Q16), kept in a script under `executors/http/tests/`; no Rust certificate generator is committed.
 - [ ] AC22 — **Documentation.** `executors/http/README.md` exists in English and has the sections `## Policy`, `## Messages`, `## Credentials`, `## Pinning` (with a command that prints the `sha256:` fingerprint of a certificate), `## Public roots` (which file, who maintains it, what happens when it is missing), `## Limits`, `## Audit log` and `## Dependencies`. Its examples use only RFC 5737 addresses or `example.test`. `docs/supply-chain.md` names `executors/http/` in "What is where".
 - [ ] AC23 — **Protocol text.** `docs/protocol/executor-http.md` exists in English. It refers to `docs/protocol/executor-base.md` for everything the base defines and repeats none of its rules. Every rule in it has an ID `EH-<n>`, and either cites the Accepted ADR behind it or is marked as a choice of this specification that no ADR fixes. Every fenced `json` block in it parses under the strict profile (a test of this crate checks it).
 
@@ -196,7 +196,6 @@ Priority: 4
 - Request bodies (Q25), cookies, HTTP/2, response decompression, and following redirects.
 - The module's declared methods, the user's opt-in beyond GET in the front end, and how a policy is generated from them (ADR 0034, ADR 0037).
 - Installing or updating the root certificates of the host (Q27).
-- Plain `http://` targets (Q8).
 - The core side: the vault, how the core launches the executor, the enrolment screen where the user pastes the key and the fingerprint (ADR 0035), generating or delivering the policy, showing pin mismatches as alerts, and the core-side log.
 - Deployment: the dedicated OS account, its limits, packaging, and service units.
 - Concrete collector modules (OPNsense, PBS, applications) and their policy entries.
@@ -240,38 +239,44 @@ Priority: 4
   Answer: (b) `rustls` + `ring` with an in-crate minimal HTTP/1.1 client, decided by the maintainer on 10 December 2026 ("rustls+ring, client maison"). No ureq, no reqwest. Replace the ureq assumptions in Risks and AC3 accordingly.
 - Q2 — **JSON handling.** Options: (a) an in-crate strict parser and encoder with no JSON dependency; (b) `serde` + `serde_json` with a custom visitor that rejects duplicates.
   Default: (a). The strict profile needs custom rules in any case (key charset, depth, `\u0000`, duplicates), and (a) adds no packages. If the dependency spec already brought a JSON crate into `Cargo.lock`, reuse it only if it can enforce every AC7 rule.
+  Answer: (a). The strict profile needs custom rules in any case (key charset, depth, `\u0000`, duplicates), and (a) adds no packages. If the dependency spec already brought a JSON crate into `Cargo.lock`, reuse it only if it can enforce every AC7 rule. (default applied automatically)
 - Q3 — **Base steps on an HTTP executor.** ADR 0011 and ADR 0025 make the base mandatory for every executor. Options:
   - (a) implement `read_file` and `run` (argv only) as well;
   - (b) http only, which narrows ADR 0011 and ADR 0025 and needs a superseding ADR by the maintainer.
 
   Default: (a). An agent cannot narrow an Accepted ADR, and both steps need only the standard library.
+  Answer: (a). An agent cannot narrow an Accepted ADR, and both steps need only the standard library. (default applied automatically)
 - Q4 — **JSON-pointer extractor.** ADR 0025 says "everything else is extracted by the core". Options:
   - (a) none on the executor; the core applies JSON Pointer to the `whole` output;
   - (b) add one, after a maintainer decision superseding that line of ADR 0025.
 
   Default: (a).
+  Answer: (a). (default applied automatically)
 - Q5 — **Shape of the returned body.** Options:
   - (a) the body as a JSON string produced by the extractors, with the base text rules, not parsed by the executor;
   - (b) the body parsed and embedded as a JSON value.
 
   Default: (a). One parser fewer facing hostile data, extraction stays on the core (ADR 0025), and the bytes reach the core unchanged apart from the text rules.
+  Answer: (a). One parser fewer facing hostile data, extraction stays on the core (ADR 0025), and the bytes reach the core unchanged apart from the text rules. (default applied automatically)
 - Q6 — **Targets and how a request selects one.** The core sends only a name and typed parameters (ADR 0017), but one module collection may run against several appliances. Options:
   - (a) the policy declares named `targets` (base URL, `tls` trust mode, credential header); each capability lists the targets it allows; the request carries `body.target`, which must be one of them;
   - (b) one capability per (collection, appliance), with the target in the capability name.
 
   Default: (a). The path template with declared parameter slots and the `query` list give the shape the collector drafts need (`{node}`, `{store}`, `?skipsmart=1`, `?ns=` taken from a parameter).
+  Answer: (a). The path template with declared parameter slots and the `query` list give the shape the collector drafts need (`{node}`, `{store}`, `?skipsmart=1`, `?ns=` taken from a parameter). (default applied automatically)
 - Q7 — **Pin format and scope** (targets in `pin` mode). Options:
   - (a) SHA-256 of the end-entity certificate DER, `sha256:<hex>`; no CA chain, no host-name check, validity dates ignored when the pin matches;
   - (b) SHA-256 of the SubjectPublicKeyInfo, which survives certificate renewal with the same key;
   - (c) (a) plus a host-name check.
 
   Default: (a). It is what `openssl x509 -fingerprint -sha256` prints and what a user can paste at enrolment (ADR 0035). Appliances are usually self-signed and reached by IP address.
+  Answer: (a). It is what `openssl x509 -fingerprint -sha256` prints and what a user can paste at enrolment (ADR 0035). Appliances are usually self-signed and reached by IP address. (default applied automatically)
 - Q8 — **Plain `http://` targets.** ADR 0011 says traffic in clear is shown, not forbidden. Options:
   - (a) https only in this spec, with plain HTTP deferred to a later spec that reports `in_clear` per answer (contract C5.10);
   - (b) allow `http://` when the policy target says so explicitly, and report `in_clear: true`.
 
   Default: (a). It is a scope deferral, not a product rule. It is recorded so that the follow-up keeps ADR 0011's "show, not forbid".
-  Answer: (b) `http://` is allowed when the policy target says so explicitly, and every answer for it reports `in_clear: true`, decided by the maintainer on 10 December 2026 ("Permis si la politique le dit"). This spec implements it.
+  Answer: (b) `http://` is allowed when the policy target says so explicitly, and every answer for it reports `in_clear: true`, decided by the maintainer on 10 December 2026 ("Permis si la politique le dit"). This spec implements it. On 12 December 2026 the maintainer added that a credential is sent to an `in_clear` target when the policy gives that target a `credential_header` ("Envoyer si la politique le dit"); the answer shows it with `"in_clear": true` (ADR 0011: shown, not forbidden).
 - Q9 — *(Answered by ADR 0034: the credential header is generic. The policy describes its name and prefix, and the executor knows no product. Scope 5 and AC12 implement it. An earlier version of this spec left such tokens out; that was an error.)*
   Answer: given by ADR 0034: the credential header is generic. The policy describes its name and prefix, and the executor knows no product. Scope 5 and AC12 implement it. An earlier version of this spec left such tokens out; that was an error.
 - Q10 — **Credential field names.** Options:
@@ -279,16 +284,20 @@ Priority: 4
   - (b) `key` / `secret` (the OPNsense wording).
 
   Default: (a). It follows CLAUDE.md §3: IETF terms before product terms.
+  Answer: (a). It follows CLAUDE.md §3: IETF terms before product terms. (default applied automatically)
 - Q11 — **Response size cap.** Options:
   - (a) `max_response_bytes` per capability, default 1 MiB, executor ceiling 16 MiB; over the cap the read stops, the answer has `truncated: true` and no value;
   - (b) as (a) but return the first bytes;
   - (c) the prototype's 64 KiB default.
 
   Default: (a). Partial JSON is useless to the core, and PBS snapshot lists can exceed 64 KiB (inference, UNVERIFIED).
+  Answer: (a). Partial JSON is useless to the core, and PBS snapshot lists can exceed 64 KiB (inference, UNVERIFIED). (default applied automatically)
 - Q12 — **Timeouts.**
   Default: `connect_timeout_s` 5 and `timeout_s` 30 per capability, executor ceiling 120 s. The total deadline covers the TLS handshake and the body. The core still enforces its own deadline (contract C5.34 (b), proposed).
+  Answer: `connect_timeout_s` 5 and `timeout_s` 30 per capability, executor ceiling 120 s. The total deadline covers the TLS handshake and the body. The core still enforces its own deadline (contract C5.34 (b), proposed). (default applied automatically)
 - Q13 — **New codes and fields.**
   Default: every point of the list below.
+  Answer: every point of the list below. (default applied automatically)
   - `error` messages (not `refused`) with codes `http.pin_mismatch`, `http.connect_failed` and `http.tls_failed`, because the policy did not refuse anything and the executor could not apply it;
   - `collected` fields `http_status`, `truncated` and `timed_out`;
   - the `collected` field `sample` of scope 7a, present only for a `stream` step.
@@ -299,49 +308,60 @@ Priority: 4
   - (b) followed only within the same base URL.
 
   Default: (a). Following a redirect could send the credential off-policy.
+  Answer: (a). Following a redirect could send the credential off-policy. (default applied automatically)
 - Q15 — **What the log records.** Options:
   - (a) every `collect` (success, refusal, error) with its parameters, never the credential;
   - (b) refusals and errors only (contract C5.22 (a)).
 
   Default: (a). This executor runs on the core host, not on a small device, and (a) is the option that does not narrow ADR 0008's "logged twice".
+  Answer: (a). This executor runs on the core host, not on a small device, and (a) is the option that does not narrow ADR 0008's "logged twice". (default applied automatically)
 - Q16 — **Test certificates.** Options:
   - (a) committed certificate and key files (PEM, as the root file of scope 6 is) generated once by a documented `openssl` command, test-only;
   - (b) generated at test time with `rcgen` (more dev-dependencies).
 
   Default: (a). It adds no dependency.
+  Answer: (a), decided by the maintainer on 12 December 2026: the committed certificates are generated by a documented `openssl` command, not by a Rust generator.
 - Q17 — **`check-all.sh` with a second crate.** If, after the dependency spec, `ac1`/`ac2` still assert a single package, options:
   - (a) change only `ac1` and `ac2` to assert the exact member list (`core`, `executors/http`), keep every other assertion about `core`, and leave all other checks untouched;
   - (b) leave them failing and ask the maintainer.
 
   Default: (a). Changing any other function of `check-all.sh` is out of scope.
+  Answer: (a). Changing any other function of `check-all.sh` is out of scope. (default applied automatically)
 - Q18 — **Crate and binary name.**
   Default: package and binary `portulan-executor-http`, in `executors/http/`, following ADR 0016's `core/` + `portulan-core` pattern.
+  Answer: package and binary `portulan-executor-http`, in `executors/http/`, following ADR 0016's `core/` + `portulan-core` pattern. (default applied automatically)
 - Q19 — **Source of the base wire profile.** *(Answered by ADR 0036 for the profile itself.)* Its full text is `docs/protocol/executor-base.md`, written by SPEC-shell-executor, on which this spec depends. This crate implements that document. Its own tests cover the base rules (AC7 to AC11); no criterion runs the shell executor's bench against it. An earlier version of this spec restated the profile from the proposed contract draft, which would have given two texts for one protocol.
   Answer: given by ADR 0036 for the profile itself.
 - Q20 — **Several requests per collection** (the PBS draft lists up to four requests for one collection).
   Default: one request per capability. A module that needs several declares several capabilities.
+  Answer: one request per capability. A module that needs several declares several capabilities. (default applied automatically)
 - Q21 — *(Answered by SPEC-core-model-and-collector-output and SPEC-module-runtime: the ADR 0028 envelope is applied in the core. This executor returns plain values.)*
   Answer: given by SPEC-core-model-and-collector-output and SPEC-module-runtime: the ADR 0028 envelope is applied in the core. This executor returns plain values.
 - Q22 — **Transport between the core and this executor.**
   Default: newline-delimited JSON on stdin/stdout, as for any executor (ADR 0011: messages are independent of the transport). How the core starts the process and under which account is out of scope.
+  Answer: newline-delimited JSON on stdin/stdout, as for any executor (ADR 0011: messages are independent of the transport). How the core starts the process and under which account is out of scope. (default applied automatically)
 - Q23 — **The closed list of method tokens.** ADR 0034 makes accepted methods a setting of each module; the maintainer's words name "GET/POST/UPDATE etc.". `UPDATE` is not an HTTP method, and the maintainer never said what it stood for (ADR 0037 records this and leaves the list to this spec). This question is only about which tokens the executor accepts in a policy. Options:
   - (a) `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` (RFC 9110, RFC 5789); never `CONNECT` or `TRACE`, which are not requests to a resource;
   - (b) `GET` and `POST` only, the list growing by a later spec.
 
   Default: (a). The setting is meant to be generic, and with (a) a change of a module's setting never needs a new executor build. The executor sends nothing its policy does not name, so the list is a ceiling, not a grant; a method other than GET enters a policy only after the user's opt-in (ADR 0037). This replaces the earlier proposal "GET only", which ADR 0034 overtakes.
+  Answer: (a). The setting is meant to be generic, and with (a) a change of a module's setting never needs a new executor build. The executor sends nothing its policy does not name, so the list is a ceiling, not a grant; a method other than GET enters a policy only after the user's opt-in (ADR 0037). This replaces the earlier proposal "GET only", which ADR 0034 overtakes. (default applied automatically)
 - Q24 — **Basic as a second form, or the generic form alone?** HTTP Basic needs the Base64 encoding of two parts. Options:
   - (a) two forms, `value` and `basic`; the executor does the RFC 7617 encoding;
   - (b) the `value` form alone; the core computes the Base64 text and sends it as the value.
 
   Default: (a). Basic is an IETF scheme, not product knowledge, so it does not go against ADR 0034. With (b) every module that uses Basic would repeat the encoding, and the check that `user_id` holds no `:` would leave the executor. Bearer needs no form of its own: it is `value` with a prefix.
+  Answer: (a). Basic is an IETF scheme, not product knowledge, so it does not go against ADR 0034. With (b) every module that uses Basic would repeat the encoding, and the check that `user_id` holds no `:` would leave the executor. Bearer needs no form of its own: it is `value` with a prefix. (default applied automatically)
 - Q25 — **Request bodies.** Some APIs answer a read only to a `POST` with a body (a search). Options:
   - (a) no body in this spec; a collection that needs one waits for a later spec;
   - (b) a constant body fixed in the policy;
   - (c) a body template with typed parameters.
 
   Default: (a). No reading listed in the collector drafts needs a body (UNVERIFIED for the three applications of ADR 0035, whose spec must check it). (b) and (c) add an injection surface that deserves its own acceptance criteria.
+  Answer: (a). No reading listed in the collector drafts needs a body (UNVERIFIED for the three applications of ADR 0035, whose spec must check it). (b) and (c) add an injection surface that deserves its own acceptance criteria. (default applied automatically)
 - Q26 — **Where the user reads the fingerprint to paste.** ADR 0035 says the user pastes the TLS fingerprint; it does not say how the user obtains it. This spec only documents, in the README, a command that prints the `sha256:` value for a certificate (AC22). Whether Portulan fetches the certificate and shows its fingerprint for confirmation is a question for SPEC-policy-generation-and-enrolment, not for this one.
   Default: this spec builds nothing for it beyond the README command of AC22.
+  Answer: this spec builds nothing for it beyond the README command of AC22. (default applied automatically)
 - Q27 — **Where the public roots come from.** ADR 0038, as amended on 10 December 2026 (« Celles du système »), decides the source: the certificate bundle installed on the core's host, read from a file. That is option (a). The options that were put to the maintainer:
   - (a) a PEM file on the core host, named by the policy's `public_roots_file` (typically the operating system's certificate bundle); no root data enters `Cargo.lock`, and tests replace the file by a test CA;
   - (b) the `webpki-roots` crate compiled in, with a test-only way to replace it; its licence is believed outside the allow-list (UNVERIFIED), so it needs the maintainer's exception;
@@ -353,6 +373,7 @@ Priority: 4
   Answer: given by the maintainer on 11 December 2026, recorded in ADR 0040: "Ben un collecteur qui lit des flux, ça semble évident." The http executor reads event streams in this version. Scope 7a is how: the executor itself reads the stream, bounded by a number of events and a duration that the capability sets within the executor's ceilings, drops the leading events the capability declares, and answers `collected` with a `sample` object; the module's script receives the events. The ceilings (64 events, 30 s, 8 discarded) and the names `stream`, `events`, `within_seconds`, `discard`, `sample` and `ended_by` are this specification's choices.
 - Q29 — **What of stream reading is left for later.**
   Default: every point of the list below.
+  Answer: every point of the list below. (default applied automatically)
   - No subscription shared by several readers, and no stream kept open between two requests: this executor answers one request per connection and keeps no state between requests (the base profile of ADR 0036; the credential comes with each request, ADR 0023). Each reading takes its own bounded sample.
   - No declaration that a stream replaces a polled collection while it runs: nothing is kept running, so there is nothing to replace. A module that samples a stream simply declares no polled collection for the same figure.
   - Only `text/event-stream`. Another streaming format takes a spec change.

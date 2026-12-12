@@ -98,16 +98,24 @@ trap 'restore_cache; remove_fixture_volumes; sc_cleanup_stages' EXIT
 ac1() {
   local json
   json="$(sc_run_container none "$REPO" metadata | grep '^{')" || return 1
-  # One workspace member, portulan-core, with a lib target (later specs add other target
-  # kinds), and exactly serde, serde_json, rquickjs and yaml-rust2 as direct dependencies.
+  # Two workspace members: portulan-core with a lib target (later specs add other target
+  # kinds) and exactly serde, serde_json, rquickjs and yaml-rust2 as direct dependencies,
+  # and portulan-executor-http with a bin target and exactly ring and rustls as direct
+  # dependencies (SPEC-http-executor AC3).
   python3 -I -c '
 import json, sys
-pk = json.loads(sys.stdin.read())["packages"]
-ok = len(pk) == 1 and pk[0]["name"] == "portulan-core"
-ok = ok and any("lib" in t["kind"] for t in pk[0]["targets"])
-deps = sorted(d["name"] for d in pk[0]["dependencies"])
-print("direct dependencies:", deps)
-ok = ok and deps == ["rquickjs", "serde", "serde_json", "yaml-rust2"]
+pk = {p["name"]: p for p in json.loads(sys.stdin.read())["packages"]}
+ok = sorted(pk) == ["portulan-core", "portulan-executor-http"]
+empty = {"targets": [], "dependencies": []}
+core = pk.get("portulan-core", empty)
+http = pk.get("portulan-executor-http", empty)
+ok = ok and any("lib" in t["kind"] for t in core["targets"])
+ok = ok and any("bin" in t["kind"] for t in http["targets"])
+ok = ok and http.get("manifest_path", "").endswith("executors/http/Cargo.toml")
+deps = sorted(d["name"] for d in core["dependencies"])
+hdeps = sorted(d["name"] for d in http["dependencies"] if d["kind"] is None)
+print("direct dependencies:", deps, hdeps)
+ok = ok and deps == ["rquickjs", "serde", "serde_json", "yaml-rust2"] and hdeps == ["ring", "rustls"]
 sys.exit(0 if ok else 1)
 ' <<<"$json"
 }
@@ -115,10 +123,11 @@ sys.exit(0 if ok else 1)
 ac2() {
   git ls-files --error-unmatch Cargo.lock >/dev/null || return 1
   grep -q '^name = "portulan-core"' Cargo.lock || return 1
-  # Every package other than portulan-core has a crates.io source and a checksum.
+  grep -q '^name = "portulan-executor-http"' Cargo.lock || return 1
+  # Every package other than the two workspace members has a crates.io source and a checksum.
   awk '
     function flush() {
-      if (name != "" && name != "portulan-core" && (!src || !sum)) {
+      if (name != "" && name != "portulan-core" && name != "portulan-executor-http" && (!src || !sum)) {
         print "lock entry not from crates.io with a checksum: " name; bad = 1
       }
     }
@@ -662,7 +671,7 @@ add_member() {
     printf 'rust-version.workspace = true\nlicense.workspace = true\npublish.workspace = true\n'
     printf '%s\n' "$1"; } >"$OV/extra/Cargo.toml"
   printf '%s\n' "$2" >"$OV/extra/src/lib.rs"
-  sed -i 's/^members = \["core"\]/members = ["core", "extra"]/' "$OV/Cargo.toml"
+  sed -i 's|^members = \["core", "executors/http"\]|members = ["core", "executors/http", "extra"]|' "$OV/Cargo.toml"
   printf '\n[[package]]\nname = "portulan-extra"\nversion = "0.0.0"\n' >>"$OV/Cargo.lock"
   grep -q '"extra"' "$OV/Cargo.toml"
 }
@@ -1157,7 +1166,7 @@ check() {
 
 sc_need_docker
 sc_require_cache
-check AC1  "workspace shape: one lib crate, dependencies serde, serde_json, rquickjs and yaml-rust2 only" ac1
+check AC1  "workspace shape: portulan-core (lib; serde, serde_json, rquickjs, yaml-rust2) and portulan-executor-http (bin; ring, rustls) only" ac1
 check AC2  "Cargo.lock committed, every other package from crates.io with a checksum" ac2
 check AC3  "lockfile enforced, Cargo.lock unchanged" ac3
 check AC4  "nothing vendored in git" ac4
