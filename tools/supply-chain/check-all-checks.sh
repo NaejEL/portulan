@@ -99,7 +99,7 @@ ac1() {
   local json
   json="$(sc_run_container none "$REPO" metadata | grep '^{')" || return 1
   # Two workspace members: portulan-core with a lib target (later specs add other target
-  # kinds) and exactly serde, serde_json, rquickjs and yaml-rust2 as direct dependencies,
+  # kinds) and exactly serde, serde_json, rquickjs, yaml-rust2 and postgres as direct dependencies,
   # and portulan-executor-http with a bin target and exactly ring and rustls as direct
   # dependencies (SPEC-http-executor AC3).
   python3 -I -c '
@@ -115,7 +115,7 @@ ok = ok and http.get("manifest_path", "").endswith("executors/http/Cargo.toml")
 deps = sorted(d["name"] for d in core["dependencies"])
 hdeps = sorted(d["name"] for d in http["dependencies"] if d["kind"] is None)
 print("direct dependencies:", deps, hdeps)
-ok = ok and deps == ["rquickjs", "serde", "serde_json", "yaml-rust2"] and hdeps == ["ring", "rustls"]
+ok = ok and deps == ["postgres", "rquickjs", "serde", "serde_json", "yaml-rust2"] and hdeps == ["ring", "rustls"]
 sys.exit(0 if ok else 1)
 ' <<<"$json"
 }
@@ -1166,7 +1166,7 @@ check() {
 
 sc_need_docker
 sc_require_cache
-check AC1  "workspace shape: portulan-core (lib; serde, serde_json, rquickjs, yaml-rust2) and portulan-executor-http (bin; ring, rustls) only" ac1
+check AC1  "workspace shape: portulan-core (lib; serde, serde_json, rquickjs, yaml-rust2, postgres) and portulan-executor-http (bin; ring, rustls) only" ac1
 check AC2  "Cargo.lock committed, every other package from crates.io with a checksum" ac2
 check AC3  "lockfile enforced, Cargo.lock unchanged" ac3
 check AC4  "nothing vendored in git" ac4

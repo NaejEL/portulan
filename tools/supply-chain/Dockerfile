@@ -14,3 +14,17 @@ RUN rustup component add clippy \
  && cargo install --locked --root /opt/tools cargo-deny --version "${CARGO_DENY_VERSION}" \
  && rm -rf /usr/local/cargo/registry /usr/local/cargo/git \
  && ln -s /usr/local/rustup/toolchains/* /opt/toolchain
+
+# A PostgreSQL server for the storage tests of the core (ADR 0013; SPEC-collection-
+# scheduling-and-storage Q1, the maintainer's answer of 10 December 2026): the
+# distribution's server packages, installed here, at image build time, like cargo-deny.
+# The tests start a throwaway cluster in /tmp, on a Unix socket, as the container's
+# non-root user. No cluster is created at install time. libnss-wrapper lets postgres
+# find a user name for the container's numeric UID, which has no /etc/passwd entry.
+# These packages come from the distribution, not from crates.io: Cargo.lock does not
+# pin them and cargo-deny does not audit them (docs/supply-chain.md, "The test server").
+RUN mkdir -p /etc/postgresql-common \
+ && printf 'create_main_cluster = false\n' > /etc/postgresql-common/createcluster.conf \
+ && apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql libnss-wrapper \
+ && rm -rf /var/lib/apt/lists/*

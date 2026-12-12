@@ -54,6 +54,25 @@ A collection is one request and what comes back from it. Keys:
 - `returns`: what the collection may report: `measures` (name and unit), `states` (name, type, and the words of a `word`), `datasets` (name and fields), `links` (types), `identifier_schemes` (those beyond the five of ADR 0006) and `software` (levels);
 - exactly one of `map`, a script function of the same name, or `request_only: true`.
 
+### What the scheduler does with `interval` and `stale_after`
+
+The core's scheduler (see [`collection-and-storage.md`](collection-and-storage.md)) runs every collection that is not `request_only`, for each enabled source of an active module, every `interval`. A collection that declares no `interval` runs every 15 minutes. A source may override the interval of one of its collections, with the same grammar and bounds; the manifest's value then stays in force for the other sources.
+
+`stale_after` says how old the data of a collection may be while its source still answers. It is compared with the `data_time` of the output (below): when the age exceeds `stale_after`, the collection is `stale` (ADR 0020). A collection with no `stale_after`, or an output with no `data_time`, is never stale.
+
+### `data_time`
+
+A script may add one top-level key beside `entities` and `links`: `data_time`, an RFC 3339 UTC timestamp saying when the data itself was produced, for a source that reports its own data time. The core compares it with the instant the answer arrived. A `data_time` later than that instant ends the run in an error, with the code `data_time_in_future`. A module that has no such timestamp leaves it out.
+
+### The target's address: `target` and `target_admin`
+
+A script does not know the address of its target. The core adds it when it stores a document, through two document-local entity keys (Portulan terms, proposed):
+
+- an `equipment` entity with the key `target` is the equipment the source reads. The core adds to it the identifier `ip_address` or `hostname` that the source's address gives;
+- a `service` entity with the key `target_admin` is the service served at the address the source reads. The core stores the source's base URL as its administration address.
+
+The `target` entities of one source are one entity, whichever collection reported them. The core reads no other key.
+
 A `request_only` collection has no `returns`, no `map` and no script function: only a script reaches it, through `host.collect` (ADR 0032). A `stream` read is a server-sent event stream with `events` from 1 to 64, `within_seconds` from 1 to 30 and `discard` from 0 to 8; such a collection has `decode: text` and the extractor `whole`.
 
 ## Mapping forms

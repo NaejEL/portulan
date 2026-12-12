@@ -1,6 +1,6 @@
 # SPEC — Collection scheduling, source availability and storage in the core
-Status: BLOCKED
-Blocking questions: Q1, Q2
+Status: DELIVERED
+Blocking questions: none
 Files scope: core/**, schemas/**, Cargo.toml, Cargo.lock, tools/supply-chain/check-all.sh, tools/supply-chain/check-all-checks.sh, tools/supply-chain/Dockerfile, tools/supply-chain/container/run.sh, docs/modules.md, docs/collection-and-storage.md, docs/supply-chain.md, README.md
 Depends on: SPEC-core-model-and-collector-output, SPEC-module-runtime, SPEC-shell-executor, SPEC-http-executor, SPEC-rust-supply-chain-corrections
 Priority: 9
@@ -355,18 +355,22 @@ Priority: 9
   - (c) `sqlx`.
 
   Default: (a). Its package count is UNVERIFIED. The Builder measures it in the pinned image, lists every package in `docs/supply-chain.md`, and stops and reports if it adds more than 60 packages or needs a `deny.toml` exception. The threshold is this spec's proposal, not a decision. Only Unix-socket and plain loopback connections are tested. TLS to a remote PostgreSQL waits for its own decision.
+  Answer: (a). Its package count is UNVERIFIED. The Builder measures it in the pinned image, lists every package in `docs/supply-chain.md`, and stops and reports if it adds more than 60 packages or needs a `deny.toml` exception. The threshold is this spec's proposal, not a decision. Only Unix-socket and plain loopback connections are tested. TLS to a remote PostgreSQL waits for its own decision. The Builder measured 70 added packages (about 25 of them Windows, wasm or macOS stubs never built on Linux), over the 60 proposed; the maintainer accepted `postgres` with these 70 packages on 12 December 2026 ("Accepter les 70"), so the stop rule does not apply to this measured set. Any package beyond it still stops the cycle.
 - Q4 — **What is a source, and at what granularity is availability kept?** (contract draft C2.34).
   Default: every point of the list below.
+  Answer: every point of the list below. (default applied automatically)
   - a source is one module × one target, with one launcher;
   - availability is kept per source × collection, and derived per source and per module (Q5);
   - one unreachable target never marks another source unavailable.
 - Q5 — **Availability statuses and their derivation** (contract draft C2.35).
   Default: every point of the list below.
+  Answer: every point of the list below. (default applied automatically)
   - per source × collection: `pending` (never run), `available`, `stale`, `unreachable`, `refused`, `error` and `disabled`;
   - per source: `disabled` if the source is disabled; `pending` if every collection is pending; `available` if every collection that has run is `available`; `stale` if the worst among them is `stale`; `unreachable` if every collection that has run is `unreachable`; otherwise `degraded`;
   - per module (ADR 0002's registry): its listing state (`loaded` or `refused`, from SPEC-module-runtime), its activation (`active` or `inactive`), and the worst of its sources' display states by ADR 0020's order.
 - Q6 — **Run outcomes, and their mapping to statuses.** The outcomes are a closed list.
   Default: every point of the list below.
+  Answer: every point of the list below. (default applied automatically)
   - `ok` → `available` (or `stale`, Q8);
   - `launch_failed`, `session_closed`, `core_deadline` → `unreachable`;
   - `executor_error` with code `http.connect_failed` → `unreachable`;
@@ -382,6 +386,7 @@ Priority: 9
   Codes are stored only if they match `[a-z][a-z0-9_.]{0,63}`. No free text from an answer is stored.
 - Q7 — **Mapping statuses onto ADR 0020's display states** (contract draft C2.52; only unreachable, stale and pin mismatch are settled by ADRs).
   Default: every point of the list below.
+  Answer: every point of the list below. (default applied automatically)
   - `unreachable` → unreachable;
   - `stale` → stale;
   - `refused` from `http.pin_mismatch` → alert (ADR 0029);
@@ -394,10 +399,13 @@ Priority: 9
   - (c) no stale detection yet.
 
   Default: (a). It is one optional field and one optional key, names nothing from any service, and needs no per-entity rule. `schemas/collector-output.schema.json` gains the optional field. Without either, a collection is never stale. The age of the last successful read of a source that stops answering is a different thing: it is shown with `unreachable`, never as `stale`.
+  Answer: (a). It is one optional field and one optional key, names nothing from any service, and needs no per-entity rule. `schemas/collector-output.schema.json` gains the optional field. Without either, a collection is never stale. The age of the last successful read of a source that stops answering is a different thing: it is shown with `unreachable`, never as `stale`. (default applied automatically)
 - Q9 — **Interval.** The key, its grammar and its bounds (10 s to 7 d) are those of SPEC-module-runtime's Q27.
   Default: 15 min for a collection that declares no `interval` (the drafts' inventory cadence), and a per source × collection override, stored, with the same grammar and bounds and no screen.
+  Answer: 15 min for a collection that declares no `interval` (the drafts' inventory cadence), and a per source × collection override, stored, with the same grammar and bounds and no screen. (default applied automatically)
 - Q10 — **Scheduling rules.**
   Default: every point of the list below.
+  Answer: every point of the list below. (default applied automatically)
   - the first run happens when the source is enabled, then at T0 + k × interval;
   - at most one run in flight per source × collection, and a tick that falls during a run is dropped, not queued;
   - no retry and no backoff: the next tick is the retry;
@@ -407,19 +415,25 @@ Priority: 9
   - `collected_at` is the core's clock at the moment the answer to the collection's own request arrives.
 - Q11 — **Launchers.**
   Default: only a local child-process launcher in this spec, with command, arguments, working directory and environment fixed by the source's configuration and an empty environment by default. SSH launchers, with host-key pinning (ADR 0011, ADR 0029), belong to the enrolment specification. Until then, only executors on the core's host are reachable in production: the http executor (ADR 0023) and a local shell executor.
+  Answer: only a local child-process launcher in this spec, with command, arguments, working directory and environment fixed by the source's configuration and an empty environment by default. SSH launchers, with host-key pinning (ADR 0011, ADR 0029), belong to the enrolment specification. Until then, only executors on the core's host are reachable in production: the http executor (ADR 0023) and a local shell executor. (default applied automatically)
 - Q12 — **Parameters of scheduled collections** (left open by SPEC-module-runtime).
   Default: each source stores values by parameter name, checked against the collection's typed declaration when they are saved (`parameters_invalid`) and again before each run. Missing values give `parameters_missing` (AC19). Where they come from at enrolment (for example the PBS `{node}`) is the enrolment specification's matter.
+  Answer: each source stores values by parameter name, checked against the collection's typed declaration when they are saved (`parameters_invalid`) and again before each run. Missing values give `parameters_missing` (AC19). Where they come from at enrolment (for example the PBS `{node}`) is the enrolment specification's matter. (default applied automatically)
 - Q13 — **Credentials.**
   Default: a `CredentialProvider` interface that returns the credential of a source for one request, in the shape of SPEC-http-executor Q10 (a). It is called only for `http` collections, its value is held for the duration of the request, and it is never stored, logged or included in a code (AC24). The vault implementation is out of scope, and tests use an arranged provider.
+  Answer: a `CredentialProvider` interface that returns the credential of a source for one request, in the shape of SPEC-http-executor Q10 (a). It is called only for `http` collections, its value is held for the duration of the request, and it is never stored, logged or included in a code (AC24). The vault implementation is out of scope, and tests use an arranged provider. (default applied automatically)
 - Q14 — **How much history?** The ADRs require series for measures (ADR 0012, ADR 0013, ADR 0014) and the last known state with its age (ADR 0020). None requires the change history of states, records or software items (contract draft C2.12 suggests keeping it). Options:
   - (a) measures as full series, everything else latest only, with `observed_at`, plus the history of runs;
   - (b) also keep every change of states, records and software items, with validity times.
 
   Default: (a), the least the ADRs require. (b) can be added without changing the write rules.
+  Answer: (a), the least the ADRs require. (b) can be added without changing the write rules. (default applied automatically)
 - Q15 — **Retention.**
   Default: nothing is deleted in this spec, neither series nor runs. A retention and downsampling policy is a later decision, recorded under Risks.
+  Answer: nothing is deleted in this spec, neither series nor runs. A retention and downsampling policy is a later decision, recorded under Risks. (default applied automatically)
 - Q16 — **What "no ambiguity" means for weak identifiers** (contract draft C2.6).
   Default: draft option (a), the one that follows ADR 0006 as written. An incoming entity merges on a weak identifier only if both hold:
+  Answer: draft option (a), the one that follows ADR 0006 as written. An incoming entity merges on a weak identifier only if both hold: (default applied automatically)
   - exactly one existing entity of the same type carries that scheme and value;
   - no strong identifier of the same scheme conflicts between them.
 
@@ -429,22 +443,30 @@ Priority: 9
   - (b) refuse and flag a conflict for the user. This narrows ADR 0006 and would need a superseding ADR.
 
   Default: (a), with the risk recorded.
+  Answer: (a), with the risk recorded. (default applied automatically)
 - Q18 — **Recognising an entity across runs, including entities with no identifier.**
   Default: every point of the list below.
+  Answer: every point of the list below. (default applied automatically)
   - an entity with identifiers is matched through merging (Q16, Q17), so the same identifiers give the same entity;
   - an entity with no identifier is matched within its own source × collection by type and document `key`, otherwise by type and the exact name text;
   - an entity with no identifier, no key and no name gets a new entity on each run, and the previous such entities of that source × collection are marked absent (Q21).
 - Q19 — **User corrections** ("the user only corrects them", ADR 0006).
   Default: in scope at the store level only. `same_as` and `not_same_as` between two entity ids are stored and win over automatic merging (contract draft §2.2). Making them through a screen or route is out of scope.
+  Answer: in scope at the store level only. `same_as` and `not_same_as` between two entity ids are stored and win over automatic merging (contract draft §2.2). Making them through a screen or route is out of scope. (default applied automatically)
 - Q20 — **Coverage of a merged entity** (left out of scope by SPEC-core-model-and-collector-output Q11).
   Default: each source's declared degree is kept, and the entity's degree is the highest of them in the order declared < seen from outside < module in read < module with roles.
+  Answer: each source's declared degree is kept, and the entity's degree is the highest of them in the order declared < seen from outside < module in read < module with roles. (default applied automatically)
 - Q21 — **An entity a successful run no longer reports.**
   Default: it stays stored, marked absent for that source since that run, with its last observations readable. It is never deleted automatically. A failed run marks nothing absent.
+  Answer: it stays stored, marked absent for that source since that run, with its last observations readable. It is never deleted automatically. A failed run marks nothing absent. (default applied automatically)
 - Q22 — **The hosting process.**
   Default: no `serve` subcommand and no configuration file in this spec. The scheduler is a library component with a real-clock driver (AC34). SPEC-login-and-local-accounts proposes the core's binary; starting the scheduler in it is in no spec yet.
+  Answer: no `serve` subcommand and no configuration file in this spec. The scheduler is a library component with a real-clock driver (AC34). SPEC-login-and-local-accounts proposes the core's binary; starting the scheduler in it is in no spec yet. (default applied automatically)
 - Q23 — **Vocabulary.**
   Default: no change to `docs/glossary.md` (decision files are untouched, AC38). The new terms are listed in `docs/collection-and-storage.md` as proposed, with their candidate source, for the maintainer to settle under ADR 0010.
+  Answer: no change to `docs/glossary.md` (decision files are untouched, AC38). The new terms are listed in `docs/collection-and-storage.md` as proposed, with their candidate source, for the maintainer to settle under ADR 0010. (default applied automatically)
 - Q25 — **How does the core add the target's address** (ADR 0040), given that the output contract has no field for it and no name is fixed in the core (ADR 0030)?
   Default: the convention of scope 13: the document-local keys `target` (an `equipment`) and `target_admin` (a `service`). A key is written by the module and is not a reported name, so no measure, state or dataset name enters the core. The alternative, a host function giving the address to scripts, was the option the maintainer did not take ("Le cœur l'ajoute"). The two keys are listed in `docs/collection-and-storage.md` and `docs/modules.md` as Portulan terms.
+  Answer: the convention of scope 13: the document-local keys `target` (an `equipment`) and `target_admin` (a `service`). A key is written by the module and is not a reported name, so no measure, state or dataset name enters the core. The alternative, a host function giving the address to scripts, was the option the maintainer did not take ("Le cœur l'ajoute"). The two keys are listed in `docs/collection-and-storage.md` and `docs/modules.md` as Portulan terms. (default applied automatically)
 - Q24 — **Intervals of modules built before this spec.**
   Answer: SPEC-module-runtime defines the `interval` key (its Q27), so the collector modules built before this spec already declare their intervals. This spec touches no file under `modules/**`.

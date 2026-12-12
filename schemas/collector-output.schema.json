@@ -10,6 +10,7 @@
     "module": { "$ref": "#/$defs/plain_text", "description": "The module that emitted the document, written by the module (ADR 0028)." },
     "collection": { "$ref": "#/$defs/plain_text", "description": "The named collection (ADR 0017, ADR 0022)." },
     "collected_at": { "$ref": "#/$defs/timestamp" },
+    "data_time": { "$ref": "#/$defs/timestamp", "description": "Optional. When the data itself was produced, set by the module when it knows. The core compares it with collected_at to detect a source that answers with old data." },
     "entities": { "type": "array", "items": { "$ref": "#/$defs/entity" } },
     "links": {
       "type": "array",
