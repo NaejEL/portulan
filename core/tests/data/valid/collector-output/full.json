@@ -1,0 +1,145 @@
+{
+  "module": "example_module",
+  "collection": "inventory",
+  "collected_at": "2026-12-10T08:30:00.123Z",
+  "entities": [
+    {
+      "type": "equipment",
+      "key": "host-1",
+      "name": { "untrusted_text": "host-a.example", "provenance": { "module": "example_module", "collection": "inventory" } },
+      "identifiers": [
+        { "scheme": "machine_id", "value": { "untrusted_text": "0123456789abcdef", "provenance": { "module": "example_module", "collection": "inventory" } } },
+        { "scheme": "serial_number", "value": { "untrusted_text": "SN-0001", "provenance": { "module": "example_module", "collection": "inventory" } } },
+        { "scheme": "mac_address", "value": { "untrusted_text": "00:00:5e:00:53:01", "provenance": { "module": "example_module", "collection": "inventory" } } },
+        { "scheme": "ip_address", "value": { "untrusted_text": "192.0.2.10", "provenance": { "module": "example_module", "collection": "inventory" } } },
+        { "scheme": "hostname", "value": { "untrusted_text": "host-a.example", "provenance": { "module": "example_module", "collection": "inventory" } } },
+        { "scheme": "ip_address", "value": { "untrusted_text": "2001:db8::10", "provenance": { "module": "example_module", "collection": "inventory" } } }
+      ],
+      "coverage": "module_with_roles",
+      "measures": [
+        { "name": "memory.used", "value": 2048, "unit": "MiBy" },
+        { "name": "temperature", "value": 47500, "unit": "mCel", "component": { "untrusted_text": "sensor 0", "provenance": { "module": "example_module", "collection": "inventory" } } },
+        { "name": "cpu.load", "value": 42.5, "unit": "%" },
+        { "name": "fan.speed", "value": 1200, "unit": "/min{rpm}" },
+        { "name": "uptime", "value": 3, "unit": "d" }
+      ],
+      "states": [
+        { "name": "backup.scheduled", "type": "boolean", "value": false },
+        { "name": "disk.overall", "type": "word", "value": "passed" },
+        { "name": "os.banner", "type": "text", "value": { "untrusted_text": "Example OS 1.0", "provenance": { "module": "example_module", "collection": "inventory" } } },
+        { "name": "backup.last_run", "type": "timestamp", "value": "2026-12-09T23:00:00Z" }
+      ],
+      "records": [
+        {
+          "dataset": "share.client",
+          "fields": {
+            "address": { "type": "text", "value": { "untrusted_text": "198.51.100.7", "provenance": { "module": "example_module", "collection": "inventory" } } },
+            "writable": { "type": "boolean", "value": true },
+            "mode": { "type": "word", "value": "read_write" },
+            "seen": { "type": "timestamp", "value": "2026-12-10T08:00:00Z" },
+            "quota": { "type": "quantity", "value": 10, "unit": "GiBy" }
+          }
+        },
+        {
+          "dataset": "share.client",
+          "fields": {
+            "address": { "type": "text", "value": { "untrusted_text": "203.0.113.9", "provenance": { "module": "example_module", "collection": "inventory" } } }
+          }
+        }
+      ],
+      "software": [
+        {
+          "level": "firmware_os",
+          "name": { "untrusted_text": "Example OS", "provenance": { "module": "example_module", "collection": "inventory" } },
+          "channel": { "untrusted_text": "stable", "provenance": { "module": "example_module", "collection": "inventory" } },
+          "series": {
+            "name": { "untrusted_text": "1.x", "provenance": { "module": "example_module", "collection": "inventory" } },
+            "maintenance": "maintained"
+          },
+          "installed": {
+            "version": { "untrusted_text": "1.0.2", "provenance": { "module": "example_module", "collection": "inventory" } },
+            "version_published": { "date": "2026-11", "label": "as shown by the source" },
+            "installed_at": { "date": "2026-12-01" }
+          },
+          "latest": {
+            "version": { "untrusted_text": "1.0.4", "provenance": { "module": "example_module", "collection": "inventory" } },
+            "version_published": { "date": "2026" }
+          },
+          "newer_series": [
+            { "untrusted_text": "2.x", "provenance": { "module": "example_module", "collection": "inventory" } }
+          ]
+        },
+        {
+          "level": "package",
+          "name": { "untrusted_text": "example-package", "provenance": { "module": "example_module", "collection": "inventory" } },
+          "installed": {
+            "version": { "untrusted_text": "3.1", "provenance": { "module": "example_module", "collection": "inventory" } }
+          },
+          "not_provided": [
+            "channel",
+            "series.name",
+            "series.maintenance",
+            "installed.version_published",
+            "installed.installed_at",
+            "latest.version",
+            "latest.version_published"
+          ]
+        },
+        {
+          "level": "application",
+          "name": { "untrusted_text": "example-app", "provenance": { "module": "example_module", "collection": "inventory" } },
+          "not_provided": [
+            "channel",
+            "series.name",
+            "series.maintenance",
+            "installed.version",
+            "installed.version_published",
+            "installed.installed_at",
+            "latest.version",
+            "latest.version_published"
+          ]
+        },
+        {
+          "level": "container_image",
+          "name": { "untrusted_text": "example/image", "provenance": { "module": "example_module", "collection": "inventory" } },
+          "series": { "maintenance": "end_of_life" },
+          "not_provided": [
+            "channel",
+            "series.name",
+            "installed.version",
+            "installed.version_published",
+            "installed.installed_at",
+            "latest.version",
+            "latest.version_published"
+          ]
+        }
+      ],
+      "not_provided": ["measures.sensor.voltage", "states.disk.temperature_state"]
+    },
+    {
+      "type": "guest",
+      "key": "guest-1",
+      "name": { "untrusted_text": "guest-a", "provenance": { "module": "example_module", "collection": "inventory" } },
+      "identifiers": [
+        { "scheme": "vm_uuid", "value": { "untrusted_text": "11111111-2222-3333-4444-555555555555", "provenance": { "module": "example_module", "collection": "inventory" } } }
+      ],
+      "coverage": "seen_from_outside"
+    },
+    {
+      "type": "service",
+      "key": "service-1",
+      "coverage": "declared",
+      "not_provided": ["name"]
+    },
+    {
+      "type": "network",
+      "key": "net-1",
+      "name": { "untrusted_text": "lan", "provenance": { "module": "example_module", "collection": "inventory" } },
+      "coverage": "module_in_read"
+    }
+  ],
+  "links": [
+    { "type": "hosted_by", "from": "guest-1", "to": "host-1" },
+    { "type": "runs_on", "from": "service-1", "to": "guest-1" }
+  ]
+}

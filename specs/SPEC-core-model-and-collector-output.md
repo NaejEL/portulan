@@ -1,5 +1,5 @@
 # SPEC — Core data model and collector output contract (Rust, `core/`)
-Status: PROPOSED
+Status: DELIVERED
 Blocking questions: none
 Files scope: core/**, schemas/**, Cargo.toml, Cargo.lock, tools/supply-chain/check-all.sh, tools/supply-chain/check-all-checks.sh, tools/supply-chain/container/fetch.sh, docs/supply-chain.md, README.md
 Depends on: SPEC-rust-supply-chain-corrections
@@ -290,6 +290,7 @@ Priority: 2
   - (c) Move them to a new spec.
 
   Default: (a). The amended checks require:
+  Answer: (a). The amended checks require: (default applied automatically)
   - `ac1`: exactly one workspace member `portulan-core` that has a lib target (later specs add a binary and integration tests, which are other target kinds), whose direct dependencies are exactly `serde` and `serde_json`. The "only `//!` lines" condition is dropped.
   - `ac2`: `Cargo.lock` is tracked; it holds `portulan-core`; every other entry comes from crates.io with a checksum.
   - `ac3`: it adds a dependency line under the existing `[dependencies]` table instead of appending a new header.
@@ -301,32 +302,40 @@ Priority: 2
   - (c) Add a JSON Schema validator as a dev-dependency.
 
   Default: (a). It meets ADR 0013's "few dependencies, each one chosen deliberately". Options (b) and (c) bring larger dependency trees, which are UNVERIFIED.
+  Answer: (a). It meets ADR 0013's "few dependencies, each one chosen deliberately". Options (b) and (c) bring larger dependency trees, which are UNVERIFIED. (default applied automatically)
 - Q3 — How is `Cargo.lock` updated with new crates, given that `fetch.sh` vendors with `--locked`?
   - (a) Run cargo's lockfile resolution inside the existing supply-chain image, with network and no secrets mounted.
   - (b) Use the host's cargo.
   - (c) Add a `--update-lock` option to `fetch.sh`.
 
   Default: (a), through `bash tools/supply-chain/lock.sh`, which SPEC-rust-supply-chain-corrections delivers (its SC-AC37). `bash tools/supply-chain/fetch.sh` is then run, so the yanked check covers the result. This stays within ADR 0016's "network but no secrets".
+  Answer: (a), through `bash tools/supply-chain/lock.sh`, which SPEC-rust-supply-chain-corrections delivers (its SC-AC37). `bash tools/supply-chain/fetch.sh` is then run, so the yanked check covers the result. This stays within ADR 0016's "network but no secrets". (default applied automatically)
 - Q4 — Schema dialect and location. The ADRs are silent; draft C1.3 is open.
 
   Default: JSON Schema draft 2020-12, hand-written, in a root `schemas/` directory, one self-contained file: `collector-output.schema.json`. The state model is not published, because no document carries it yet.
+  Answer: JSON Schema draft 2020-12, hand-written, in a root `schemas/` directory, one self-contained file: `collector-output.schema.json`. The state model is not published, because no document carries it yet. (default applied automatically)
 - Q5 — Field and enum casing. The ADRs are silent; draft C1.4 is open.
 
   Default: `snake_case` for keys and enum values, consistent with ADR 0028's own `not_provided`.
+  Answer: `snake_case` for keys and enum values, consistent with ADR 0028's own `not_provided`. (default applied automatically)
 - Q6 — Unknown fields and duplicate keys. Draft C1.1 and C1.5 are open.
   - (a) Reject both.
   - (b) Ignore unknown fields.
 
   Default: (a). The output comes from untrusted collectors, and no deployed peer needs forward compatibility yet. Revisit when contract versioning is decided.
+  Answer: (a). The output comes from untrusted collectors, and no deployed peer needs forward compatibility yet. Revisit when contract versioning is decided. (default applied automatically)
 - Q7 — Envelope shape and coverage. ADR 0028 fixes only the `provenance` field.
 
   Default: `{"untrusted_text": "<string>", "provenance": {...}}`, the shape the draft recommends in §11 item 15 (b), whose `provenance` name ADR 0028 adopted. No `altered` / `truncated` yet, because O14 is open. It applies to every string that comes from equipment or an upstream source: names, identifier values, components, versions, channel, series names. This is the literal reading of "every string read from equipment, host names included".
+  Answer: `{"untrusted_text": "<string>", "provenance": {...}}`, the shape the draft recommends in §11 item 15 (b), whose `provenance` name ADR 0028 adopted. No `altered` / `truncated` yet, because O14 is open. It applies to every string that comes from equipment or an upstream source: names, identifier values, components, versions, channel, series names. This is the literal reading of "every string read from equipment, host names included". (default applied automatically)
 - Q8 — What goes inside `provenance`? The ADRs are silent; draft S17 is open.
 
   Default: `{"module": "<string>", "collection": "<string>"}`. Both are required, non-empty plain strings written by the module, not by the equipment. `collection` is the named collection of ADR 0017. The module identifier format stays unconstrained until the manifest spec.
+  Answer: `{"module": "<string>", "collection": "<string>"}`. Both are required, non-empty plain strings written by the module, not by the equipment. `collection` is the named collection of ADR 0017. The module identifier format stays unconstrained until the manifest spec. (default applied automatically)
 - Q9 — Collector output document shape. The ADRs are silent.
 
   Default: the top level has `module`, `collection`, `collected_at`, `entities` and `links`. Each entity has:
+  Answer: the top level has `module`, `collection`, `collected_at`, `entities` and `links`. Each entity has: (default applied automatically)
   - `type`, `identifiers`, `coverage`;
   - an optional `name` and an optional document-local `key` (needed only by an entity a link refers to);
   - `measures`, `states`, `records`, `software`, `not_provided`.
@@ -335,18 +344,23 @@ Priority: 2
 - Q10 — Identifier schemes, and the identity of services and networks. ADR 0006 names five identifiers and gives their strength. It does not say the list is closed, and its schemes describe machines.
 
   Default: a scheme is a name in the measure-name segment grammar (`[a-z][a-z0-9_]*`). The five schemes of ADR 0006 are spelled `machine_id`, `serial_number`, `mac_address`, `ip_address` and `hostname`, and have the strength ADR 0006 gives them. Any other scheme that the module's manifest declares is accepted and is **weak**: it never merges on its own. Making a new scheme strong takes a decision of the maintainer, because a wrong strong identifier merges two different machines. Strength is never carried on the wire. `identifiers` may be empty for any type.
+  Answer: a scheme is a name in the measure-name segment grammar (`[a-z][a-z0-9_]*`). The five schemes of ADR 0006 are spelled `machine_id`, `serial_number`, `mac_address`, `ip_address` and `hostname`, and have the strength ADR 0006 gives them. Any other scheme that the module's manifest declares is accepted and is **weak**: it never merges on its own. Making a new scheme strong takes a decision of the maintainer, because a wrong strong identifier merges two different machines. Strength is never carried on the wire. `identifiers` may be empty for any type. (default applied automatically)
 - Q11 — Coverage semantics. ADR 0028 says the module declares the degree. The ADRs are silent on combining degrees and on networks.
 
   Default: `coverage` is required on every entity in collector output, ordered 1 to 4 as numbered in ADR 0006. Combining the degrees of several modules, and what a network's degree means (draft C2.54), stay out of scope.
+  Answer: `coverage` is required on every entity in collector output, ordered 1 to 4 as numbered in ADR 0006. Combining the degrees of several modules, and what a network's degree means (draft C2.54), stay out of scope. (default applied automatically)
 - Q12 — Measure-name grammar. ADR 0028 gives only the example `memory.used`.
 
   Default: one or more segments separated by dots. Each segment matches `[a-z][a-z0-9_]*`. This accepts `temperature` as in the draft's table.
+  Answer: one or more segments separated by dots. Each segment matches `[a-z][a-z0-9_]*`. This accepts `temperature` as in the draft's table. (default applied automatically)
 - Q13 — Closed unit list, and conversion. ADR 0028 says "closed list" and "the core converts".
 
   Default: the list is exactly `1`, `%`, `By`, `KiBy`, `MiBy`, `GiBy`, `By/s`, `s`, `min`, `h`, `d`, `Cel`, `mCel` and `/min{rpm}`. The canonical units are `By`, `By/s`, `s`, `Cel`, `%`, `1` and `/min{rpm}`. A pure conversion to the canonical unit is in scope. No voltage unit is listed, which follows ADR 0028's "millivolts are not provided". Extending the list is a contract change.
+  Answer: the list is exactly `1`, `%`, `By`, `KiBy`, `MiBy`, `GiBy`, `By/s`, `s`, `min`, `h`, `d`, `Cel`, `mCel` and `/min{rpm}`. The canonical units are `By`, `By/s`, `s`, `Cel`, `%`, `1` and `/min{rpm}`. A pure conversion to the canonical unit is in scope. No voltage unit is listed, which follows ADR 0028's "millivolts are not provided". Extending the list is a contract change. (default applied automatically)
 - Q14 — `not_provided` semantics. ADR 0028 says the field "is absent and listed".
 
   Default: each entity and each software item carries its own list of paths, relative to itself. The providable paths are:
+  Answer: each entity and each software item carries its own list of paths, relative to itself. The providable paths are: (default applied automatically)
   - entity: `name`;
   - software item: `channel`, `series.name`, `series.maintenance`, `installed.version`, `installed.version_published`, `installed.installed_at`, `latest.version`, `latest.version_published`.
 
@@ -354,6 +368,7 @@ Priority: 2
 - Q15 — Software item details. ADR 0003 and ADR 0028 do not fix the representation.
 
   Default: every point of the list below.
+  Answer: every point of the list below. (default applied automatically)
   - `level` is one of `firmware_os`, `package`, `application`, `container_image`.
   - `channel` is one envelope, the channel as reported. The draft's `{vendor, stability}` object (§11 item 22) is left open.
   - `series` holds `name` and `maintenance`, with `maintenance` one of `maintained` and `end_of_life`. That is the binary of ADR 0003; the draft's `security_only` is not adopted.
@@ -363,9 +378,11 @@ Priority: 2
 - Q16 — Timestamp format. The ADRs are silent.
 
   Default: RFC 3339 in UTC with a `Z` suffix and optional fractional seconds, validated without a date crate (Q2).
+  Answer: RFC 3339 in UTC with a `Z` suffix and optional fractional seconds, validated without a date crate (Q2). (default applied automatically)
 - Q17 — State-model details that ADR 0020 does not settle.
 
   Default: every point of the list below.
+  Answer: every point of the list below. (default applied automatically)
   - The wire values are `unreachable`, `alert`, `warning`, `stale`, `unknown`, `information`, `nothing_to_report` and `fine`.
   - In a tie between warning and stale, the worst-of function returns `warning`, because a stale source "is a warning".
   - An empty input returns "none".
@@ -375,32 +392,42 @@ Priority: 2
   - (b) move the rule format to the specification that evaluates the rules.
 
   Default: (b). The rule format cannot be fixed before three things are specified together: what a subject may point at (a measure, a state, a field of a record), what "all / at least one" (ADR 0027) ranges over when the subject is a record field, and how a value the user declared is named. Those belong with evaluation. No specification covers drift evaluation yet (`docs/open-questions.md`, O22); the first version needs one (ADR 0018). Only the severity words (AC14) stay here.
+  Answer: (b). The rule format cannot be fixed before three things are specified together: what a subject may point at (a measure, a state, a field of a record), what "all / at least one" (ADR 0027) ranges over when the subject is a record field, and how a value the user declared is named. Those belong with evaluation. No specification covers drift evaluation yet (`docs/open-questions.md`, O22); the first version needs one (ADR 0018). Only the severity words (AC14) stay here. (default applied automatically)
 - Q19 — Contract version field. The ADRs are silent; draft C6.1 is open.
 
   Default: no version field in either document for now. This is recorded as a risk of breaking change.
+  Answer: no version field in either document for now. This is recorded as a risk of breaking change. (default applied automatically)
 - Q20 — Guest sub-kind (VM or container) and entity `name`. The ADRs are silent on wire fields.
 
   Default: no guest sub-kind in this spec. An optional untrusted `name` on every entity, which services need for display (ADR 0020).
+  Answer: no guest sub-kind in this spec. An optional untrusted `name` on every entity, which services need for display (ADR 0020). (default applied automatically)
 - Q21 — Documentation and glossary.
 
   Default: update `README.md`, the `core/Cargo.toml` description and `docs/supply-chain.md` (AC21). Leave `docs/glossary.md` unchanged. Wire terms derive from ADR wording, and their standards check stays under U2. Each schema property's `description` cites its ADR.
+  Answer: update `README.md`, the `core/Cargo.toml` description and `docs/supply-chain.md` (AC21). Leave `docs/glossary.md` unchanged. Wire terms derive from ADR wording, and their standards check stays under U2. Each schema property's `description` cites its ADR. (default applied automatically)
 - Q22 — Fixture layout and round-trip semantics.
 
   Default: the layout of AC18. Equality is semantic, as `serde_json::Value`, not byte-for-byte, so that formatting is not constrained.
+  Answer: the layout of AC18. Equality is semantic, as `serde_json::Value`, not byte-for-byte, so that formatting is not constrained. (default applied automatically)
 - Q23 — Should this spec's criteria get their own lines in `check-all.sh`, for example `DM-AC<n>`?
 
   Default: no. They are verified through the `build.sh` log and the named tests. `check-all.sh` only has to keep passing (AC3).
+  Answer: no. They are verified through the `build.sh` log and the named tests. `check-all.sh` only has to keep passing (AC3). (default applied automatically)
 - Q24 — "Memory used = total − available" (ADR 0028). Does this spec derive it?
 
   Default: no. Measures are carried as emitted, and the derivation belongs to the collector or ingestion spec, which must apply ADR 0028's definition.
+  Answer: no. Measures are carried as emitted, and the derivation belongs to the collector or ingestion spec, which must apply ADR 0028's definition. (default applied automatically)
 - Q25 — Value types of states and record fields. The ADRs are silent.
 
   Default: exactly `boolean` (a JSON boolean), `word` (a string matching `[a-z][a-z0-9_]*`, written by the module, taken from the words its manifest declares for that state or field), `text` (an untrusted-text envelope, ADR 0028) and `timestamp` (the Q16 format). Record fields may also be `quantity` (a finite number with a unit from the closed list). A bare number is never a state: it is a measure. The list is generic and names no service.
+  Answer: exactly `boolean` (a JSON boolean), `word` (a string matching `[a-z][a-z0-9_]*`, written by the module, taken from the words its manifest declares for that state or field), `text` (an untrusted-text envelope, ADR 0028) and `timestamp` (the Q16 format). Record fields may also be `quantity` (a finite number with a unit from the closed list). A bare number is never a state: it is a measure. The list is generic and names no service. (default applied automatically)
 - Q26 — Shared names across modules (ADR 0005: "common types, defined by the contract, feed cross-module views"). Which measure, state, dataset and link names are common, and where are they written?
 
   Default: this spec fixes none in code. The names the first modules share (for example `memory.used`, whose meaning ADR 0028 fixes) are written in the contract documentation when the specification that needs them is drafted, and are flagged in `docs/glossary.md` per ADR 0010. The core treats a common name and a module's own name alike.
+  Answer: this spec fixes none in code. The names the first modules share (for example `memory.used`, whose meaning ADR 0028 fixes) are written in the contract documentation when the specification that needs them is drafted, and are flagged in `docs/glossary.md` per ADR 0010. The core treats a common name and a module's own name alike. (default applied automatically)
 - Q27 — Wire shape of states, records and links.
 
   Default: as AC15, AC24 and AC25 state. States and records are nested in their entity, like measures. Links sit at the top level of the document and refer to entities by a document-local `key`, which the module writes (it is not text from equipment, so it is not wrapped).
+  Answer: as AC15, AC24 and AC25 state. States and records are nested in their entity, like measures. Links sit at the top level of the document and refer to entities by a document-local `key`, which the module writes (it is not text from equipment, so it is not wrapped). (default applied automatically)
 - Q30 — Should every build check that no product or protocol name appears in the core?
   Answer: yes, a permanent guard in `check-all.sh` (AC26), decided by the maintainer on 11 December 2026 ("Oui, ajoute-le"), after he asked: "Et on est d'accord qu'il y a rien de spécifique dans le cœur ?".

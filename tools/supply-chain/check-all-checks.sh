@@ -6,6 +6,9 @@
 #   specs/SPEC-rust-supply-chain-safeguards.md          lines AC<n>
 #   specs/SPEC-rust-supply-chain-patch-and-yanked.md    lines PY-AC<n> (ADR 0021)
 #   specs/SPEC-rust-supply-chain-corrections.md         lines SC-AC<n> (ADR 0039, ADR 0042)
+#   specs/SPEC-core-model-and-collector-output.md       AC1 to AC3 amended for the first
+#                                                       dependencies; lines CORE-AC1 (AC26)
+#                                                       and CORE-AC1-G (its guard test)
 # PY-X<n> lines are extra checks that match no acceptance criterion of a spec.
 # Exits 0 only if every check passes.
 #
@@ -95,17 +98,36 @@ trap 'restore_cache; remove_fixture_volumes; sc_cleanup_stages' EXIT
 ac1() {
   local json
   json="$(sc_run_container none "$REPO" metadata | grep '^{')" || return 1
-  [ "$(grep -o '"manifest_path"' <<<"$json" | wc -l)" -eq 1 ] \
-    && grep -q '"kind":\["lib"\]' <<<"$json" \
-    && grep -q '"dependencies":\[\]' <<<"$json" \
-    && grep -q '"name":"portulan-core"' <<<"$json" \
-    && [ "$(grep -c . core/src/lib.rs)" -eq "$(grep -c '^//!' core/src/lib.rs)" ]
+  # One workspace member, portulan-core, with a lib target (later specs add other target
+  # kinds), and exactly serde and serde_json as direct dependencies.
+  python3 -I -c '
+import json, sys
+pk = json.loads(sys.stdin.read())["packages"]
+ok = len(pk) == 1 and pk[0]["name"] == "portulan-core"
+ok = ok and any("lib" in t["kind"] for t in pk[0]["targets"])
+deps = sorted(d["name"] for d in pk[0]["dependencies"])
+print("direct dependencies:", deps)
+ok = ok and deps == ["serde", "serde_json"]
+sys.exit(0 if ok else 1)
+' <<<"$json"
 }
 
 ac2() {
-  git ls-files --error-unmatch Cargo.lock \
-    && [ "$(grep -c '^\[\[package\]\]' Cargo.lock)" -eq 1 ] \
-    && grep -q '^name = "portulan-core"' Cargo.lock
+  git ls-files --error-unmatch Cargo.lock >/dev/null || return 1
+  grep -q '^name = "portulan-core"' Cargo.lock || return 1
+  # Every package other than portulan-core has a crates.io source and a checksum.
+  awk '
+    function flush() {
+      if (name != "" && name != "portulan-core" && (!src || !sum)) {
+        print "lock entry not from crates.io with a checksum: " name; bad = 1
+      }
+    }
+    /^\[\[package\]\]/ { flush(); name = ""; src = 0; sum = 0 }
+    /^name = / { gsub(/^name = "|"$/, ""); name = $0 }
+    /^source = "registry\+https:\/\/github.com\/rust-lang\/crates.io-index"$/ { src = 1 }
+    /^checksum = / { sum = 1 }
+    END { flush(); exit bad }
+  ' Cargo.lock
 }
 
 # The scratch copy lives at a fixed path, so that each run reuses the same target
@@ -115,7 +137,10 @@ ac3() {
   rm -rf "$scratch" "$before"
   mv "$(sc_stage "$REPO")" "$scratch" || return 1
   cp "$scratch/Cargo.lock" "$before"
-  printf '\n[dependencies]\ncfg-if = "1"\n' >>"$scratch/core/Cargo.toml"
+  # A dependency line under the existing [dependencies] table (a second header would be a
+  # TOML duplicate-table error, not a lockfile refusal).
+  sed -i 's/^serde_json = "1"$/serde_json = "1"\ncfg-if = "1"/' "$scratch/core/Cargo.toml"
+  grep -q '^cfg-if = ' "$scratch/core/Cargo.toml" || { echo "the manifest edit failed"; return 1; }
   local log="$LOGS/ac3-build.log"
   if bash "$SC_DIR/build.sh" "$scratch" >"$log" 2>&1; then
     echo "build succeeded although the lockfile needed an update"; rc=1
@@ -1028,6 +1053,12 @@ SC_SPEC=specs/SPEC-rust-supply-chain-corrections.md
 sc_ac34() {
   local base bad other
   git rev-parse --verify -q main >/dev/null || { echo "no main branch to compare with: skipped"; return 0; }
+  # The check guards the branch of its own specification only: once that specification
+  # is DELIVERED on main, later branches change other paths by design (maintainer's
+  # decision, 12 December 2026).
+  if git show "main:$SC_SPEC" 2>/dev/null | grep -qx 'Status: DELIVERED'; then
+    echo "skipped: $SC_SPEC is delivered on main"; return 0
+  fi
   base="$(git merge-base HEAD main)" || return 1
   bad="$( { git diff --name-only "$base"; git ls-files --others --exclude-standard; } \
     | grep -vE '^(tools/supply-chain/|deny\.toml$|docs/supply-chain\.md$)' || true)"
@@ -1073,6 +1104,48 @@ sc_ac37() {
   return "$rc"
 }
 
+# ---------------------------------------------------------------- core guard
+# The core knows no service (ADR 0002, ADR 0030): no product or protocol name appears
+# in its sources. The list lives here only, never in the core. Adding a product to it
+# needs no decision; removing one does.
+CORE_FORBIDDEN='opnsense|proxmox|pve|pbs|openwrt|openmediavault|omv|snapraid|smartctl|netflow|ipfix|syslog|filterlog|lidarr|navidrome|slskd|endoflife|pveapitoken|pbsapitoken'
+
+# core_guard ROOT: scans core/src and core/migrations under ROOT (each when it exists)
+# and prints each match. Fails when there is one.
+core_guard() {
+  local root="$1" dirs=() d
+  for d in core/src core/migrations; do
+    [ -d "$root/$d" ] && dirs+=("$root/$d")
+  done
+  [ "${#dirs[@]}" -gt 0 ] || return 0
+  if grep -rniwE "$CORE_FORBIDDEN" "${dirs[@]}"; then
+    echo "a product or protocol name appears in the core"
+    return 1
+  fi
+  return 0
+}
+
+core_ac1() { core_guard "$REPO"; }
+
+# The guard itself: it passes on a copy of the core, and fails on the same copy once a
+# temporary file that contains a listed name is added. Nothing is written in the tree.
+core_ac1_guard() {
+  local scratch="$CACHE/core-guard-scratch" rc=0
+  rm -rf "$scratch"; mkdir -p "$scratch/core"
+  cp -r "$REPO/core/src" "$scratch/core/src" || return 1
+  core_guard "$scratch" >"$LOGS/core-guard-clean.log" 2>&1 \
+    || { cat "$LOGS/core-guard-clean.log"; echo "the guard fails on a clean copy"; rc=1; }
+  printf '// opnsense\n' >"$scratch/core/src/guard_probe.rs"
+  if core_guard "$scratch" >"$LOGS/core-guard-probe.log" 2>&1; then
+    echo "the guard passed although a file contains a listed name"; rc=1
+  else
+    grep -q 'guard_probe\.rs' "$LOGS/core-guard-probe.log" \
+      || { echo "the guard output does not name the file"; rc=1; }
+  fi
+  rm -rf "$scratch"
+  return "$rc"
+}
+
 # ---------------------------------------------------------------- runner
 
 check() {
@@ -1085,8 +1158,8 @@ check() {
 
 sc_need_docker
 sc_require_cache
-check AC1  "workspace shape: one lib crate, no dependency" ac1
-check AC2  "Cargo.lock committed, one package" ac2
+check AC1  "workspace shape: one lib crate, dependencies serde and serde_json only" ac1
+check AC2  "Cargo.lock committed, every other package from crates.io with a checksum" ac2
 check AC3  "lockfile enforced, Cargo.lock unchanged" ac3
 check AC4  "nothing vendored in git" ac4
 check AC5  "cache not committed" ac5
@@ -1154,6 +1227,8 @@ check SC-AC34 "only paths of the files scope changed" sc_ac34
 check SC-AC35 "no default route, no build" sc_ac35
 check SC-AC36 "the unsafe mode compiles the library target only" sc_ac36
 check SC-AC37 "lock.sh leaves a complete Cargo.lock byte-identical" sc_ac37
+check CORE-AC1   "no product or protocol name in the core" core_ac1
+check CORE-AC1-G "the CORE-AC1 guard refuses a probe file in a copy of the core" core_ac1_guard
 
 if [ "$failures" -eq 0 ]; then echo "check-all: PASS"; exit 0; fi
 echo "check-all: FAIL ($failures check(s) failed)"; exit 1

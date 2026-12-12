@@ -1,0 +1,239 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://portulan.invalid/schemas/collector-output.schema.json",
+  "title": "Collector output",
+  "description": "What a collector emits (ADR 0028). The core fixes the shape and the few closed sets of the ADRs; measure, state, word, dataset, field, link type and identifier scheme names are declared by modules (ADR 0005, ADR 0022, ADR 0030).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["module", "collection", "collected_at", "entities"],
+  "properties": {
+    "module": { "$ref": "#/$defs/plain_text", "description": "The module that emitted the document, written by the module (ADR 0028)." },
+    "collection": { "$ref": "#/$defs/plain_text", "description": "The named collection (ADR 0017, ADR 0022)." },
+    "collected_at": { "$ref": "#/$defs/timestamp" },
+    "entities": { "type": "array", "items": { "$ref": "#/$defs/entity" } },
+    "links": {
+      "type": "array",
+      "description": "Links between entities of this document (ADR 0005, ADR 0006), by document-local key.",
+      "items": { "$ref": "#/$defs/link" }
+    }
+  },
+  "$defs": {
+    "ident": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$" },
+    "key": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$" },
+    "plain_text": { "type": "string", "minLength": 1 },
+    "timestamp": {
+      "type": "string",
+      "description": "RFC 3339 in UTC with a Z suffix and optional fractional seconds.",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+    },
+    "partial_date": {
+      "type": "string",
+      "description": "ISO 8601 calendar date, reduced precision allowed (ADR 0003).",
+      "pattern": "^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$"
+    },
+    "entity_type": {
+      "description": "The four entity types (ADR 0006).",
+      "enum": ["equipment", "guest", "service", "network"]
+    },
+    "coverage": {
+      "description": "The coverage degree, 1 to 4, in this order (ADR 0006, ADR 0028).",
+      "enum": ["declared", "seen_from_outside", "module_in_read", "module_with_roles"]
+    },
+    "unit": {
+      "description": "The closed list of units (ADR 0028); the codes are borrowed from UCUM.",
+      "enum": ["1", "%", "By", "KiBy", "MiBy", "GiBy", "By/s", "s", "min", "h", "d", "Cel", "mCel", "/min{rpm}"]
+    },
+    "software_level": {
+      "description": "The four freshness levels (ADR 0003).",
+      "enum": ["firmware_os", "package", "application", "container_image"]
+    },
+    "maintenance": {
+      "description": "Whether the installed release series is maintained (ADR 0003).",
+      "enum": ["maintained", "end_of_life"]
+    },
+    "state_value_type": {
+      "description": "The types of a state value (ADR 0028, ADR 0005).",
+      "enum": ["boolean", "word", "text", "timestamp"]
+    },
+    "field_value_type": {
+      "description": "The types of a record field value (ADR 0005).",
+      "enum": ["boolean", "word", "text", "timestamp", "quantity"]
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["module", "collection"],
+      "description": "Where an untrusted text comes from (ADR 0028).",
+      "properties": {
+        "module": { "$ref": "#/$defs/plain_text" },
+        "collection": { "$ref": "#/$defs/plain_text" }
+      }
+    },
+    "untrusted_text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["untrusted_text", "provenance"],
+      "description": "A string read from equipment, carried verbatim with its provenance (ADR 0028, ADR 0009).",
+      "properties": {
+        "untrusted_text": { "type": "string" },
+        "provenance": { "$ref": "#/$defs/provenance" }
+      }
+    },
+    "identifier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scheme", "value"],
+      "description": "A scheme the module declares and an untrusted value. Strength is never carried (ADR 0006).",
+      "properties": {
+        "scheme": { "$ref": "#/$defs/ident" },
+        "value": { "$ref": "#/$defs/untrusted_text" }
+      }
+    },
+    "measure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "value", "unit"],
+      "description": "A numeric measure with a dotted name and a unit of the closed list (ADR 0028).",
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "value": { "type": "number" },
+        "unit": { "$ref": "#/$defs/unit" },
+        "component": { "$ref": "#/$defs/untrusted_text" }
+      }
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type", "value"],
+      "description": "A non-numeric state of an entity (ADR 0005 measures and states).",
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "type": { "$ref": "#/$defs/state_value_type" },
+        "value": true
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "boolean" } } }, "then": { "properties": { "value": { "type": "boolean" } } } },
+        { "if": { "properties": { "type": { "const": "word" } } }, "then": { "properties": { "value": { "$ref": "#/$defs/ident" } } } },
+        { "if": { "properties": { "type": { "const": "text" } } }, "then": { "properties": { "value": { "$ref": "#/$defs/untrusted_text" } } } },
+        { "if": { "properties": { "type": { "const": "timestamp" } } }, "then": { "properties": { "value": { "$ref": "#/$defs/timestamp" } } } }
+      ]
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "value"],
+      "description": "A typed value of a record field (ADR 0005).",
+      "properties": {
+        "type": { "$ref": "#/$defs/field_value_type" },
+        "value": true,
+        "unit": { "$ref": "#/$defs/unit" }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "boolean" } } }, "then": { "properties": { "value": { "type": "boolean" } } } },
+        { "if": { "properties": { "type": { "const": "word" } } }, "then": { "properties": { "value": { "$ref": "#/$defs/ident" } } } },
+        { "if": { "properties": { "type": { "const": "text" } } }, "then": { "properties": { "value": { "$ref": "#/$defs/untrusted_text" } } } },
+        { "if": { "properties": { "type": { "const": "timestamp" } } }, "then": { "properties": { "value": { "$ref": "#/$defs/timestamp" } } } },
+        { "if": { "properties": { "type": { "const": "quantity" } } }, "then": { "properties": { "value": { "type": "number" } }, "required": ["unit"] }, "else": { "not": { "required": ["unit"] } } }
+      ]
+    },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dataset", "fields"],
+      "description": "One row of a dataset the module declares (ADR 0005). An absent field is not provided (ADR 0038).",
+      "properties": {
+        "dataset": { "$ref": "#/$defs/name" },
+        "fields": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "patternProperties": { "^[a-z][a-z0-9_]*$": { "$ref": "#/$defs/field" } }
+        }
+      }
+    },
+    "provided_date": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["date"],
+      "description": "A date with an optional label written by the module (ADR 0003, ADR 0028).",
+      "properties": {
+        "date": { "$ref": "#/$defs/partial_date" },
+        "label": { "type": "string" }
+      }
+    },
+    "not_provided": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "Dotted paths, relative to the object, of the providable fields that are absent (ADR 0028).",
+      "items": { "$ref": "#/$defs/name" }
+    },
+    "software": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "name"],
+      "description": "A software item (ADR 0003). A path that is absent is listed in not_provided (ADR 0028).",
+      "properties": {
+        "level": { "$ref": "#/$defs/software_level" },
+        "name": { "$ref": "#/$defs/untrusted_text" },
+        "channel": { "$ref": "#/$defs/untrusted_text" },
+        "series": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": { "$ref": "#/$defs/untrusted_text" },
+            "maintenance": { "$ref": "#/$defs/maintenance" }
+          }
+        },
+        "installed": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "version": { "$ref": "#/$defs/untrusted_text" },
+            "version_published": { "$ref": "#/$defs/provided_date" },
+            "installed_at": { "$ref": "#/$defs/provided_date" }
+          }
+        },
+        "latest": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "version": { "$ref": "#/$defs/untrusted_text" },
+            "version_published": { "$ref": "#/$defs/provided_date" }
+          }
+        },
+        "newer_series": { "type": "array", "items": { "$ref": "#/$defs/untrusted_text" } },
+        "not_provided": { "$ref": "#/$defs/not_provided" }
+      }
+    },
+    "link": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "from", "to"],
+      "description": "A link between two entities of the document, by key (ADR 0005, ADR 0006).",
+      "properties": {
+        "type": { "$ref": "#/$defs/ident" },
+        "from": { "$ref": "#/$defs/key" },
+        "to": { "$ref": "#/$defs/key" }
+      }
+    },
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "coverage"],
+      "description": "An entity (ADR 0006, ADR 0019). Every entity declares its coverage degree (ADR 0028).",
+      "properties": {
+        "type": { "$ref": "#/$defs/entity_type" },
+        "key": { "$ref": "#/$defs/key" },
+        "name": { "$ref": "#/$defs/untrusted_text" },
+        "identifiers": { "type": "array", "items": { "$ref": "#/$defs/identifier" } },
+        "coverage": { "$ref": "#/$defs/coverage" },
+        "measures": { "type": "array", "items": { "$ref": "#/$defs/measure" } },
+        "states": { "type": "array", "items": { "$ref": "#/$defs/state" } },
+        "records": { "type": "array", "items": { "$ref": "#/$defs/record" } },
+        "software": { "type": "array", "items": { "$ref": "#/$defs/software" } },
+        "not_provided": { "$ref": "#/$defs/not_provided" }
+      }
+    }
+  }
+}
