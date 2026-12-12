@@ -149,7 +149,7 @@ pub fn parse_collected(body: &Map<String, Value>) -> Result<CollectedAnswer, Mal
         Some(_) => return Err(Malformed),
     };
     Ok(CollectedAnswer {
-        collected: Collected { items, exit_code, truncated: flag("truncated")?, timed_out: flag("timed_out")?, sample },
+        collected: Collected { items, exit_code, truncated: flag("truncated")?, timed_out: flag("timed_out")?, sample, stream: None },
         http_status,
     })
 }
