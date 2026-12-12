@@ -1,0 +1,1 @@
+{"module":"m","collection":"c","collected_at":"2026-12-10T08:30:00Z","entities":[{"type":"equipment","coverage":"declared","name":{"untrusted_text":"host-a","provenance":{"module":"m","collection":"c"}},"not_provided":["name"]}]}

@@ -10,7 +10,7 @@ This policy reduces and confines the risk. It does not remove it. In particular,
 
 - **Docker**, installed in rootful mode, with a reachable daemon. Nothing else is needed on the host: no Rust toolchain, no `cargo-deny`. The Rust toolchain and `cargo-deny` live in the image.
 - **bash**, `tar`, `awk`, `sed`, `grep`, `git` and the coreutils (`sha256sum`, `mktemp`, `cut`) on the host, for the scripts in `tools/supply-chain/`.
-- **python3** on the host, for `check-all.sh` only: it creates the Unix socket used by the socket-mount negative test and runs the override scan on a host directory.
+- **python3** on the host, for `check-all.sh` only: it creates the Unix socket used by the socket-mount negative test, runs the override scan on a host directory, and parses the `cargo metadata` output in AC1 (workspace members, targets and direct dependencies).
 - A default route with a gateway on the host (a default route through a point-to-point interface alone, such as a VPN tunnel, is not enough). The isolation probe reads the host's default gateway at run time and proves that the container cannot reach it. A host with no default route does not build, by decision (ADR 0039): `build.sh` and `audit.sh` stop with `no default route with a gateway on the host` before they start a container, and say that the build needs one. Connect the host to a network that has a default route and run it again.
 - **A normal user, not root.** `fetch.sh`, `audit.sh`, `build.sh`, `lock.sh` and `check-all.sh` refuse to run as root: they stop with `FAIL: ... must not run as root` before they start any container. The containers run with the invoking user's UID (ADR 0016); under `sudo` or in a root shell that UID would be 0, and the build would run as root in the container. Run the scripts as your own user, without `sudo`.
 
@@ -58,6 +58,24 @@ bash tools/supply-chain/lock.sh
 ```
 
 `lock.sh` runs cargo's resolution in the supply-chain image, with the network, with no secret and no host home mounted, as the invoking UID (never root). The container gets a writable copy of the sources and the read-only scripts, and the only file taken back is `Cargo.lock`. It adds the entries that the manifests need and changes no version that is already locked; where nothing is missing it leaves `Cargo.lock` byte-identical. It refuses `[patch]` and `[replace]` like the fetch. Run `bash tools/supply-chain/fetch.sh` after it, so that the yanked check covers the new packages and the new crates are vendored.
+
+## Add a dependency
+
+A dependency is added deliberately (ADR 0013): it needs a written reason, and a row in the table below. The steps:
+
+1. Add the crate to the `[dependencies]` table of the member's `Cargo.toml`, and a row to the table below with the reason and the licence expression.
+2. Resolve it into `Cargo.lock`: `bash tools/supply-chain/lock.sh`.
+3. Fetch it, so that the yanked check covers it and it is vendored into the cache: `bash tools/supply-chain/fetch.sh`.
+4. Build: `bash tools/supply-chain/build.sh`. The audit refuses a licence outside the allow-list of `deny.toml`; adding an exception is a decision of the maintainer.
+
+Direct dependencies of `portulan-core`:
+
+| Crate | Reason | Licence expression |
+|---|---|---|
+| `serde` (feature `derive`) | Serialisation of the data model and the collector output (ADR 0028). | MIT OR Apache-2.0 |
+| `serde_json` | JSON reading and writing, with strict rejection of unknown fields and duplicate keys. | MIT OR Apache-2.0 |
+
+No JSON Schema generator or validator and no date crate is used: the schemas are written by hand and dates are validated in the core.
 
 ## Audit
 
@@ -124,7 +142,12 @@ Runs every acceptance check of the specifications `specs/SPEC-rust-supply-chain-
 
 The `unsafe/` fixtures are three single files (`denied.rs`, `allowed.rs`, `allowed-undocumented.rs`), not three crates. Each one is copied over `core/src/lib.rs` inside a throw-away copy of the real workspace and compiled with the real `[workspace.lints]`, so that it inherits exactly the lints the product crate has. This was chosen over three minimal crates because a separate crate would need its own copy of the lint configuration, which could drift from the real one.
 
-Two checks need a committed state and are meaningful only after the work is committed: AC2 (`Cargo.lock` is tracked by git) and AC5 (on a fresh `git clone` of HEAD, `fetch.sh` leaves `git status --porcelain` empty; the check reuses the image already built). Before the commit, both report FAIL.
+The specification `specs/SPEC-core-model-and-collector-output.md` amends the checks AC1 to AC3 for the first dependencies (one member `portulan-core` with a lib target, direct dependencies exactly `serde` and `serde_json`, every other lock entry from crates.io with a checksum) and adds two lines:
+
+- `CORE-AC1`: the core knows no service (ADR 0002, ADR 0030). `grep -rniwE` over `core/src` and `core/migrations` (each when it exists) fails, and prints each match, when it finds a product or protocol name. The list of names lives in `check-all-checks.sh` only, never in the core. Adding a product to the list needs no decision; removing one does.
+- `CORE-AC1-G`: the guard's own test. It copies `core/src` to a scratch directory, adds a file that contains a listed name, and asserts that the guard fails there and names the file.
+
+Three checks need a committed state and are meaningful only after the work is committed: AC2 (`Cargo.lock` is tracked by git), AC5 (on a fresh `git clone` of HEAD, `fetch.sh` leaves `git status --porcelain` empty; the check reuses the image already built) and SC-AC37 (it fails before the commit only because `Cargo.lock` differs from HEAD). Before the commit, all three report FAIL.
 
 ## unsafe: deny by default, allow case by case
 

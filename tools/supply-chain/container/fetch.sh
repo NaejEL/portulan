@@ -57,8 +57,9 @@ fi
 [ "$yanked_rc" -eq 0 ] || exit 1
 
 # `cargo vendor` downloads and unpacks the crates listed in the lockfiles. It
-# does not run build scripts or procedural macros. The root workspace has no
-# dependency; the cfg-if fixture is synced so that fetch -> cache -> offline
+# does not run build scripts or procedural macros. The root workspace's
+# dependencies (serde and serde_json, see docs/supply-chain.md) are vendored from its
+# lockfile; the cfg-if fixture is synced so that fetch -> cache -> offline
 # build is exercised for real. It prints the source-replacement configuration with
 # the directory it was given: the temporary one, which the swap corrects.
 cargo vendor --locked --manifest-path /src/Cargo.toml \
