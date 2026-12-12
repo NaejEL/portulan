@@ -115,6 +115,9 @@ Priority: 14
   Default: (a). (b) would change `executors/http/**`, outside this spec's files; (c) adds registry packages to a process that needs none.
 - Q4 — **How messages reach the core.** ADR 0036 gives every request exactly one answer. Options: (a) the core asks, by `collect`, and the receiver answers with what it buffered since the acknowledged sequence number; (b) a new unsolicited message type, by a change to ADR 0036.
   Default: (a). It keeps ADR 0017 and ADR 0036 unchanged. Messages wait at most one drain interval.
-- Q5 — **Limit values.** Default: those of scope 8. They are proposals sized for a home or small-office firewall; none is measured on Portulan.
-- Q6 — **Framing words.** The receiver must cut a TCP byte stream into messages without knowing the protocol. Default: the four words of scope 5, which a module's manifest chooses. `lines_or_octet_counted` exists because a sender may use either on the same port; it is still a rule about bytes, not about a protocol.
-- Q7 — **Vocabulary.** Default: no change to `docs/glossary.md`. `epoch`, `listener`, `buffer`, the framing words and the counter names are listed in `docs/protocol/executor-streams.md` as Portulan terms proposed under ADR 0010; "sender" and "receiver" are RFC 5424 §3's "transport sender" and "transport receiver".
+- Q5 — **Limit values.**
+  Default: those of scope 8. They are proposals sized for a home or small-office firewall; none is measured on Portulan.
+- Q6 — **Framing words.** The receiver must cut a TCP byte stream into messages without knowing the protocol.
+  Default: the four words of scope 5, which a module's manifest chooses. `lines_or_octet_counted` exists because a sender may use either on the same port; it is still a rule about bytes, not about a protocol.
+- Q7 — **Vocabulary.**
+  Default: no change to `docs/glossary.md`. `epoch`, `listener`, `buffer`, the framing words and the counter names are listed in `docs/protocol/executor-streams.md` as Portulan terms proposed under ADR 0010; "sender" and "receiver" are RFC 5424 §3's "transport sender" and "transport receiver".

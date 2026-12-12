@@ -194,5 +194,7 @@ Priority: 16
   Default: one identifier per request. Slower, and certain.
 - Q6 — **Where are the decoders?** Options were a decoder in the receiver or in the core, or in each module.
   Answer: in each module, given by the maintainer on 11 December 2026 and recorded in ADR 0042: "C'est évidemment un module Y A RIEN de spécifique dans le cœur". The syslog header and NetFlow version 9 are decoded by these modules' scripts; NetFlow templates are kept in the collection's `state` (SPEC-stream-collections Q3).
-- Q7 — **Keeping periods and cadences.** Default: `keep_for: 7d` for every event dataset here; `messages` drained every 10 s, `flow_records` every 60 s, `capture` every 5 min; `stale_after: 1h` on the two main streams. Proposed ports 5514 (syslog) and 2055 (NetFlow), both unprivileged; the user confirms or changes them (ADR 0042). Proposals of this spec.
-- Q8 — **Names.** Default: the dataset and field names of scopes 2 to 4. They are these modules' own names (ADR 0030); none is proposed as a shared name (O25). `observation_domain` is RFC 7011's term for what RFC 3954 calls the Source ID; the Field Type numbers are RFC 3954 §8's.
+- Q7 — **Keeping periods and cadences.**
+  Default: `keep_for: 7d` for every event dataset here; `messages` drained every 10 s, `flow_records` every 60 s, `capture` every 5 min; `stale_after: 1h` on the two main streams. Proposed ports 5514 (syslog) and 2055 (NetFlow), both unprivileged; the user confirms or changes them (ADR 0042). Proposals of this spec.
+- Q8 — **Names.**
+  Default: the dataset and field names of scopes 2 to 4. They are these modules' own names (ADR 0030); none is proposed as a shared name (O25). `observation_domain` is RFC 7011's term for what RFC 3954 calls the Source ID; the Field Type numbers are RFC 3954 §8's.

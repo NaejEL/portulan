@@ -152,4 +152,5 @@ Priority: 17
   Default: a `listen` collection with no `interval` is drained every 10 s, not every 15 min, and at most 20 batches per run. The receiver's buffer (50 000 records) then absorbs about 5 000 records per second between two drains.
 - Q6 — **A source of a module that listens but whose target is read by no executor.** A syslog-only module has no `http` or `base` collection.
   Default: its source uses the receiver's launcher alone; activation needs no credential and no fingerprint. SPEC-policy-generation-and-enrolment's target kinds gain nothing: the target is an HTTP appliance or an executor target as before, and a module whose collections are all `listen` suits both.
-- Q7 — **Vocabulary.** Default: no change to `docs/glossary.md`. "Gap", "cursor", "keeping period" and "listening setting" are listed in `docs/collection-and-storage.md` as Portulan terms proposed under ADR 0010.
+- Q7 — **Vocabulary.**
+  Default: no change to `docs/glossary.md`. "Gap", "cursor", "keeping period" and "listening setting" are listed in `docs/collection-and-storage.md` as Portulan terms proposed under ADR 0010.
