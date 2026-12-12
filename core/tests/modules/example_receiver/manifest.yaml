@@ -1,5 +1,5 @@
 # A fictional appliance that pushes messages to the host, written to show a module that
-# listens. No such product exists and every value below is invented. It has four
+# listens. No such product exists and every value below is invented. It has three
 # collections that listen and one that is pulled. Every one of them is served by the script:
 #
 #   log_lines         lines of the invented form "<level> <text>", read into events;
