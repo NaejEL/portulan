@@ -98,24 +98,30 @@ trap 'restore_cache; remove_fixture_volumes; sc_cleanup_stages' EXIT
 ac1() {
   local json
   json="$(sc_run_container none "$REPO" metadata | grep '^{')" || return 1
-  # Two workspace members: portulan-core with a lib target (later specs add other target
+  # Three workspace members: portulan-core with a lib target (later specs add other target
   # kinds) and exactly serde, serde_json, rquickjs and yaml-rust2 as direct dependencies,
-  # and portulan-executor-http with a bin target and exactly ring and rustls as direct
-  # dependencies (SPEC-http-executor AC3).
+  # portulan-executor-http with a bin target and exactly ring and rustls as direct
+  # dependencies (SPEC-http-executor AC3), and portulan-executor-stream with a bin target
+  # and no dependency at all (SPEC-stream-receiver AC2).
   python3 -I -c '
 import json, sys
 pk = {p["name"]: p for p in json.loads(sys.stdin.read())["packages"]}
-ok = sorted(pk) == ["portulan-core", "portulan-executor-http"]
+ok = sorted(pk) == ["portulan-core", "portulan-executor-http", "portulan-executor-stream"]
 empty = {"targets": [], "dependencies": []}
 core = pk.get("portulan-core", empty)
 http = pk.get("portulan-executor-http", empty)
+stream = pk.get("portulan-executor-stream", empty)
 ok = ok and any("lib" in t["kind"] for t in core["targets"])
 ok = ok and any("bin" in t["kind"] for t in http["targets"])
 ok = ok and http.get("manifest_path", "").endswith("executors/http/Cargo.toml")
+ok = ok and any("bin" in t["kind"] for t in stream["targets"])
+ok = ok and stream.get("manifest_path", "").endswith("executors/stream/Cargo.toml")
 deps = sorted(d["name"] for d in core["dependencies"])
 hdeps = sorted(d["name"] for d in http["dependencies"] if d["kind"] is None)
-print("direct dependencies:", deps, hdeps)
+sdeps = sorted(d["name"] for d in stream["dependencies"])
+print("direct dependencies:", deps, hdeps, sdeps)
 ok = ok and deps == ["rquickjs", "serde", "serde_json", "yaml-rust2"] and hdeps == ["ring", "rustls"]
+ok = ok and sdeps == []
 sys.exit(0 if ok else 1)
 ' <<<"$json"
 }
@@ -124,10 +130,11 @@ ac2() {
   git ls-files --error-unmatch Cargo.lock >/dev/null || return 1
   grep -q '^name = "portulan-core"' Cargo.lock || return 1
   grep -q '^name = "portulan-executor-http"' Cargo.lock || return 1
-  # Every package other than the two workspace members has a crates.io source and a checksum.
+  grep -q '^name = "portulan-executor-stream"' Cargo.lock || return 1
+  # Every package other than the three workspace members has a crates.io source and a checksum.
   awk '
     function flush() {
-      if (name != "" && name != "portulan-core" && name != "portulan-executor-http" && (!src || !sum)) {
+      if (name != "" && name != "portulan-core" && name != "portulan-executor-http" && name != "portulan-executor-stream" && (!src || !sum)) {
         print "lock entry not from crates.io with a checksum: " name; bad = 1
       }
     }
@@ -671,7 +678,7 @@ add_member() {
     printf 'rust-version.workspace = true\nlicense.workspace = true\npublish.workspace = true\n'
     printf '%s\n' "$1"; } >"$OV/extra/Cargo.toml"
   printf '%s\n' "$2" >"$OV/extra/src/lib.rs"
-  sed -i 's|^members = \["core", "executors/http"\]|members = ["core", "executors/http", "extra"]|' "$OV/Cargo.toml"
+  sed -i 's|^members = \["core", "executors/http", "executors/stream"\]|members = ["core", "executors/http", "executors/stream", "extra"]|' "$OV/Cargo.toml"
   printf '\n[[package]]\nname = "portulan-extra"\nversion = "0.0.0"\n' >>"$OV/Cargo.lock"
   grep -q '"extra"' "$OV/Cargo.toml"
 }
@@ -1166,7 +1173,7 @@ check() {
 
 sc_need_docker
 sc_require_cache
-check AC1  "workspace shape: portulan-core (lib; serde, serde_json, rquickjs, yaml-rust2) and portulan-executor-http (bin; ring, rustls) only" ac1
+check AC1  "workspace shape: portulan-core (lib; serde, serde_json, rquickjs, yaml-rust2) portulan-executor-http (bin; ring, rustls) and portulan-executor-stream (bin; no dependency) only" ac1
 check AC2  "Cargo.lock committed, every other package from crates.io with a checksum" ac2
 check AC3  "lockfile enforced, Cargo.lock unchanged" ac3
 check AC4  "nothing vendored in git" ac4

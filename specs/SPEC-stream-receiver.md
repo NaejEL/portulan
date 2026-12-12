@@ -1,5 +1,5 @@
 # SPEC — Stream receiver: an executor next to the core that listens for pushed messages and hands them, undecoded, to modules (ADR 0041, ADR 0042)
-Status: PROPOSED
+Status: DELIVERED
 Blocking questions: none
 Files scope: Cargo.toml, Cargo.lock, executors/stream/**, docs/protocol/executor-streams.md, tools/supply-chain/check-all.sh, tools/supply-chain/check-all-checks.sh, docs/supply-chain.md, README.md
 Depends on: SPEC-shell-executor, SPEC-http-executor
@@ -111,10 +111,19 @@ Priority: 14
   Answer: (a), given by the maintainer on 11 December 2026 and recorded in ADR 0042: "Tu me fais peur à proposer le cœur !!!! C'est évidemment un module Y A RIEN de spécifique dans le cœur". The listener runs outside the core, in a separate process with its own policy and no access to the vault or the database. His answer also moves everything specific to a protocol out of this executor: it decodes nothing and hands raw messages to the module (scopes 5 and 6, AC3).
 - Q2 — **The word `streams`.** ADR 0025 lists `streams` as a capability, and ADR 0041 names it for this listener. SPEC-http-executor's executor already declares `streams` for its bounded read of an event stream (its scope 7a, ADR 0040). Options: (a) both executors declare `streams`, and what each can do is told by the step kinds its policy accepts (`listen` here, `http_request` with `stream` there); (b) a second word for one of them, which ADR 0025's list does not hold.
   Default: (a). It changes nothing in SPEC-http-executor, SPEC-module-runtime or SPEC-collection-scheduling-and-storage as they stand. A `listen` collection is never sent to the http executor and a `stream` read never to this one, because a collection goes to the launcher of its request kind (SPEC-stream-ingestion-and-event-storage scope 4), not to whichever executor declares the word.
+  Answer: (a). It changes nothing in SPEC-http-executor, SPEC-module-runtime or SPEC-collection-scheduling-and-storage as they stand. A `listen` collection is never sent to the http executor and a `stream` read never to this one, because a collection goes to the launcher of its request kind (SPEC-stream-ingestion-and-event-storage scope 4), not to whichever executor declares the word. (default applied automatically)
 - Q3 — **JSON and Base64.** Options: (a) in-crate; (b) a workspace crate shared with the http executor; (c) registry crates.
   Default: (a). (b) would change `executors/http/**`, outside this spec's files; (c) adds registry packages to a process that needs none.
+  Answer: (a). (b) would change `executors/http/**`, outside this spec's files; (c) adds registry packages to a process that needs none. (default applied automatically)
 - Q4 — **How messages reach the core.** ADR 0036 gives every request exactly one answer. Options: (a) the core asks, by `collect`, and the receiver answers with what it buffered since the acknowledged sequence number; (b) a new unsolicited message type, by a change to ADR 0036.
   Default: (a). It keeps ADR 0017 and ADR 0036 unchanged. Messages wait at most one drain interval.
-- Q5 — **Limit values.** Default: those of scope 8. They are proposals sized for a home or small-office firewall; none is measured on Portulan.
-- Q6 — **Framing words.** The receiver must cut a TCP byte stream into messages without knowing the protocol. Default: the four words of scope 5, which a module's manifest chooses. `lines_or_octet_counted` exists because a sender may use either on the same port; it is still a rule about bytes, not about a protocol.
-- Q7 — **Vocabulary.** Default: no change to `docs/glossary.md`. `epoch`, `listener`, `buffer`, the framing words and the counter names are listed in `docs/protocol/executor-streams.md` as Portulan terms proposed under ADR 0010; "sender" and "receiver" are RFC 5424 §3's "transport sender" and "transport receiver".
+  Answer: (a). It keeps ADR 0017 and ADR 0036 unchanged. Messages wait at most one drain interval. (default applied automatically)
+- Q5 — **Limit values.**
+  Default: those of scope 8. They are proposals sized for a home or small-office firewall; none is measured on Portulan.
+  Answer: those of scope 8. They are proposals sized for a home or small-office firewall; none is measured on Portulan. (default applied automatically)
+- Q6 — **Framing words.** The receiver must cut a TCP byte stream into messages without knowing the protocol.
+  Default: the four words of scope 5, which a module's manifest chooses. `lines_or_octet_counted` exists because a sender may use either on the same port; it is still a rule about bytes, not about a protocol.
+  Answer: the four words of scope 5, which a module's manifest chooses. `lines_or_octet_counted` exists because a sender may use either on the same port; it is still a rule about bytes, not about a protocol. (default applied automatically)
+- Q7 — **Vocabulary.**
+  Default: no change to `docs/glossary.md`. `epoch`, `listener`, `buffer`, the framing words and the counter names are listed in `docs/protocol/executor-streams.md` as Portulan terms proposed under ADR 0010; "sender" and "receiver" are RFC 5424 §3's "transport sender" and "transport receiver".
+  Answer: no change to `docs/glossary.md`. `epoch`, `listener`, `buffer`, the framing words and the counter names are listed in `docs/protocol/executor-streams.md` as Portulan terms proposed under ADR 0010; "sender" and "receiver" are RFC 5424 §3's "transport sender" and "transport receiver". (default applied automatically)

@@ -1,0 +1,18 @@
+[package]
+name = "portulan-executor-stream"
+description = "Portulan stream receiver: an executor next to the core that listens for pushed messages and hands them over undecoded"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "portulan-executor-stream"
+path = "src/main.rs"
+
+# No registry dependency: sockets, threads and time come from the standard library; the
+# strict JSON reader and writer, SHA-256 and Base64 are in the crate (SPEC-stream-receiver Q3).
+
+[lints]
+workspace = true
