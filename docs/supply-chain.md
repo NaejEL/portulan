@@ -20,7 +20,7 @@ All commands are run from the repository root.
 
 | Item | Location |
 |---|---|
-| Workspace | `Cargo.toml` (root), one crate in `core/` (`portulan-core`), `Cargo.lock` committed |
+| Workspace | `Cargo.toml` (root), two crates, `core/` (`portulan-core`) and `executors/http/` (`portulan-executor-http`, the `http` executor), `Cargo.lock` committed |
 | Toolchain pin | `rust-toolchain.toml` (exact version) and the image digest in `tools/supply-chain/Dockerfile` |
 | Audit policy | `deny.toml` (advisories, licences, sources) |
 | Scripts, Dockerfile, fixtures | `tools/supply-chain/` |

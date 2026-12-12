@@ -1,0 +1,22 @@
+[package]
+name = "portulan-executor-http"
+description = "Portulan http executor: HTTP API collections next to the core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "portulan-executor-http"
+path = "src/main.rs"
+
+[dependencies]
+# TLS client with a custom certificate verifier (pin) and the ring provider only:
+# no aws-lc-rs, no webpki-roots (ADR 0038 amended: roots come from a file).
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# SHA-256 for the policy digest and the certificate pin.
+ring = "0.17"
+
+[lints]
+workspace = true
