@@ -153,7 +153,7 @@ The specification `specs/SPEC-core-model-and-collector-output.md` amends the che
 - `CORE-AC1`: the core knows no service (ADR 0002, ADR 0030). `grep -rniwE` over `core/src` and `core/migrations` (each when it exists) fails, and prints each match, when it finds a product or protocol name. The list of names lives in `check-all-checks.sh` only, never in the core. Adding a product to the list needs no decision; removing one does.
 - `CORE-AC1-G`: the guard's own test. It copies `core/src` to a scratch directory, adds a file that contains a listed name, and asserts that the guard fails there and names the file.
 
-Three checks need a committed state and are meaningful only after the work is committed: AC2 (`Cargo.lock` is tracked by git), AC5 (on a fresh `git clone` of HEAD, `fetch.sh` leaves `git status --porcelain` empty; the check reuses the image already built) and SC-AC37 (it fails before the commit only because `Cargo.lock` differs from HEAD). Before the commit, all three report FAIL.
+Two checks need a committed state and are meaningful only after the work is committed: AC2 (`Cargo.lock` is tracked by git) and AC5 (on a fresh `git clone` of HEAD, `fetch.sh` leaves `git status --porcelain` empty; the check reuses the image already built). Before the commit, both report FAIL. SC-AC37 does not depend on a commit: it compares `Cargo.lock` before and after `lock.sh`.
 
 ## unsafe: deny by default, allow case by case
 
