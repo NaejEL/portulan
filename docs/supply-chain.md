@@ -77,6 +77,15 @@ Direct dependencies of `portulan-core`:
 | `rquickjs` 0.15 (`default-features = false`, so no feature is enabled) | The bounded JavaScript engine that runs module scripts (ADR 0030). It exposes the memory limit, the stack limit and the interrupt handler through safe functions, so the runtime needs no `unsafe`. | MIT |
 | `yaml-rust2` 0.13 | Reads YAML manifests through its event interface, so that anchors, aliases, tags, merge keys, duplicate keys and several documents can be refused (ADR 0031). | MIT OR Apache-2.0 |
 | `postgres` 0.19 (resolved to 0.19.15) | The synchronous PostgreSQL client of the store (ADR 0013). It is built on `tokio-postgres`; the core uses standard-library threads and exposes no async runtime. Only Unix-socket and plain loopback connections are tested; TLS to a remote server waits for its own decision. The maintainer accepted it with the 70 packages listed below on 12 December 2026. | MIT OR Apache-2.0 |
+| `argon2` 0.6 (resolved to 0.6.0, default features) | Argon2id password hashing for the login (ADR 0029, Q4 of SPEC-login-and-local-accounts, RFC 9106). Adds `argon2`, `blake2`, `password-hash`, `phc` and `base64ct`: 5 packages. | MIT OR Apache-2.0 |
+| `getrandom` 0.4 | The operating system's CSPRNG, for session tokens and the setup token (Q3). Already in `Cargo.lock` through `postgres` and `argon2`: 0 packages added. | MIT OR Apache-2.0 |
+| `sha2` 0.11 | SHA-256 of a session token, so the store keeps only a hash of it. Already in `Cargo.lock` through `postgres`: 0 packages added. | MIT OR Apache-2.0 |
+| `hyper` 1 (resolved to 1.13.1, features `server` and `http1`) | The HTTP/1.1 server of the core (ADR 0013, Q1 of SPEC-login-and-local-accounts: "hyper sur tokio"). Adds `hyper`, `http`, `http-body`, `httparse`, `httpdate`, `atomic-waker`: 6 packages (`bytes`, `itoa`, `smallvec`, `pin-project-lite`, `futures-core` and `tokio` were present). | MIT |
+| `hyper-util` 0.1 (feature `tokio`) | `TokioIo` and `TokioTimer`, which run hyper on tokio. Adds `hyper-util`: 1 package. | MIT |
+| `http-body-util` 0.1 | Reads a request body with a size cap (`Limited`) and builds a response body (`Full`). Adds `http-body-util`: 1 package. | MIT |
+| `tokio` 1 (features `rt-multi-thread` and `net`) | The runtime the server runs on. Already in `Cargo.lock` through `postgres`: 0 packages added. The core's synchronous PostgreSQL clients run on `spawn_blocking` threads. | MIT |
+
+The login adds 13 registry packages to `Cargo.lock`, measured as a diff against the base commit (ceiling of Q17: 40): `argon2`, `atomic-waker`, `base64ct`, `blake2`, `http`, `http-body`, `http-body-util`, `httparse`, `httpdate`, `hyper`, `hyper-util`, `password-hash` and `phc`. Each comes from crates.io and has its checksum. `deny.toml` is unchanged. The licence expressions are read from the vendored `Cargo.toml` of each crate; the transitive ones are `MIT`, `MIT OR Apache-2.0` or `Apache-2.0 OR MIT`.
 
 No `[dev-dependencies]` and no `[build-dependencies]` are added: the storage tests use `postgres` itself.
 
