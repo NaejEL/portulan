@@ -1,0 +1,10 @@
+{
+  "about": { "collection": "disks_list", "synthesised": true, "source": "docs/drafts/collectors-v1.md section 3, [PVE-API] GET /nodes/{node}/disks/list: UNVERIFIED on a live device, values invented" },
+  "json": {
+    "data": [
+      { "devpath": "/dev/sda", "model": "Example SSD 500", "serial": "EX0001", "size": 500107862016, "health": "PASSED", "wearout": 98, "type": "ssd" },
+      { "devpath": "/dev/sdb", "model": "Example HDD 4000", "serial": "EX0002", "size": 4000787030016, "health": "FAILED", "wearout": "N/A", "type": "hdd" },
+      { "devpath": "/dev/sdc", "model": "Example HDD 2000", "serial": "EX0003", "size": 2000398934016, "health": "UNKNOWN", "wearout": "N/A", "type": "hdd" }
+    ]
+  }
+}

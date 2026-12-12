@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "system_resources", "synthesised": true, "source": "docs/drafts/collectors-v1.md section 2, [OPN-SYS] master: the firewall writes N/A when it cannot compute used; values invented" },
+  "json": { "memory": { "total": 4294967296, "total_frmt": "4.0G", "used": "N/A" } }
+}

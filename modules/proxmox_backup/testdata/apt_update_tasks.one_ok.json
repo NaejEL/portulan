@@ -1,0 +1,9 @@
+{
+  "about": { "collection": "apt_update_tasks", "synthesised": true, "source": "docs/drafts/collectors-v1-targets.md section 2, [PBS-API] GET /nodes/{node}/tasks?typefilter=aptupdate: the newest successful task ended at 1765100000; UNVERIFIED on a live device, values invented" },
+  "json": {
+    "data": [
+      { "upid": "UPID-example-2", "worker_type": "aptupdate", "user": "root@pam", "starttime": 1765099990, "endtime": 1765100000, "status": "OK" },
+      { "upid": "UPID-example-1", "worker_type": "aptupdate", "user": "root@pam", "starttime": 1764000000, "endtime": 1764000006, "status": "OK" }
+    ]
+  }
+}

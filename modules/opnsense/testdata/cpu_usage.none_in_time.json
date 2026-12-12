@@ -1,0 +1,5 @@
+{
+  "about": { "collection": "cpu_usage", "synthesised": true, "source": "shape verified on a live firewall (OPNsense 26.7, 9 October 2026); the second event did not arrive in time" },
+  "items": [],
+  "sample": { "events": 0, "discarded": 1, "ended_by": "duration" }
+}

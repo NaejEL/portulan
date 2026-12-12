@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "system_information", "synthesised": true, "source": "docs/drafts/collectors-v1-targets.md section 5, [OPN-SYS]: a first versions entry that the rule does not match; invented" },
+  "json": { "name": "fw-1", "versions": [ "Some Other Product build 7" ], "updates": "" }
+}

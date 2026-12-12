@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "identity", "synthesised": true, "source": "docs/drafts/collectors-v1-targets.md section 2, [PBS-API] GET /nodes/{node}/identity: UNVERIFIED on a live device, value invented" },
+  "json": { "data": { "pbs-instance-id": "7f3c9a1e5b2d4c6f8a0b1c2d3e4f5a6b" } }
+}

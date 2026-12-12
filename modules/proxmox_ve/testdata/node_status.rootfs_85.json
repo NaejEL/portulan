@@ -1,0 +1,12 @@
+{
+  "about": { "collection": "node_status", "synthesised": true, "source": "docs/drafts/collectors-v1.md section 3, [PVE-API] GET /nodes/{node}/status: the root file system is 85 per cent full; UNVERIFIED on a live device, values invented" },
+  "json": {
+    "data": {
+      "cpu": 0.25,
+      "memory": { "total": 34359738368, "used": 10737418240, "free": 23622320128, "available": 21474836480 },
+      "rootfs": { "total": 107374182400, "used": 91268055040, "avail": 16106127360 },
+      "uptime": 84250,
+      "loadavg": [ "1.50", "1.25", "1.00" ]
+    }
+  }
+}

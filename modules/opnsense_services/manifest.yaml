@@ -1,0 +1,38 @@
+# The services of an OPNsense firewall, read over its HTTP API. A second module, because the
+# privilege it needs (Status: Services) is an option with a warning: the same privilege
+# can also start and stop services. Every request is a GET.
+manifest_version: 1
+name: opnsense_services
+version: "0.1.0"
+description: "The services of an OPNsense firewall and whether each one runs, read over the HTTP API with a key that holds the privilege Status: Services. WARNING: this privilege can also start and stop services on the firewall. The module sends GET requests only and never calls a start, stop or restart path."
+script: script.js
+coverage:
+  equipment: module_in_read
+  service: module_in_read
+touches:
+  http:
+    - method: GET
+      path: /api/core/service/search
+  credentials:
+    - kind: api_key
+      read_only: true
+      header:
+        name: Authorization
+        prefix: "Basic "
+        form: basic
+collections:
+  - name: services
+    capability: http
+    request:
+      http:
+        method: GET
+        path: /api/core/service/search
+    extract: whole
+    decode: json
+    interval: 5min
+    returns:
+      states:
+        - name: service.run_state
+          type: word
+          words: [running, stopped]
+      links: [runs_on]

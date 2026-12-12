@@ -1,0 +1,9 @@
+{
+  "about": { "collection": "disks", "synthesised": true, "source": "docs/drafts/collectors-v1-targets.md section 2, [PBS-API] GET /nodes/{node}/disks/list: UNVERIFIED on a live device, values invented" },
+  "json": {
+    "data": [
+      { "devpath": "/dev/sda", "model": "Example SSD 500", "serial": "EX1001", "size": 500107862016, "status": "passed", "wearout": 97, "disk-type": "ssd" },
+      { "devpath": "/dev/sdb", "model": "Example HDD 4000", "serial": "EX1002", "size": 4000787030016, "status": "failed", "wearout": "N/A", "disk-type": "hdd" }
+    ]
+  }
+}
