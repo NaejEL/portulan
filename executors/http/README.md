@@ -135,7 +135,7 @@ Direct dependencies of this crate (there is no `[dev-dependencies]` entry), with
 | `rustls` | 0.23.49 | `Apache-2.0 OR ISC OR MIT` | The TLS client, with a custom certificate verifier for the pin mode (`default-features = false`, features `ring`, `std`, `tls12`: no `aws-lc-rs`, no bundled roots). |
 | `ring` | 0.17.14 | `Apache-2.0 AND ISC` | SHA-256 for the policy digest and the certificate pin; it is also the crypto provider of `rustls`. |
 
-`Cargo.lock` holds 36 registry packages in total (the output of `grep -c '^source = "registry+' Cargo.lock`), the dependencies of `portulan-core` included.
+`Cargo.lock` holds 52 registry packages in total (the output of `grep -c '^source = "registry+' Cargo.lock`), the dependencies of `portulan-core` included.
 
 Root set (`public_roots`, SPEC risk "Root set"): the PEM root file is parsed and the chain and host name are validated with packages that `rustls` already depends on, so `public_roots` adds no package of its own. Read from `Cargo.lock`, these are `rustls-webpki` 0.103.17 (chain, validity dates and host name; depends on `ring`, `rustls-pki-types`, `untrusted`), `rustls-pki-types` 1.16.0 (PEM and DER types; depends on `zeroize`), and, for `rustls-webpki`, `untrusted` 0.9.0 and `zeroize` 1.9.2. All come from crates.io with a checksum. `rustls` also pulls in `once_cell` 1.21.4 and `subtle` 2.6.1; `ring` pulls in `cc`, `cfg-if`, `getrandom`, `libc` and the `windows-*` target crates. No root data enters `Cargo.lock`.
 

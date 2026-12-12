@@ -458,7 +458,11 @@ fn collect(policy: &Policy, body: &Value, id: &str, e: &mut Entry) -> Reply {
         let Some(tn) = body
             .get("target")
             .and_then(Value::as_str)
-            .filter(|t| name_ok(t, 64))
+            .filter(|t| {
+                (1..=64).contains(&t.len())
+                    && t.bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+            })
         else {
             return refused("protocol.malformed", re, e);
         };
