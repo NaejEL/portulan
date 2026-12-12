@@ -231,10 +231,12 @@ fn not_provided_rules() {
     ok::<Entity>(&unnamed(r#""name""#, ""));
     ok::<Entity>(&named("", ""));
     ok::<Entity>(&named(r#""measures.sensor.voltage","states.smart.other""#, measure));
+    ok::<Entity>(&named(r#""records.pair_sample""#, ""));
     // (a) present and listed.
     bad::<Entity>(&named(r#""name""#, ""));
     bad::<Entity>(&named(r#""measures.temperature""#, measure));
     bad::<Entity>(&named(r#""states.smart.overall""#, state));
+    bad::<Entity>(&named(r#""records.pair_sample""#, r#","records":[{"dataset":"pair_sample","fields":{"a":{"type":"boolean","value":true}}}]"#));
     // (b) not a providable path.
     bad::<Entity>(&named(r#""coverage""#, ""));
     bad::<Entity>(&named(r#""identifiers""#, ""));

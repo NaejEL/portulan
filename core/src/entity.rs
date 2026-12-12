@@ -244,6 +244,10 @@ impl TryFrom<RawEntity> for Entity {
                 entity.measures.iter().any(|m| m.name.as_str() == measure)
             } else if let Some(state) = path.strip_prefix("states.") {
                 state_names.iter().any(|n| n.as_str() == state)
+            } else if let Some(dataset) = path.strip_prefix("records.") {
+                // A dataset whose records could not be collected (ADR 0028): listed
+                // only when the entity carries no record of that dataset.
+                entity.records.iter().any(|r| r.dataset.as_str() == dataset)
             } else {
                 return Err(format!("not_provided: `{path}` is not a providable path"));
             };
