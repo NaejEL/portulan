@@ -1,0 +1,15 @@
+{
+  "about": {
+    "collection": "system",
+    "synthesised": true,
+    "source": "Invented for this example: the fictional appliance does not exist."
+  },
+  "json": {
+    "hostname": "unit01.example",
+    "serial": "SN-0001",
+    "load": 0.42,
+    "power": 1,
+    "version": "2.1.0",
+    "latest": "2.2.0"
+  }
+}

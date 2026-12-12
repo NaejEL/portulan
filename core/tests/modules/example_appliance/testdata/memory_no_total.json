@@ -1,0 +1,11 @@
+{
+  "about": {
+    "collection": "memory",
+    "synthesised": true,
+    "source": "Invented for this example: the memory answer without the total."
+  },
+  "json": {
+    "node": "unit01",
+    "available": 2147483648
+  }
+}

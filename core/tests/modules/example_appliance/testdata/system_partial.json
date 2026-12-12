@@ -1,0 +1,13 @@
+{
+  "about": {
+    "collection": "system",
+    "synthesised": true,
+    "source": "Invented for this example: the same answer with the load and the latest version missing."
+  },
+  "json": {
+    "hostname": "unit01.example",
+    "serial": "SN-0001",
+    "power": 0,
+    "version": "2.1.0"
+  }
+}

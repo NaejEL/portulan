@@ -1,0 +1,11 @@
+{
+  "manifest_version": 1,
+  "name": "coverage_invalid",
+  "version": "1",
+  "description": "A fictional module that the loader refuses: its coverage degree does not exist.",
+  "coverage": { "equipment": "nope" },
+  "touches": { "files_read": ["/etc/example"] },
+  "collections": [
+    { "name": "only", "capability": "base", "request": { "read_file": "/etc/example" }, "decode": "text", "request_only": true }
+  ]
+}
