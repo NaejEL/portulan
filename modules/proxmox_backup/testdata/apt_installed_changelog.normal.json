@@ -1,0 +1,9 @@
+{
+  "about": { "collection": "apt_installed_changelog", "synthesised": true, "source": "docs/drafts/collectors-v1-targets.md section 2, [PBS-API] GET /nodes/{node}/apt/installed-changelog: entries with version and date; the date form is UNVERIFIED on a live device, values invented" },
+  "json": {
+    "data": [
+      { "version": "3.2.7-1", "date": "Tue, 02 Dec 2025 10:00:00 +0000", "urgency": "medium" },
+      { "version": "3.2.5-1", "date": "Tue, 04 Nov 2025 09:00:00 +0000", "urgency": "medium" }
+    ]
+  }
+}

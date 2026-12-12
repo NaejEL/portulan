@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "apt_update_tasks", "synthesised": true, "source": "docs/drafts/collectors-v1.md section 3, [PVE-API] GET /nodes/{node}/tasks?typefilter=aptupdate: no task is listed; UNVERIFIED on a live device" },
+  "json": { "data": [] }
+}

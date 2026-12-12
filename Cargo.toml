@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["core", "executors/http"]
+members = ["core", "executors/http", "executors/stream"]
 # The test fixtures under tools/ are separate projects: never workspace members.
 exclude = ["tools"]
 

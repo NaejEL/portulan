@@ -1,0 +1,9 @@
+{
+  "about": { "collection": "storage_config", "synthesised": true, "source": "docs/drafts/collectors-v1.md section 3, [PVE-API] GET /storage: a storage of type pbs; UNVERIFIED on a live device, values invented" },
+  "json": {
+    "data": [
+      { "storage": "local", "type": "dir", "path": "/var/lib/vz", "content": "iso,vztmpl,backup" },
+      { "storage": "pbs-store", "type": "pbs", "server": "pbs-1.example.org", "datastore": "store1", "namespace": "prod", "fingerprint": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99", "username": "backup@pbs", "content": "backup" }
+    ]
+  }
+}

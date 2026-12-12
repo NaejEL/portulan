@@ -466,6 +466,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "portulan-executor-stream"
+version = "0.0.0"
+
+[[package]]
 name = "postgres"
 version = "0.19.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"

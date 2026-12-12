@@ -111,5 +111,7 @@ Priority: 15
   Default: (a). It asks nothing of the receiver and nothing protocol-shaped of the core. With (c), a NetFlow version 9 exporter that sends its templates every ten minutes would be read for a few seconds in every ten minutes.
 - Q4 — **Value types.** A port number or a counter in a record is a `quantity` with unit `1`; an address is `text` (untrusted, wrapped). No `integer` or `address` type is added.
   Default: as stated. Adding a value type is a contract change (SPEC-core-model-and-collector-output Q25).
-- Q5 — **Bounds.** Default: `keep_for` from `1h` to `400d`; `state` at most 256 KiB; `proposed_port` from 1024 to 65535. Proposals of this spec.
-- Q6 — **Vocabulary.** Default: no change to `docs/glossary.md`; "listen", "pushed stream" (ADR 0004's words), "event" and "state" are listed in `docs/modules.md` as proposed.
+- Q5 — **Bounds.**
+  Default: `keep_for` from `1h` to `400d`; `state` at most 256 KiB; `proposed_port` from 1024 to 65535. Proposals of this spec.
+- Q6 — **Vocabulary.**
+  Default: no change to `docs/glossary.md`; "listen", "pushed stream" (ADR 0004's words), "event" and "state" are listed in `docs/modules.md` as proposed.

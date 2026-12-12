@@ -1,0 +1,10 @@
+{
+  "about": { "collection": "groups_root", "synthesised": true, "source": "docs/drafts/collectors-v1-targets.md section 2, [PBS-API] GET /admin/datastore/{store}/groups: UNVERIFIED on a live device, values invented" },
+  "json": {
+    "data": [
+      { "backup-type": "vm", "backup-id": "100", "last-backup": 1795000000, "backup-count": 3, "owner": "backup@pbs" },
+      { "backup-type": "ct", "backup-id": "101", "last-backup": 1795100000, "backup-count": 2, "owner": "backup@pbs" },
+      { "backup-type": "host", "backup-id": "nas-1", "last-backup": 1795200000, "backup-count": 1, "owner": "backup@pbs" }
+    ]
+  }
+}
