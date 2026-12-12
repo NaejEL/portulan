@@ -82,6 +82,8 @@ export function useSeries(keys: SeriesKey[], rangeSeconds: number): SeriesResult
   }, [sig]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  // After the stream comes back, the samples sent during the gap were lost: query the series again.
+  useEffect(() => store.onResync(retry), [retry]);
   // Until the effect has run for a new signature, show loading rather than stale data of another one.
   if (state.sig !== sig) return { status: 'loading', error: null, data: [], retry };
   return { status: state.status, error: state.error, data: state.data, retry };

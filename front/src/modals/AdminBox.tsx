@@ -18,6 +18,12 @@ export function AdminBox({ admin, name, onSet, onClear }: {
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  // A refused or failed write keeps the form open and says why, instead of failing silently.
+  const run = (p: void | Promise<void>) => {
+    setErr(null);
+    Promise.resolve(p).then(() => setEditing(false), (e: unknown) => setErr(e instanceof Error ? e.message : 'The address could not be saved.'));
+  };
   const url = admin.effective;
   const origin = admin.origin === 'declared' ? 'declared by you' : admin.origin === 'discovered' ? 'discovered by a module' : undefined;
   const ok = isHttpUrl(draft.trim());
@@ -34,7 +40,7 @@ export function AdminBox({ admin, name, onSet, onClear }: {
           {url && !linkable && <span className="muted small">This address is not an http or https address, so it is shown as text and not linked.</span>}
         </div>
         <div className="admin-actions">
-          {!editing && <Button variant="default" size="sm" leftSection={<IconPencil size={14} />} onClick={() => { setDraft(admin.declared ?? 'https://'); setEditing(true); }}>
+          {!editing && <Button variant="default" size="sm" leftSection={<IconPencil size={14} />} onClick={() => { setDraft(admin.declared ?? 'https://'); setErr(null); setEditing(true); }}>
             {admin.declared ? 'Edit address' : 'Declare address'}</Button>}
           {linkable && !editing && (
             <Button component="a" href={url} target="_blank" rel="noopener noreferrer" rightSection={<IconExternalLink size={15} />}
@@ -43,15 +49,16 @@ export function AdminBox({ admin, name, onSet, onClear }: {
         </div>
       </div>
       {editing && (
-        <form className="admin-form" onSubmit={(e) => { e.preventDefault(); if (!ok) return; void Promise.resolve(onSet(draft.trim())).then(() => setEditing(false)); }}>
+        <form className="admin-form" onSubmit={(e) => { e.preventDefault(); if (!ok) return; run(onSet(draft.trim())); }}>
           <TextInput label="Admin page address" description="Declared wins over what a module discovers." value={draft}
             onChange={(e) => setDraft(e.currentTarget.value)} error={draft.trim() && !ok ? 'Only an http:// or https:// address is accepted.' : undefined}
             className="grow" data-autofocus autoFocus />
           <div className="admin-form-btns">
             <Button type="submit" size="sm" disabled={!ok}>Save</Button>
             <Button variant="default" size="sm" onClick={() => setEditing(false)}>Cancel</Button>
-            {admin.declared && <Button variant="subtle" size="sm" onClick={() => { void Promise.resolve(onClear()).then(() => setEditing(false)); }}>{admin.discovered ? 'Back to discovered' : 'Remove'}</Button>}
+            {admin.declared && <Button variant="subtle" size="sm" onClick={() => run(onClear())}>{admin.discovered ? 'Back to discovered' : 'Remove'}</Button>}
           </div>
+          {err && <p className="lv-alert-txt small" role="alert">{err}</p>}
         </form>
       )}
     </div>

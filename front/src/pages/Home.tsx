@@ -22,6 +22,9 @@ function AddTileModal({ opened, onClose, sections, onAdd }: {
   const [sec, setSec] = useState(sections[0]?.id ?? '');
   const [host, setHost] = useState(equipment[0]?.id ?? '');
   useEffect(() => { if (!sections.some((s) => s.id === sec)) setSec(sections[0]?.id ?? ''); }, [sections, sec]);
+  // Home can mount before the data arrives: pick the first equipment once the list is known.
+  const firstEq = equipment[0]?.id ?? '';
+  useEffect(() => { if (!equipment.some((e) => e.id === host)) setHost(firstEq); }, [equipment, host, firstEq]);
   const groups = ['Observe', 'Know'] as const;
   return (
     <Modal opened={opened} onClose={onClose} size={720} centered title={<div className="mtitle"><span className="kicker">Home · edit</span><span className="mtitle-main">Add a tile</span></div>}

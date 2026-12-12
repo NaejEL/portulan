@@ -91,11 +91,18 @@ export function RunTag({ v }: { v: EntityView }) {
 /** ADR 0020: the user declares whether a service must run. A stopped service is then an alert, otherwise information. */
 export function MustRunSwitch({ id, label, on, withHint = true }: { id: string; label: string; on: boolean; withHint?: boolean }) {
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   return (
     <span className="mustrun">
       <Switch checked={on} disabled={busy} aria-label={`${label} must run`} label={on ? 'yes' : 'no'}
-        onChange={(e) => { const v = e.currentTarget.checked; setBusy(true); void store.setMustRun(id, v).finally(() => setBusy(false)); }} />
+        onChange={(e) => {
+          const v = e.currentTarget.checked; setBusy(true); setErr(null);
+          store.setMustRun(id, v)
+            .catch((x: unknown) => setErr(x instanceof Error ? x.message : 'The setting could not be saved.'))
+            .finally(() => setBusy(false));
+        }} />
       {withHint && <span className="muted small">{on ? 'if it stops: alert' : 'if it stops: information'}</span>}
+      {err && <span className="lv-alert-txt small" role="alert">{err}</span>}
     </span>
   );
 }

@@ -1,6 +1,6 @@
 # SPEC — Front end v1: the accepted single-page application as product code
 Status: APPROVED
-Blocking questions: Q2, Q3
+Blocking questions: none
 Files scope: front/**, tools/supply-chain/npm/**, docs/api/core-http-api.md, docs/supply-chain-npm.md
 Depends on: SPEC-core-model-and-collector-output
 Priority: 13

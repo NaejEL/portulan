@@ -53,6 +53,10 @@ function set(p: Partial<Snap>) { snap = { ...snap, ...p }; listeners.forEach((l)
 
 export type MeasureEvent = { measure: string; entity_id: string; t: string; v: number | null };
 const measureListeners = new Set<(e: MeasureEvent) => void>();
+/** Called when the stream comes back after a drop: events sent during the gap are lost, so readers re-query. */
+const resyncListeners = new Set<() => void>();
+/** True once a `hello` was received since the last sign-in: every later `hello` is a reconnection. */
+let helloSeen = false;
 
 let es: EventSource | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -64,6 +68,7 @@ function closeStream() {
 
 function signedOut() {
   closeStream();
+  helloSeen = false;
   set({ auth: 'signed_out', data: null, status: 'loading', error: null, username: null, live: 'connecting', lastEventAt: null });
 }
 setUnauthorizedHandler(signedOut);
@@ -118,7 +123,15 @@ function openStream() {
     if (snap.live !== 'live' || snap.lastEventAt === null || now - snap.lastEventAt >= 2000) set({ live: 'live', lastEventAt: now });
   };
   stream.onopen = () => set({ live: 'live', lastEventAt: Date.now() });
-  stream.addEventListener('hello', touch);
+  stream.addEventListener('hello', () => {
+    touch();
+    // A later hello means the stream was down: what changed during the gap was never announced, so reload it.
+    if (helloSeen) {
+      void refresh(ALL.filter((r): r is ChangedResource => r !== 'catalogue'));
+      resyncListeners.forEach((l) => l());
+    }
+    helloSeen = true;
+  });
   stream.addEventListener('measure', (ev) => {
     touch();
     try { const m = JSON.parse((ev as MessageEvent<string>).data) as MeasureEvent; measureListeners.forEach((l) => l(m)); } catch { /* ignore a malformed event */ }
@@ -144,6 +157,7 @@ function openStream() {
 
 async function start() {
   set({ status: 'loading', error: null });
+  helloSeen = false;
   openStream();
   try {
     const data = await loadAll();
@@ -210,6 +224,7 @@ export const store = {
   },
 
   onMeasure(cb: (e: MeasureEvent) => void) { measureListeners.add(cb); return () => { measureListeners.delete(cb); }; },
+  onResync(cb: () => void) { resyncListeners.add(cb); return () => { resyncListeners.delete(cb); }; },
 };
 
 export function useStore(): Snap { return useSyncExternalStore(store.subscribe, store.get); }
