@@ -1,0 +1,25 @@
+{
+  "manifest_version": 1,
+  "name": "event_time_not_a_field",
+  "version": "1",
+  "description": "A fictional module that the loader refuses: the time of an event dataset names no field of it.",
+  "coverage": { "equipment": "declared" },
+  "touches": { "files_read": ["/etc/example"] },
+  "collections": [
+    {
+      "name": "only",
+      "capability": "base",
+      "request": { "read_file": "/etc/example" },
+      "decode": "text",
+      "returns": {
+        "datasets": [
+          {
+            "name": "example_event",
+            "event": { "time": "when" },
+            "fields": [{ "name": "seen", "type": "timestamp" }]
+          }
+        ]
+      }
+    }
+  ]
+}

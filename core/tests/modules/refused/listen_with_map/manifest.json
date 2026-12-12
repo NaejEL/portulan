@@ -1,0 +1,16 @@
+{
+  "manifest_version": 1,
+  "name": "listen_with_map",
+  "version": "1",
+  "description": "A fictional module that the loader refuses: a collection that listens is served by a map.",
+  "coverage": { "equipment": "declared" },
+  "touches": { "listens": [{ "transports": ["udp"], "as": "text" }] },
+  "collections": [
+    {
+      "name": "pushed",
+      "capability": "streams",
+      "request": { "listen": { "transports": ["udp"], "as": "text" } },
+      "map": { "entity_type": "equipment" }
+    }
+  ]
+}

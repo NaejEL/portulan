@@ -4,7 +4,7 @@
 
 use super::codes::{Refusal, RefusalCode as C};
 use super::yaml;
-use crate::declaration::{Declaration, ValueDecl};
+use crate::declaration::{Declaration, EventMarker, ValueDecl};
 use crate::entity::{Coverage, EntityType};
 use crate::names::{Ident, Name};
 use crate::software::SoftwareLevel;
@@ -50,6 +50,25 @@ pub const SPAN_MAX: u64 = 7 * 86_400;
 pub enum Capability {
     Base,
     Http,
+    Streams,
+}
+
+/// The form in which a `listen` request hands a message to the script.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ListenAs {
+    Text,
+    Base64,
+}
+
+impl ListenAs {
+    /// The word as written in the manifest.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ListenAs::Text => "text",
+            ListenAs::Base64 => "base64",
+        }
+    }
 }
 
 /// The server-sent event stream read of an `http` request (ADR 0040).
@@ -74,6 +93,16 @@ pub enum Request {
         #[serde(skip_serializing_if = "Option::is_none")]
         stream: Option<Stream>,
     },
+    /// Messages pushed to the host (ADR 0042). The words are the executor's: the loader
+    /// checks their form only.
+    Listen {
+        transports: Vec<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        framing: Option<String>,
+        r#as: ListenAs,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        proposed_port: Option<u16>,
+    },
 }
 
 impl Request {
@@ -83,6 +112,7 @@ impl Request {
             Request::ReadFile(_) => "read_file",
             Request::Run(_) => "run",
             Request::Http { .. } => "http",
+            Request::Listen { .. } => "listen",
         }
     }
 }
@@ -153,6 +183,18 @@ pub struct FieldDecl {
 pub struct DatasetDecl {
     pub name: String,
     pub fields: Vec<FieldDecl>,
+    /// Set when the records of the dataset are events (SPEC-stream-collections).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub event: Option<EventDecl>,
+}
+
+/// The marker of a dataset of events: the field that holds each record's instant, and
+/// the optional keeping period, as written.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct EventDecl {
+    pub time: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep_for: Option<String>,
 }
 
 /// What a collection declares it returns (ADR 0005, ADR 0022).
@@ -259,6 +301,11 @@ pub struct Collection {
 }
 
 impl Collection {
+    /// Whether the collection is fed by pushed messages.
+    pub fn is_listen(&self) -> bool {
+        matches!(self.request, Request::Listen { .. })
+    }
+
     /// Which of the three ways serves this collection.
     pub fn served_by(&self) -> Served {
         if self.request_only {
@@ -306,6 +353,16 @@ pub struct HttpTouch {
     pub stream: Option<Stream>,
 }
 
+/// What a module makes the host listen for (ADR 0004, ADR 0042). The transports are
+/// sorted.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ListenTouch {
+    pub transports: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub framing: Option<String>,
+    pub r#as: ListenAs,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Install {
     pub path: String,
@@ -324,6 +381,7 @@ pub struct Touches {
     pub files_read: Vec<String>,
     pub commands_run: Vec<Vec<String>>,
     pub http: Vec<HttpTouch>,
+    pub listens: Vec<ListenTouch>,
     pub credentials: Vec<Credential>,
     pub installs: Vec<Install>,
     pub internet: Vec<Destination>,
@@ -384,6 +442,12 @@ impl Manifest {
                 if let Ok(field) = Ident::new(&f.name) {
                     fields.insert(field, value_decl(f.kind, &f.words, f.unit));
                 }
+            }
+            if let Some(event) = &set.event
+                && let Ok(time) = Ident::new(&event.time)
+            {
+                let keep_for = event.keep_for.as_deref().and_then(parse_duration);
+                d.events.insert(name.clone(), EventMarker { time, keep_for });
             }
             d.datasets.insert(name, fields);
         }
@@ -546,20 +610,38 @@ fn is_absolute(path: &str) -> bool {
 /// `<positive integer><unit>`, the unit one of `s`, `min`, `h`, `d`, within the bounds.
 /// Returns the span in seconds.
 pub fn parse_span(text: &str) -> Option<u64> {
+    parse_duration(text).filter(|seconds| (SPAN_MIN..=SPAN_MAX).contains(seconds))
+}
+
+/// The smallest and largest `keep_for` of an event dataset, in seconds: 1 h to 400 d.
+pub const KEEP_MIN: u64 = 3600;
+pub const KEEP_MAX: u64 = 400 * 86_400;
+
+/// `<positive integer><unit>` with no bound on the span, in seconds.
+pub fn parse_duration(text: &str) -> Option<u64> {
     let split = text.find(|c: char| !c.is_ascii_digit())?;
     let (digits, unit) = text.split_at(split);
     if digits.is_empty() || digits.starts_with('0') || digits.len() > 9 {
         return None;
     }
     let n: u64 = digits.parse().ok()?;
-    let seconds = n * match unit {
-        "s" => 1,
-        "min" => 60,
-        "h" => 3600,
-        "d" => 86_400,
-        _ => return None,
-    };
-    (SPAN_MIN..=SPAN_MAX).contains(&seconds).then_some(seconds)
+    Some(
+        n * match unit {
+            "s" => 1,
+            "min" => 60,
+            "h" => 3600,
+            "d" => 86_400,
+            _ => return None,
+        },
+    )
+}
+
+/// A transport or framing word: `[a-z][a-z0-9_]{0,31}`. The core holds no list of them.
+pub fn is_stream_word(text: &str) -> bool {
+    let mut bytes = text.bytes();
+    text.len() <= 32
+        && matches!(bytes.next(), Some(b'a'..=b'z'))
+        && bytes.all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_'))
 }
 
 /// Checks an RFC 6901 JSON Pointer: empty, or `/`-led with `~` only before `0` or `1`.
@@ -712,6 +794,14 @@ fn parse_touches(value: Value) -> R<Touches> {
             touches.http.push(HttpTouch { method, path, destination, stream });
         }
     }
+    if let Some(v) = o.opt("listens") {
+        for (i, entry) in as_list(v, "touches.listens")?.into_iter().enumerate() {
+            let mut e = Obj::new(entry, format!("touches.listens[{i}]"))?;
+            let (transports, framing, r#as) = listen_form(&mut e).map_err(invalid)?;
+            e.done()?;
+            touches.listens.push(ListenTouch { transports, framing, r#as });
+        }
+    }
     if let Some(v) = o.opt("credentials") {
         for (i, entry) in as_list(v, "touches.credentials")?.into_iter().enumerate() {
             let what = format!("touches.credentials[{i}]");
@@ -766,6 +856,39 @@ fn parse_touches(value: Value) -> R<Touches> {
     Ok(touches)
 }
 
+/// Reads `{transports, framing, as}` from a mapping: the part that a `listen` request and
+/// a `touches.listens` entry share. The words are checked for form only; the transports
+/// are returned sorted.
+fn listen_form(o: &mut Obj) -> Result<(Vec<String>, Option<String>, ListenAs), String> {
+    let what = o.what.clone();
+    let fail = |detail: String| Err(format!("{what}: {detail}"));
+    let Some(Value::Array(items)) = o.opt("transports") else {
+        return fail("transports must be a non-empty list of words".to_owned());
+    };
+    let mut transports = Vec::new();
+    for item in items {
+        match item {
+            Value::String(word) if is_stream_word(&word) => transports.push(word),
+            _ => return fail("a transport is a word of the form [a-z][a-z0-9_]{0,31}".to_owned()),
+        }
+    }
+    transports.sort();
+    if transports.is_empty() || transports.windows(2).any(|w| w[0] == w[1]) {
+        return fail("transports is a non-empty list with no repeated word".to_owned());
+    }
+    let framing = match o.opt("framing") {
+        None => None,
+        Some(Value::String(word)) if is_stream_word(&word) => Some(word),
+        Some(_) => return fail("framing is a word of the form [a-z][a-z0-9_]{0,31}".to_owned()),
+    };
+    let r#as = match o.opt("as") {
+        Some(Value::String(word)) if word == "text" => ListenAs::Text,
+        Some(Value::String(word)) if word == "base64" => ListenAs::Base64,
+        _ => return fail("as must be text or base64".to_owned()),
+    };
+    Ok((transports, framing, r#as))
+}
+
 fn parse_header(value: Value, what: &str) -> R<Header> {
     let mut h = Obj::new(value, format!("{what}.header"))?;
     let name = h.string("name")?;
@@ -799,6 +922,18 @@ fn check_touches(manifest: &Manifest) -> R<()> {
                     return incomplete(format!("collection `{}` runs a command that touches.commands_run lacks", c.name));
                 }
             }
+            Request::Listen { transports, framing, r#as, .. } => {
+                let listed = t
+                    .listens
+                    .iter()
+                    .any(|l| l.transports == *transports && l.framing == *framing && l.r#as == *r#as);
+                if !listed {
+                    return incomplete(format!(
+                        "collection `{}` listens for something that touches.listens lacks (transports, framing and as must match)",
+                        c.name
+                    ));
+                }
+            }
             Request::Http { method, path, destination, stream } => {
                 if let Some(d) = destination
                     && !t.internet.iter().any(|i| &i.name == d)
@@ -820,6 +955,15 @@ fn check_touches(manifest: &Manifest) -> R<()> {
             }
         }
     }
+    for l in &t.listens {
+        let used = manifest.collections.iter().any(|c| {
+            matches!(&c.request, Request::Listen { transports, framing, r#as, .. }
+                if *transports == l.transports && *framing == l.framing && *r#as == l.r#as)
+        });
+        if !used {
+            return incomplete("a touches.listens entry is used by no request".to_owned());
+        }
+    }
     Ok(())
 }
 
@@ -836,7 +980,10 @@ fn parse_collection(value: Value, index: usize) -> R<Collection> {
     let capability = match o.string("capability")?.as_str() {
         "base" => Capability::Base,
         "http" => Capability::Http,
-        other => return Err(invalid(format!("{what}.capability: `{other}` is not base or http"))),
+        "streams" => Capability::Streams,
+        other => {
+            return Err(invalid(format!("{what}.capability: `{other}` is not base, http or streams")));
+        }
     };
     let request = parse_request(o.req("request")?, &what, capability)?;
     let extract = match o.opt("extract") {
@@ -886,6 +1033,14 @@ fn parse_collection(value: Value, index: usize) -> R<Collection> {
             return bad(format!("collection `{name}` is request_only and has an interval"));
         }
     }
+    if matches!(request, Request::Listen { .. }) {
+        if map.is_some() || request_only {
+            return bad(format!("collection `{name}` listens: it is served by a script function, not a map or request_only"));
+        }
+        if decode != Decode::Text || extract != Extract::Whole || !parameters.is_empty() {
+            return bad(format!("collection `{name}` listens: decode text, extract whole and no parameters only"));
+        }
+    }
     if let Request::Http { stream: Some(_), .. } = &request
         && (decode != Decode::Text || extract != Extract::Whole)
     {
@@ -928,10 +1083,11 @@ fn parse_request(value: Value, what: &str, capability: Capability) -> R<Request>
     let run = o.opt("run");
     let http = o.opt("http");
     let stream = o.opt("stream");
+    let listen = o.opt("listen");
     o.done()?;
-    let kinds = [read_file.is_some(), run.is_some(), http.is_some()];
+    let kinds = [read_file.is_some(), run.is_some(), http.is_some(), listen.is_some()];
     if kinds.iter().filter(|k| **k).count() != 1 {
-        return Err(invalid(format!("{what} must hold exactly one of read_file, run and http")));
+        return Err(invalid(format!("{what} must hold exactly one of read_file, run, http and listen")));
     }
     if stream.is_some() {
         return Err(collection_invalid(format!("{what}: stream belongs inside an http request")));
@@ -943,6 +1099,25 @@ fn parse_request(value: Value, what: &str, capability: Capability) -> R<Request>
             Err(collection_invalid(format!("{what}: the capability does not match the request")))
         }
     };
+    if let Some(v) = listen {
+        let at = format!("{what}.listen");
+        let mut l = Obj::new(v, at.clone()).map_err(|r| collection_invalid(r.detail))?;
+        let (transports, framing, r#as) = listen_form(&mut l).map_err(collection_invalid)?;
+        let proposed_port = match l.opt("proposed_port") {
+            None => None,
+            Some(v) => match as_uint(&v) {
+                Some(n @ 1024..=65535) => Some(n as u16),
+                _ => {
+                    return Err(collection_invalid(format!(
+                        "{at}.proposed_port must be an integer from 1024 to 65535"
+                    )));
+                }
+            },
+        };
+        l.done().map_err(|r| collection_invalid(r.detail))?;
+        expect(Capability::Streams)?;
+        return Ok(Request::Listen { transports, framing, r#as, proposed_port });
+    }
     if let Some(v) = read_file {
         let path = as_string(v, &format!("{what}.read_file"))?;
         if !is_absolute(&path) {
@@ -1081,6 +1256,38 @@ fn parse_words(value: Option<Value>, kind: ValueKind, what: &str) -> R<Vec<Strin
     }
 }
 
+/// `event: {time, keep_for}` of a dataset: `time` names a `timestamp` field of the
+/// dataset, `keep_for` is optional and goes from 1 h to 400 d. Every fault is
+/// `returns_invalid`.
+fn parse_event(value: Value, at: &str, fields: &[FieldDecl]) -> R<EventDecl> {
+    let at = format!("{at}.event");
+    let Value::Object(mut map) = value else {
+        return Err(returns_invalid(format!("{at} must be a mapping")));
+    };
+    let Some(Value::String(time)) = map.remove("time") else {
+        return Err(returns_invalid(format!("{at}.time must name a field of the dataset")));
+    };
+    let keep_for = match map.remove("keep_for") {
+        None => None,
+        Some(Value::String(text))
+            if parse_duration(&text).is_some_and(|s| (KEEP_MIN..=KEEP_MAX).contains(&s)) =>
+        {
+            Some(text)
+        }
+        Some(_) => {
+            return Err(returns_invalid(format!("{at}.keep_for must be from 1h to 400d, as <n>h or <n>d")));
+        }
+    };
+    if let Some(key) = map.keys().next() {
+        return Err(returns_invalid(format!("{at}: unknown key `{key}`")));
+    }
+    match fields.iter().find(|f| f.name == time) {
+        Some(f) if f.kind == ValueKind::Timestamp => Ok(EventDecl { time, keep_for }),
+        Some(_) => Err(returns_invalid(format!("{at}.time: the field `{time}` is not a timestamp"))),
+        None => Err(returns_invalid(format!("{at}.time: `{time}` is not a field of the dataset"))),
+    }
+}
+
 fn parse_returns(value: Value, what: &str) -> R<Returns> {
     let what = format!("{what}.returns");
     let mut o = Obj::new(value, what.clone())?;
@@ -1126,6 +1333,7 @@ fn parse_returns(value: Value, what: &str) -> R<Returns> {
             let mut e = Obj::new(d, at.clone())?;
             let name = e.string("name")?;
             let fields = as_list(e.req("fields")?, &format!("{at}.fields"))?;
+            let event = e.opt("event");
             e.done()?;
             if Name::new(&name).is_err() {
                 return Err(returns_invalid(format!("{at}: `{name}` is not a dotted name")));
@@ -1165,7 +1373,11 @@ fn parse_returns(value: Value, what: &str) -> R<Returns> {
             if decls.is_empty() {
                 return Err(returns_invalid(format!("{at}: a dataset declares at least one field")));
             }
-            r.datasets.push(DatasetDecl { name, fields: decls });
+            let event = match event {
+                Some(v) => Some(parse_event(v, &at, &decls)?),
+                None => None,
+            };
+            r.datasets.push(DatasetDecl { name, fields: decls, event });
         }
     }
     if let Some(v) = o.opt("links") {

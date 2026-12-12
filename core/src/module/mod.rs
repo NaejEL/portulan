@@ -19,7 +19,7 @@ pub use loader::{Entry, Module, Origin, Status, Summary, load_dir, load_roots};
 pub use manifest::Manifest;
 pub use run::{
     Answer, Call, Collected, CollectionRunner, Item, ParamValue, Parameters, Sample, SharedRunner,
-    run_collection,
+    run_collection, run_collection_with_state,
 };
 pub use static_check::{Finding, static_check};
 pub use testrunner::{ArrangedRunner, test_module};

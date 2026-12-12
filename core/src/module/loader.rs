@@ -4,7 +4,7 @@
 
 use super::codes::{Refusal, RefusalCode as C};
 use super::engine::{self, Fail};
-use super::manifest::{Header, Manifest, Request, Served, Stream};
+use super::manifest::{Capability, Header, Manifest, Request, Served, Stream};
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Read;
@@ -61,7 +61,9 @@ pub struct Entry {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CollectionSummary {
     pub name: String,
-    /// `read_file`, `run` or `http`.
+    /// `base`, `http` or `streams`.
+    pub capability: &'static str,
+    /// `read_file`, `run`, `http` or `listen`.
     pub request: &'static str,
     /// The declared method of an `http` request.
     pub method: Option<String>,
@@ -81,6 +83,20 @@ pub struct CredentialSummary {
     pub header: Option<Header>,
 }
 
+/// What a listing shows of what a module makes the host listen for, one entry for each
+/// `listen` request, so that the user sees it before activating the module (ADR 0004).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListenSummary {
+    pub collection: String,
+    /// Sorted.
+    pub transports: Vec<String>,
+    pub framing: Option<String>,
+    /// `text` or `base64`.
+    pub r#as: &'static str,
+    /// The port the module proposes: a proposal, shown to the user.
+    pub proposed_port: Option<u16>,
+}
+
 /// What a listing shows of a loaded module.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Summary {
@@ -91,6 +107,7 @@ pub struct Summary {
     /// The methods that need the user's opt-in (ADR 0037).
     pub opt_in_methods: Vec<String>,
     pub collections: Vec<CollectionSummary>,
+    pub listens: Vec<ListenSummary>,
     pub credentials: Vec<CredentialSummary>,
 }
 
@@ -116,6 +133,11 @@ impl Module {
                     };
                     CollectionSummary {
                         name: c.name.clone(),
+                        capability: match c.capability {
+                            Capability::Base => "base",
+                            Capability::Http => "http",
+                            Capability::Streams => "streams",
+                        },
                         request: c.request.kind(),
                         method,
                         destination,
@@ -128,6 +150,20 @@ impl Module {
                             Served::RequestOnly => "request_only",
                         },
                     }
+                })
+                .collect(),
+            listens: m
+                .collections
+                .iter()
+                .filter_map(|c| match &c.request {
+                    Request::Listen { transports, framing, r#as, proposed_port } => Some(ListenSummary {
+                        collection: c.name.clone(),
+                        transports: transports.clone(),
+                        framing: framing.clone(),
+                        r#as: r#as.as_str(),
+                        proposed_port: *proposed_port,
+                    }),
+                    _ => None,
                 })
                 .collect(),
             credentials: m

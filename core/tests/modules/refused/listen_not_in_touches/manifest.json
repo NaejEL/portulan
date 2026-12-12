@@ -1,0 +1,16 @@
+{
+  "manifest_version": 1,
+  "name": "listen_not_in_touches",
+  "version": "1",
+  "description": "A fictional module that the loader refuses: it listens for something that touches.listens does not list.",
+  "coverage": { "equipment": "declared" },
+  "touches": { "listens": [{ "transports": ["udp"], "as": "text" }] },
+  "collections": [
+    {
+      "name": "pushed",
+      "capability": "streams",
+      "request": { "listen": { "transports": ["udp", "tcp"], "framing": "lines", "as": "text" } },
+      "returns": {}
+    }
+  ]
+}

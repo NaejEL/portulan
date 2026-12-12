@@ -184,3 +184,46 @@ fn record_declaration_check() {
         .insert(ident(FIELD_ID), ValueDecl::word([ident(WORD_A)]));
     assert!(matches!(refused(&d, WORD_B), Mismatch::UndeclaredFieldWord { .. }));
 }
+
+#[test]
+fn event_record_needs_its_time() {
+    const EVENTS: &str = "gadget.tick";
+    let doc = |fields: &str| -> CollectorOutput {
+        from_str(&format!(
+            r#"{{"module":"m","collection":"c","collected_at":"2026-12-10T08:30:00Z","entities":[
+            {{"type":"equipment","key":"e1","coverage":"module_in_read","not_provided":["name"],
+              "records":[{{"dataset":"{EVENTS}","fields":{{{fields}}}}}]}}]}}"#
+        ))
+        .unwrap_or_else(|e| panic!("{e}"))
+    };
+    let at = r#""seen_at":{"type":"timestamp","value":"2026-12-10T08:30:00Z"}"#;
+    let note = format!(r#""note":{{"type":"text","value":{{"untrusted_text":"x","provenance":{P}}}}}"#);
+    let declare = |event: bool| {
+        let mut fields = BTreeMap::new();
+        fields.insert(ident("seen_at"), ValueDecl::timestamp());
+        fields.insert(ident("note"), ValueDecl::text());
+        let mut d = Declaration::default();
+        d.datasets.insert(name(EVENTS), fields);
+        d.coverage.insert(EntityType::Equipment, Coverage::ModuleInRead);
+        if event {
+            d.events.insert(
+                name(EVENTS),
+                portulan_core::EventMarker { time: ident("seen_at"), keep_for: Some(7 * 86_400) },
+            );
+        }
+        d
+    };
+
+    // A record that carries its time field is accepted.
+    assert_eq!(check(&doc(&format!("{at},{note}")), &declare(true)), Ok(()));
+    // A record without it is refused, and the refusal names the dataset and the field.
+    let mismatch = check(&doc(&note), &declare(true)).expect_err("the time field is required");
+    assert_eq!(
+        mismatch,
+        Mismatch::EventWithoutTime { dataset: EVENTS.to_owned(), field: "seen_at".to_owned() }
+    );
+    let text = mismatch.to_string();
+    assert!(text.contains(EVENTS) && text.contains("seen_at"), "{text}");
+    // A dataset that is not an event dataset keeps ADR 0038: an absent field is not provided.
+    assert_eq!(check(&doc(&note), &declare(false)), Ok(()));
+}

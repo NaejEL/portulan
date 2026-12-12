@@ -1,0 +1,120 @@
+# A fictional appliance that pushes messages to the host, written to show a module that
+# listens. No such product exists and every value below is invented. It has three
+# collections that listen and one that is pulled. Every one of them is served by the script:
+#
+#   log_lines         lines of the invented form "<level> <text>", read into events;
+#   log_lines_strict  the same lines, read by a function that does not guard its input;
+#   samples           an invented binary format over Base64, with a state kept between
+#                     batches;
+#   recent_events     a pulled collection that returns events too.
+manifest_version: 1
+name: example_receiver
+version: "1.0.0"
+description: "A fictional appliance that pushes messages, to show a module that listens. No such product exists."
+script: script.js
+coverage:
+  equipment: module_in_read
+touches:
+  http:
+    - method: GET
+      path: /api/v1/events
+  listens:
+    - transports: [tcp, udp]
+      framing: lines
+      as: text
+    - transports: [udp]
+      as: base64
+collections:
+  - name: log_lines
+    capability: streams
+    request:
+      listen:
+        transports: [tcp, udp]
+        framing: lines
+        as: text
+        proposed_port: 5514
+    interval: 1min
+    stale_after: 10min
+    returns:
+      datasets:
+        - name: example_event
+          event:
+            time: time
+            keep_for: 30d
+          fields:
+            - name: time
+              type: timestamp
+            - name: text
+              type: text
+            - name: level
+              type: word
+              words: [info, warning, error, other]
+
+  # The same request as `log_lines`, so that it shares its entry of `touches.listens`.
+  - name: log_lines_strict
+    capability: streams
+    request:
+      listen:
+        transports: [tcp, udp]
+        framing: lines
+        as: text
+    interval: 1min
+    returns:
+      datasets:
+        - name: example_event
+          event:
+            time: time
+          fields:
+            - name: time
+              type: timestamp
+            - name: text
+              type: text
+            - name: level
+              type: word
+              words: [info, warning, error, other]
+
+  - name: samples
+    capability: streams
+    request:
+      listen:
+        transports: [udp]
+        as: base64
+    interval: 30s
+    returns:
+      datasets:
+        - name: example_sample
+          event:
+            time: time
+            keep_for: 7d
+          fields:
+            - name: time
+              type: timestamp
+            - name: count
+              type: quantity
+              unit: "1"
+            - name: first
+              type: quantity
+              unit: "1"
+            - name: last
+              type: quantity
+              unit: "1"
+
+  - name: recent_events
+    capability: http
+    request:
+      http:
+        method: GET
+        path: /api/v1/events
+    decode: json
+    interval: 5min
+    returns:
+      datasets:
+        - name: example_pulled_event
+          event:
+            time: at
+            keep_for: 90d
+          fields:
+            - name: at
+              type: timestamp
+            - name: text
+              type: text

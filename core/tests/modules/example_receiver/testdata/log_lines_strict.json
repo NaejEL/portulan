@@ -1,0 +1,11 @@
+{
+  "about": {
+    "collection": "log_lines_strict",
+    "synthesised": true,
+    "source": "Invented for this example: one message as the receiver hands it over."
+  },
+  "stream": { "epoch": "1-1", "first": 1, "last": 1 },
+  "items": [
+    { "value": "{\"text\":\"error disk is full\",\"listener\":\"push-tcp\",\"transport\":\"tcp\",\"sender\":\"192.0.2.1\",\"received_at\":\"2026-12-10T08:30:00.000Z\"}" }
+  ]
+}
