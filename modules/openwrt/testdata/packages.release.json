@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "packages", "synthesised": true, "source": "Invented from the format of /etc/openwrt_release: KEY='value' lines. The answer to the own request of packages is not used." },
+  "text": "DISTRIB_ID='OpenWrt'\nDISTRIB_RELEASE='23.05.5'\nDISTRIB_TARGET='ath79/generic'\n"
+}

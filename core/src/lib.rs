@@ -9,6 +9,7 @@ pub mod datetime;
 pub mod declaration;
 pub mod display;
 pub mod entity;
+pub mod module;
 pub mod names;
 pub mod output;
 pub mod software;

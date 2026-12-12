@@ -1,0 +1,16 @@
+{
+  "about": { "collection": "smart_disk", "synthesised": true, "source": "Invented from the documented keys of smartctl --json for an NVMe device (nvme_smart_health_information_log.percentage_used). Exit status bit 3 is set when the health check fails." },
+  "json": {
+    "json_format_version": [1, 0],
+    "smartctl": { "exit_status": 8 },
+    "device": { "name": "/dev/nvme0n1", "type": "nvme" },
+    "model_name": "EXAMPLE NVME 1TB",
+    "serial_number": "EX000002",
+    "user_capacity": { "blocks": 1953525168, "bytes": 1000204886016 },
+    "smart_status": { "passed": false },
+    "temperature": { "current": 41 },
+    "power_on_time": { "hours": 999 },
+    "nvme_smart_health_information_log": { "percentage_used": 97 }
+  },
+  "exit_code": 8
+}

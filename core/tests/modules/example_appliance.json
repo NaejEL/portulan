@@ -1,0 +1,73 @@
+{
+  "manifest_version": 1,
+  "name": "example_appliance",
+  "version": "1.0.0",
+  "description": "A fictional appliance that shows the module format. No such product exists.",
+  "script": "script.js",
+  "coverage": { "equipment": "module_in_read" },
+  "touches": {
+    "http": [
+      { "method": "GET", "path": "/api/v1/system" },
+      { "method": "GET", "path": "/api/v1/memory" },
+      { "method": "GET", "path": "/api/v1/nodes/role" }
+    ],
+    "credentials": [
+      { "kind": "api_key", "read_only": true, "header": { "name": "X-Api-Key", "form": "value" } }
+    ]
+  },
+  "collections": [
+    {
+      "name": "system",
+      "capability": "http",
+      "request": { "http": { "method": "GET", "path": "/api/v1/system" } },
+      "decode": "json",
+      "interval": "15min",
+      "stale_after": "1h",
+      "returns": {
+        "measures": [{ "name": "cpu.load", "unit": "1" }],
+        "states": [{ "name": "power", "type": "word", "words": ["on", "off"] }],
+        "software": ["firmware_os"]
+      },
+      "map": {
+        "entity_type": "equipment",
+        "name": { "from": "/hostname" },
+        "identifiers": [{ "scheme": "serial_number", "from": "/serial" }],
+        "measures": [{ "name": "cpu.load", "from": "/load", "unit": "1" }],
+        "states": [
+          { "name": "power", "type": "word", "from": "/power", "words": { "1": "on", "0": "off" } }
+        ],
+        "software": [
+          {
+            "level": "firmware_os",
+            "name": { "value": "Appliance OS" },
+            "installed_version": { "from": "/version" },
+            "latest_version": { "from": "/latest" }
+          }
+        ]
+      }
+    },
+    {
+      "name": "memory",
+      "capability": "http",
+      "request": { "http": { "method": "GET", "path": "/api/v1/memory" } },
+      "decode": "json",
+      "interval": "1min",
+      "returns": {
+        "measures": [
+          { "name": "memory.total", "unit": "By" },
+          { "name": "memory.available", "unit": "By" },
+          { "name": "memory.used", "unit": "By" }
+        ],
+        "states": [{ "name": "role", "type": "word", "words": ["primary", "secondary"] }]
+      }
+    },
+    {
+      "name": "node_role",
+      "capability": "http",
+      "request": { "http": { "method": "GET", "path": "/api/v1/nodes/role" } },
+      "decode": "json",
+      "request_only": true,
+      "parameters": [{ "name": "node", "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" }]
+    }
+  ]
+}

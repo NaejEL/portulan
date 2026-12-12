@@ -1,0 +1,15 @@
+{
+  "about": { "collection": "smart_disk", "synthesised": true, "source": "Invented from the documented keys of smartctl --json (smart_status, model_name, serial_number, user_capacity, temperature, power_on_time)." },
+  "json": {
+    "json_format_version": [1, 0],
+    "smartctl": { "exit_status": 0 },
+    "device": { "name": "/dev/sda", "type": "sat" },
+    "model_name": "EXAMPLE DISK 4TB",
+    "serial_number": "EX000001",
+    "user_capacity": { "blocks": 7814037168, "bytes": 4000787030016 },
+    "smart_status": { "passed": true },
+    "temperature": { "current": 34 },
+    "power_on_time": { "hours": 12345 }
+  },
+  "exit_code": 0
+}

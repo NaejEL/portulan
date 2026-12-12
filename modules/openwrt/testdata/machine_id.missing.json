@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "machine_id", "synthesised": true, "source": "Invented: the executor returns no item for a file that is missing or unreadable. A router often has no /etc/machine-id." },
+  "items": []
+}

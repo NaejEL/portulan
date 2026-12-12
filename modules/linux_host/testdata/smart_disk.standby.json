@@ -1,0 +1,9 @@
+{
+  "about": { "collection": "smart_disk", "synthesised": true, "source": "Invented: with -n standby, smartctl skips a disk in standby and exits with 2; the JSON then has no smart_status." },
+  "json": {
+    "json_format_version": [1, 0],
+    "smartctl": { "exit_status": 2, "messages": [ { "string": "Device is in STANDBY mode, exit(2)", "severity": "error" } ] },
+    "device": { "name": "/dev/sda", "type": "sat" }
+  },
+  "exit_code": 2
+}

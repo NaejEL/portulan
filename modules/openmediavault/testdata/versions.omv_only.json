@@ -1,0 +1,5 @@
+{
+  "about": { "collection": "versions", "synthesised": true, "source": "Invented: dpkg-query exits with 1 when one of the names is not installed, and prints the other one." },
+  "text": "openmediavault\t7.4.17-1\tii \n",
+  "exit_code": 1
+}

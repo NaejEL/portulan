@@ -1,0 +1,11 @@
+{
+  "manifest_version": 1,
+  "name": "Name-Invalid",
+  "version": "1",
+  "description": "A fictional module that the loader refuses: its name does not follow the grammar.",
+  "coverage": { "equipment": "declared" },
+  "touches": { "files_read": ["/etc/example"] },
+  "collections": [
+    { "name": "only", "capability": "base", "request": { "read_file": "/etc/example" }, "decode": "text", "request_only": true }
+  ]
+}

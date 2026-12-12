@@ -1,0 +1,105 @@
+{
+  "manifest_version": 1,
+  "name": "openwrt",
+  "version": "0.1.0",
+  "description": "An OpenWrt router read through the shell executor, from files and a few commands: memory, CPU, temperature, file systems, board and release, and installed package versions with opkg or apk. Every device fact is UNVERIFIED on a real router.",
+  "script": "script.js",
+  "coverage": { "equipment": "module_in_read" },
+  "touches": {
+    "files_read": [
+      "/etc/machine-id",
+      "/proc/sys/kernel/hostname",
+      "/proc/meminfo",
+      "/proc/stat",
+      "/sys/class/thermal/thermal_zone*/temp",
+      "/etc/openwrt_release",
+      "/proc/loadavg",
+      "/proc/uptime",
+      "/sys/class/thermal/thermal_zone*/type",
+      "/sys/class/hwmon/hwmon*/temp*_input",
+      "/sys/class/hwmon/hwmon*/name",
+      "/sys/class/hwmon/hwmon*/temp*_label",
+      "/tmp/sysinfo/model",
+      "/tmp/sysinfo/board_name",
+      "/usr/lib/opkg/status",
+      "/lib/apk/db/installed"
+    ],
+    "commands_run": [
+      ["df", "-P", "-k"],
+      ["sleep", "1"],
+      ["opkg", "list-upgradable"],
+      ["date", "-u", "-r", "/var/opkg-lists", "+%s"],
+      ["apk", "list", "--upgradable"],
+      ["date", "-u", "-r", "/var/cache/apk", "+%s"]
+    ],
+    "installs": [
+      {
+        "path": "/etc/sysupgrade.conf",
+        "content": "{executor_path}\n{policy_path}\n{account_home}/.ssh/authorized_keys"
+      }
+    ]
+  },
+  "collections": [
+    { "name": "machine_id", "capability": "base", "request": { "read_file": "/etc/machine-id" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "hostname", "capability": "base", "request": { "read_file": "/proc/sys/kernel/hostname" }, "extract": "whole", "decode": "text", "request_only": true },
+    {
+      "name": "memory", "capability": "base", "request": { "read_file": "/proc/meminfo" }, "extract": "whole", "decode": "text", "interval": "60s",
+      "returns": { "measures": [ { "name": "memory.total", "unit": "KiBy" }, { "name": "memory.used", "unit": "KiBy" } ] }
+    },
+    {
+      "name": "cpu", "capability": "base", "request": { "read_file": "/proc/stat" }, "extract": "whole", "decode": "text", "interval": "60s",
+      "returns": { "measures": [
+        { "name": "cpu.utilisation", "unit": "%" },
+        { "name": "cpu.load_1m", "unit": "1" },
+        { "name": "cpu.load_5m", "unit": "1" },
+        { "name": "cpu.load_15m", "unit": "1" },
+        { "name": "uptime", "unit": "s" }
+      ] }
+    },
+    {
+      "name": "temperature", "capability": "base", "request": { "read_file": "/sys/class/thermal/thermal_zone*/temp" }, "extract": "whole", "decode": "text", "interval": "60s",
+      "returns": { "measures": [ { "name": "temperature", "unit": "mCel" } ] }
+    },
+    {
+      "name": "filesystems", "capability": "base", "request": { "run": ["df", "-P", "-k"] }, "extract": "whole", "decode": "text", "interval": "5min",
+      "returns": { "measures": [ { "name": "filesystem.size", "unit": "KiBy" }, { "name": "filesystem.used", "unit": "KiBy" } ] }
+    },
+    {
+      "name": "board", "capability": "base", "request": { "read_file": "/etc/openwrt_release" }, "extract": "whole", "decode": "text", "interval": "15min",
+      "returns": {
+        "states": [
+          { "name": "equipment.model", "type": "text" },
+          { "name": "equipment.board_name", "type": "text" },
+          { "name": "firmware.target", "type": "text" }
+        ],
+        "software": ["firmware_os"]
+      }
+    },
+    {
+      "name": "packages", "capability": "base", "request": { "read_file": "/etc/openwrt_release" }, "extract": "whole", "decode": "text", "interval": "6h",
+      "returns": {
+        "states": [
+          { "name": "package.manager", "type": "word", "words": ["opkg", "apk", "unknown"] },
+          { "name": "package_index.refreshed_at", "type": "timestamp" }
+        ],
+        "software": ["package"]
+      }
+    },
+    { "name": "loadavg", "capability": "base", "request": { "read_file": "/proc/loadavg" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "uptime", "capability": "base", "request": { "read_file": "/proc/uptime" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "pause", "capability": "base", "request": { "run": ["sleep", "1"] }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "cpu_stat_again", "capability": "base", "request": { "read_file": "/proc/stat" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "thermal_zone_types", "capability": "base", "request": { "read_file": "/sys/class/thermal/thermal_zone*/type" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "hwmon_inputs", "capability": "base", "request": { "read_file": "/sys/class/hwmon/hwmon*/temp*_input" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "hwmon_names", "capability": "base", "request": { "read_file": "/sys/class/hwmon/hwmon*/name" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "hwmon_labels", "capability": "base", "request": { "read_file": "/sys/class/hwmon/hwmon*/temp*_label" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "board_model", "capability": "base", "request": { "read_file": "/tmp/sysinfo/model" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "board_name", "capability": "base", "request": { "read_file": "/tmp/sysinfo/board_name" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "packages_opkg", "capability": "base", "request": { "read_file": "/usr/lib/opkg/status" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "packages_apk", "capability": "base", "request": { "read_file": "/lib/apk/db/installed" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "upgradable_opkg", "capability": "base", "request": { "run": ["opkg", "list-upgradable"] }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "index_stamp_opkg", "capability": "base", "request": { "run": ["date", "-u", "-r", "/var/opkg-lists", "+%s"] }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "upgradable_apk", "capability": "base", "request": { "run": ["apk", "list", "--upgradable"] }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "index_stamp_apk", "capability": "base", "request": { "run": ["date", "-u", "-r", "/var/cache/apk", "+%s"] }, "extract": "whole", "decode": "text", "request_only": true }
+  ]
+}

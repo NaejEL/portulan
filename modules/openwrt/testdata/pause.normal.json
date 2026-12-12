@@ -1,0 +1,5 @@
+{
+  "about": { "collection": "pause", "synthesised": true, "source": "Invented: sleep 1 prints nothing and exits with 0." },
+  "text": "",
+  "exit_code": 0
+}

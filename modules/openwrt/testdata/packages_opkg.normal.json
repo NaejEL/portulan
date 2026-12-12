@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "packages_opkg", "synthesised": true, "source": "Invented from the format of the opkg status file: stanzas separated by empty lines, with Package, Version and Status. Two installed stanzas and one that is not installed." },
+  "text": "Package: base-files\nVersion: 1534-r23497-1234abcd\nDepends: libc\nStatus: install ok installed\nArchitecture: mips_24kc\nInstalled-Time: 1700000000\n\nPackage: busybox\nVersion: 1.36.1-1\nDepends: libc\nStatus: install ok installed\nArchitecture: mips_24kc\nInstalled-Time: 1700000000\n\nPackage: removed-package\nVersion: 1.0-1\nStatus: deinstall ok not-installed\nArchitecture: mips_24kc\n\n"
+}

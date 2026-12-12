@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "memory", "synthesised": true, "source": "Invented from the format of proc_meminfo(5). No real machine was read." },
+  "text": "MemTotal:        8000000 kB\nMemFree:         1000000 kB\nMemAvailable:    6000000 kB\nBuffers:          200000 kB\nCached:          4000000 kB\nSwapTotal:       2097148 kB\nSwapFree:        2097148 kB\n"
+}

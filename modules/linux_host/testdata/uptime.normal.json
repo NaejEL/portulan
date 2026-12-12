@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "uptime", "synthesised": true, "source": "Invented from the format of proc_uptime(5): seconds since boot, then idle seconds." },
+  "text": "1553050.42 12091876.55\n"
+}

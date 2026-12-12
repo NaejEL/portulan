@@ -1,0 +1,5 @@
+{
+  "about": { "collection": "index_stamp_apt", "synthesised": true, "source": "Invented: date -u -r <directory> +%s prints the modification time of the directory in seconds since the epoch. 1765180800 is 2025-12-08T08:00:00Z." },
+  "text": "1765180800\n",
+  "exit_code": 0
+}

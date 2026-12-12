@@ -1,0 +1,8 @@
+{
+  "about": { "collection": "block_rotational", "synthesised": true, "source": "Invented from the sysfs block interface: queue/rotational holds 1 for a rotating disk." },
+  "items": [
+    { "path": "/sys/block/sda/queue/rotational", "value": "1\n" },
+    { "path": "/sys/block/nvme0n1/queue/rotational", "value": "0\n" },
+    { "path": "/sys/block/loop0/queue/rotational", "value": "0\n" }
+  ]
+}

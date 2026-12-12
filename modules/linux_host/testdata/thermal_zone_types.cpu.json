@@ -1,0 +1,6 @@
+{
+  "about": { "collection": "thermal_zone_types", "synthesised": true, "source": "Invented from the sysfs thermal interface: the type file holds the zone type." },
+  "items": [
+    { "path": "/sys/class/thermal/thermal_zone0/type", "value": "cpu-thermal\n" }
+  ]
+}

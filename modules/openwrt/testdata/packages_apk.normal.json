@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "packages_apk", "synthesised": true, "source": "Invented from the format of the apk installed database: stanzas separated by empty lines, P: the name, V: the version." },
+  "text": "C:Q1AAAAAAAAAAAAAAAAAAAAAAAAAAA=\nP:base-files\nV:1534-r1\nA:mips_24kc\n\nC:Q1BBBBBBBBBBBBBBBBBBBBBBBBBBB=\nP:busybox\nV:1.36.1-r2\nA:mips_24kc\n\n"
+}

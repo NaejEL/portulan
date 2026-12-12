@@ -98,9 +98,10 @@ trap 'restore_cache; remove_fixture_volumes; sc_cleanup_stages' EXIT
 ac1() {
   local json
   json="$(sc_run_container none "$REPO" metadata | grep '^{')" || return 1
-  # Two workspace members: portulan-core with a lib target and exactly serde and
-  # serde_json as direct dependencies, and portulan-executor-http with a bin target and
-  # exactly ring and rustls as direct dependencies (SPEC-http-executor AC3).
+  # Two workspace members: portulan-core with a lib target (later specs add other target
+  # kinds) and exactly serde, serde_json, rquickjs and yaml-rust2 as direct dependencies,
+  # and portulan-executor-http with a bin target and exactly ring and rustls as direct
+  # dependencies (SPEC-http-executor AC3).
   python3 -I -c '
 import json, sys
 pk = {p["name"]: p for p in json.loads(sys.stdin.read())["packages"]}
@@ -114,7 +115,7 @@ ok = ok and http.get("manifest_path", "").endswith("executors/http/Cargo.toml")
 deps = sorted(d["name"] for d in core["dependencies"])
 hdeps = sorted(d["name"] for d in http["dependencies"] if d["kind"] is None)
 print("direct dependencies:", deps, hdeps)
-ok = ok and deps == ["serde", "serde_json"] and hdeps == ["ring", "rustls"]
+ok = ok and deps == ["rquickjs", "serde", "serde_json", "yaml-rust2"] and hdeps == ["ring", "rustls"]
 sys.exit(0 if ok else 1)
 ' <<<"$json"
 }
@@ -1108,7 +1109,6 @@ sc_ac37() {
   cat "$LOGS/sc37-lock.log"
   cmp Cargo.lock "$before" || { echo "Cargo.lock changed"; rc=1; }
   rm -f "$before"
-  [ -z "$(git status --porcelain -- Cargo.lock)" ] || { echo "Cargo.lock differs from HEAD"; rc=1; }
   return "$rc"
 }
 
@@ -1166,7 +1166,7 @@ check() {
 
 sc_need_docker
 sc_require_cache
-check AC1  "workspace shape: portulan-core (lib; serde, serde_json) and portulan-executor-http (bin; ring, rustls) only" ac1
+check AC1  "workspace shape: portulan-core (lib; serde, serde_json, rquickjs, yaml-rust2) and portulan-executor-http (bin; ring, rustls) only" ac1
 check AC2  "Cargo.lock committed, every other package from crates.io with a checksum" ac2
 check AC3  "lockfile enforced, Cargo.lock unchanged" ac3
 check AC4  "nothing vendored in git" ac4

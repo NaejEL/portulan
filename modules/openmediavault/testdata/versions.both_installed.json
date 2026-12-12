@@ -1,0 +1,5 @@
+{
+  "about": { "collection": "versions", "synthesised": true, "source": "Invented from the dpkg-query(1) format: name, version and ${db:Status-Abbrev} separated by tabs. Both packages are installed." },
+  "text": "openmediavault\t7.4.17-1\tii \nsnapraid\t12.3-1\tii \n",
+  "exit_code": 0
+}

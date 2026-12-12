@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "loadavg", "synthesised": true, "source": "Invented from the format of proc_loadavg(5)." },
+  "text": "0.07 0.14 0.15 1/123 4567\n"
+}

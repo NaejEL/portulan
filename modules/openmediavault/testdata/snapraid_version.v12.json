@@ -1,0 +1,5 @@
+{
+  "about": { "collection": "snapraid_version", "synthesised": true, "source": "Invented from the first line printed by snapraid --version: the word snapraid, v and the version." },
+  "text": "snapraid v12.4 by Andrea Mazzoleni\n",
+  "exit_code": 0
+}

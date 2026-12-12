@@ -1,0 +1,26 @@
+{
+  "routes": [
+    { "method": "GET", "path": "/api/v1/setup" },
+    { "method": "POST", "path": "/api/v1/setup" },
+    { "method": "GET", "path": "/api/v1/session" },
+    { "method": "POST", "path": "/api/v1/session" },
+    { "method": "DELETE", "path": "/api/v1/session" },
+    { "method": "GET", "path": "/api/v1/catalogue" },
+    { "method": "POST", "path": "/api/v1/query/entities" },
+    { "method": "POST", "path": "/api/v1/query/series" },
+    { "method": "GET", "path": "/api/v1/topology" },
+    { "method": "GET", "path": "/api/v1/sources" },
+    { "method": "GET", "path": "/api/v1/freshness" },
+    { "method": "GET", "path": "/api/v1/drift" },
+    { "method": "GET", "path": "/api/v1/attention" },
+    { "method": "GET", "path": "/api/v1/events" },
+    { "method": "GET", "path": "/api/v1/preferences/home" },
+    { "method": "PUT", "path": "/api/v1/preferences/home" },
+    { "method": "PUT", "path": "/api/v1/entities/{entity_id}/declarations/must-run" },
+    { "method": "PUT", "path": "/api/v1/entities/{entity_id}/declarations/admin-address" },
+    { "method": "DELETE", "path": "/api/v1/entities/{entity_id}/declarations/admin-address" },
+    { "method": "GET", "path": "/api/v1/modules" },
+    { "method": "GET", "path": "/api/v1/modules/{module}/methods" },
+    { "method": "PUT", "path": "/api/v1/modules/{module}/methods" }
+  ]
+}

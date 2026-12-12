@@ -1,0 +1,11 @@
+{
+  "manifest_version": 1,
+  "name": "manifest_ambiguous",
+  "version": "1",
+  "description": "A fictional module that the loader refuses: it has two manifests.",
+  "coverage": { "equipment": "declared" },
+  "touches": { "files_read": ["/etc/example"] },
+  "collections": [
+    { "name": "only", "capability": "base", "request": { "read_file": "/etc/example" }, "decode": "text", "request_only": true }
+  ]
+}

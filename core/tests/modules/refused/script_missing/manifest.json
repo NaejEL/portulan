@@ -1,0 +1,12 @@
+{
+  "manifest_version": 1,
+  "name": "script_missing",
+  "version": "1",
+  "description": "A fictional module that the loader refuses: the script it names is not there.",
+  "coverage": { "equipment": "declared" },
+  "touches": { "files_read": ["/etc/example"] },
+  "script": "absent.js",
+  "collections": [
+    { "name": "served", "capability": "base", "request": { "read_file": "/etc/example" }, "decode": "text" }
+  ]
+}

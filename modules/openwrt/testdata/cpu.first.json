@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "cpu", "synthesised": true, "source": "Invented from the format of proc_stat(5): the first line holds user nice system idle iowait irq softirq steal guest guest_nice." },
+  "text": "cpu  1000 0 500 8000 500 0 0 0 0 0\ncpu0 500 0 250 4000 250 0 0 0 0 0\nintr 12345 1 2\nctxt 99999\nbtime 1765000000\n"
+}

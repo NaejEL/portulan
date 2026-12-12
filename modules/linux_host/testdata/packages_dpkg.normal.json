@@ -1,0 +1,5 @@
+{
+  "about": { "collection": "packages_dpkg", "synthesised": true, "source": "Invented from the dpkg-query(1) format: name, version and ${db:Status-Abbrev} (three characters) separated by tabs. Three installed packages and one removed with configuration kept (rc)." },
+  "text": "base-files\t12.4+deb12u7\tii \nbash\t5.2.15-2+b7\tii \nopenssl\t3.0.15-1~deb12u1\tii \nold-package\t1.0-1\trc \n",
+  "exit_code": 0
+}

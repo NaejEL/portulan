@@ -1,0 +1,12 @@
+{
+  "manifest_version": 1,
+  "name": "script_missing_function",
+  "version": "1",
+  "description": "A fictional module that the loader refuses: its script does not export the function of the collection.",
+  "coverage": { "equipment": "declared" },
+  "touches": { "files_read": ["/etc/example"] },
+  "script": "script.js",
+  "collections": [
+    { "name": "served", "capability": "base", "request": { "read_file": "/etc/example" }, "decode": "text" }
+  ]
+}

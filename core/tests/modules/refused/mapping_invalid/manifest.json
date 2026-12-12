@@ -1,0 +1,21 @@
+{
+  "manifest_version": 1,
+  "name": "mapping_invalid",
+  "version": "1",
+  "description": "A fictional module that the loader refuses: its mapping reads a measure that returns does not declare.",
+  "coverage": { "equipment": "declared" },
+  "touches": { "files_read": ["/etc/example"] },
+  "collections": [
+    {
+      "name": "mapped",
+      "capability": "base",
+      "request": { "read_file": "/etc/example" },
+      "decode": "json",
+      "returns": {},
+      "map": {
+        "entity_type": "equipment",
+        "measures": [{ "name": "x.y", "from": "/x", "unit": "1" }]
+      }
+    }
+  ]
+}
