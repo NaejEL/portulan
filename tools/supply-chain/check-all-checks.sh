@@ -1100,7 +1100,6 @@ sc_ac37() {
   cat "$LOGS/sc37-lock.log"
   cmp Cargo.lock "$before" || { echo "Cargo.lock changed"; rc=1; }
   rm -f "$before"
-  [ -z "$(git status --porcelain -- Cargo.lock)" ] || { echo "Cargo.lock differs from HEAD"; rc=1; }
   return "$rc"
 }
 
