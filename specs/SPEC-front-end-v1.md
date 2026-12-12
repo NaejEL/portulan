@@ -1,10 +1,11 @@
 # SPEC — Front end v1: the accepted single-page application as product code
-Status: BLOCKED
+Status: APPROVED
 Blocking questions: Q2, Q3
 Files scope: front/**, tools/supply-chain/npm/**, docs/api/core-http-api.md, docs/supply-chain-npm.md
 Depends on: SPEC-core-model-and-collector-output
 Priority: 13
 Delivered when: the maintainer has run `bash tools/supply-chain/npm/serve.sh` on the delivered branch, used the front against the mock API on a desktop and a phone-sized window, and said he accepts it. He rejected the first round of prototypes on looks alone, so the verifier's approval is not enough on its own.
+Verified: factory-run-20261212-034826
 
 ## Context
 
@@ -353,6 +354,7 @@ Delivered when: the maintainer has run `bash tools/supply-chain/npm/serve.sh` on
   - (c) wait for a core API spec.
 
   Default: (a). It is the only option that is buildable now and testable offline. (b) would need storage and scheduling that no spec defines yet. The routes start from the PROPOSED shape of `docs/drafts/contract.md` §4.1 (catalogue, structured query, entity, modules, events, declarations), adding a preferences route and a per-module method setting. The main session asks the maintainer for a core API spec.
+  Answer: (a). It is the only option that is buildable now and testable offline. (b) would need storage and scheduling that no spec defines yet. The routes start from the PROPOSED shape of `docs/drafts/contract.md` §4.1 (catalogue, structured query, entity, modules, events, declarations), adding a preferences route and a per-module method setting. The main session asks the maintainer for a core API spec. (default applied automatically)
 - Q2 — **Libraries (O4, O5).** Proposal put to the maintainer: the prototype's set, at its exact versions:
   - React and React DOM;
   - `@mantine/core`, `@mantine/hooks` and `@mantine/charts`, with `recharts`;
@@ -378,19 +380,25 @@ Delivered when: the maintainer has run `bash tools/supply-chain/npm/serve.sh` on
   - (c) everything in the core.
 
   Default: (a). ADR 0020 says "each user chooses", and ADR 0033 follows each device's system.
+  Answer: (a). ADR 0020 says "each user chooses", and ADR 0033 follows each device's system. (default applied automatically)
 - Q5 — **Names the front relies on (O25).**
   Default: tiles offer what the catalogue declares. The default presets use names listed in the contract document as Proposed pending O25: memory, disk, CPU, temperature, SMART, network throughput, service run state and admin address.
+  Answer: tiles offer what the catalogue declares. The default presets use names listed in the contract document as Proposed pending O25: memory, disk, CPU, temperature, SMART, network throughput, service run state and admin address. (default applied automatically)
 - Q6 — **Who computes an entity's state.**
   Default: the API supplies it, and the core stays the single authority. The front ranks states only to sort and filter (AC15).
+  Answer: the API supplies it, and the core stays the single authority. The front ranks states only to sort and filter (AC15). (default applied automatically)
 - Q7 — **Sign-in.** SPEC-login-and-local-accounts leaves "the login page itself" to this spec, so without it nobody could sign in to the first version (ADR 0014: "authentication"). Options: (a) this spec has the sign-in page, the first-run page and the sign-out control (AC43), against the routes of SPEC-login-and-local-accounts; (b) no form here, only a "signed out" message on a 401, and a later spec adds the form.
   Default: (a). Account management (list, create, delete, change password) has no screen here and is a follow-up.
+  Answer: (a). Account management (list, create, delete, change password) has no screen here and is a follow-up. (default applied automatically)
 - Q8 — **Opt-in details.**
   Default: every point of the list below.
+  Answer: every point of the list below. (default applied automatically)
   - `HEAD` counts as beyond GET, as `opt_in_methods` already does;
   - GET cannot be switched off;
   - turning a method on needs a confirmation, and turning it off does not.
 - Q9 — **Choices the prototype guessed and nobody settled.** These are the list of palettes (ADR 0020 says only "several palettes, each in light and dark" with Nord as the default; the prototype has Industrial, Tokyo Night, Dracula, Nord, Rosé Pine and Catppuccin), the status colours and icons, the palette picker in both the top bar and Settings, and the settings each tile offers.
   Default: keep the prototype's. The tile settings are:
+  Answer: keep the prototype's. The tile settings are: (default applied automatically)
   - hardware: equipment, measures;
   - throughput: series, range;
   - CPU: hosts, range;
@@ -404,23 +412,34 @@ Delivered when: the maintainer has run `bash tools/supply-chain/npm/serve.sh` on
   The deliberately broken tile is not a product tile; the mock's fault injection replaces it.
 - Q10 — **A generic time-series tile.**
   Default: yes. The CPU and WAN tiles are presets of one tile whose series come from the catalogue. This keeps measure names out of code and serves "every widget is configurable".
+  Answer: yes. The CPU and WAN tiles are presets of one tile whose series come from the catalogue. This keeps measure names out of code and serves "every widget is configurable". (default applied automatically)
 - Q11 — **Routing.**
   Default: hash routes, as in the prototype, because how the core serves files is undecided.
+  Answer: hash routes, as in the prototype, because how the core serves files is undecided. (default applied automatically)
 - Q12 — **Content-Security-Policy.**
   Default: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`. It is recorded in the contract for the core to send.
+  Answer: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`. It is recorded in the contract for the core to send. (default applied automatically)
 - Q13 — **A fresh install with nothing watched.**
   Default: Home shows the block with zero facts, "Nothing is watched yet", and a link to Sources.
+  Answer: Home shows the block with zero facts, "Nothing is watched yet", and a link to Sources. (default applied automatically)
 - Q14 — **UI language.**
   Default: English only in v1.
+  Answer: English only in v1. (default applied automatically)
 - Q15 — **The prototype is untracked.**
   Default: when `prototypes/d-app/` exists in the working copy, the Builder reads it read-only and may copy code from it. When it does not exist, the Builder builds from this spec alone: every criterion is written so that it does not depend on the prototype. Nothing imports from `prototypes/`. The alternative is to commit its sources first.
+  Answer: when `prototypes/d-app/` exists in the working copy, the Builder reads it read-only and may copy code from it. When it does not exist, the Builder builds from this spec alone: every criterion is written so that it does not depend on the prototype. Nothing imports from `prototypes/`. The alternative is to commit its sources first. (default applied automatically)
 - Q16 — **Several dashboards, and import/export.**
   Default: not in v1. Home is the one composable dashboard.
+  Answer: not in v1. Home is the one composable dashboard. (default applied automatically)
 - Q17 — **Where the ADR 0011, 0024 and 0028 markers appear.**
   Default: on the Sources page and in the sources section of the entity modal.
+  Answer: on the Sources page and in the sources section of the entity modal. (default applied automatically)
 - Q18 — **Test tooling.**
   Default: Vitest with Testing Library in jsdom for component tests. Playwright runs from its pinned image for end-to-end tests and screenshots: `mcr.microsoft.com/playwright@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5` (`v1.65.2-noble`, the one the prototype used; UNVERIFIED that it is still served). Both write JUnit XML.
+  Answer: Vitest with Testing Library in jsdom for component tests. Playwright runs from its pinned image for end-to-end tests and screenshots: `mcr.microsoft.com/playwright@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5` (`v1.65.2-noble`, the one the prototype used; UNVERIFIED that it is still served). Both write JUnit XML. (default applied automatically)
 - Q19 — **Audit threshold.**
   Default: any advisory blocks, as on the Rust side. Only the maintainer grants an exception.
+  Answer: any advisory blocks, as on the Rust side. Only the maintainer grants an exception. (default applied automatically)
 - Q20 — **Supply-chain document.**
   Default: a separate `docs/supply-chain-npm.md`, because `docs/supply-chain.md` belongs to the Rust specs.
+  Answer: a separate `docs/supply-chain-npm.md`, because `docs/supply-chain.md` belongs to the Rust specs. (default applied automatically)

@@ -1,0 +1,14 @@
+{
+  "name": "install-script-fixture",
+  "version": "1.0.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "preinstall": "touch MARKER-root-preinstall",
+    "install": "touch MARKER-root-install",
+    "postinstall": "touch MARKER-root-postinstall"
+  },
+  "dependencies": {
+    "scriptpkg": "file:../pkg"
+  }
+}

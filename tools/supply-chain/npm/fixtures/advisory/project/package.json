@@ -1,0 +1,9 @@
+{
+  "name": "advisory-fixture",
+  "version": "1.0.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "dependencies": {
+    "fixture-vulnerable": "1.0.0"
+  }
+}
