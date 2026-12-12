@@ -1,0 +1,12 @@
+{
+  "manifest_version": 1,
+  "name": "script_does_not_compile",
+  "version": "1",
+  "description": "A fictional module that the loader refuses: its script has a syntax error.",
+  "coverage": { "equipment": "declared" },
+  "touches": { "files_read": ["/etc/example"] },
+  "script": "script.js",
+  "collections": [
+    { "name": "served", "capability": "base", "request": { "read_file": "/etc/example" }, "decode": "text" }
+  ]
+}

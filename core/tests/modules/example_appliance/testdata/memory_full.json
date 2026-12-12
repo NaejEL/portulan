@@ -1,0 +1,12 @@
+{
+  "about": {
+    "collection": "memory",
+    "synthesised": true,
+    "source": "Invented for this example: the fictional appliance does not exist."
+  },
+  "json": {
+    "node": "unit01",
+    "total": 8589934592,
+    "available": 2147483648
+  }
+}

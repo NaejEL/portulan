@@ -1,15 +1,21 @@
 [package]
 name = "portulan-core"
-description = "Portulan core: the data model and the collector output contract"
+description = "Portulan core: the data model, the collector output contract and the module runtime"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[[bin]]
+name = "portulan"
+path = "src/main.rs"
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+rquickjs = { version = "0.15", default-features = false }
+yaml-rust2 = "0.13"
 
 [lints]
 workspace = true

@@ -74,6 +74,12 @@ Direct dependencies of `portulan-core`:
 |---|---|---|
 | `serde` (feature `derive`) | Serialisation of the data model and the collector output (ADR 0028). | MIT OR Apache-2.0 |
 | `serde_json` | JSON reading and writing, with strict rejection of unknown fields and duplicate keys. | MIT OR Apache-2.0 |
+| `rquickjs` 0.15 (`default-features = false`, so no feature is enabled) | The bounded JavaScript engine that runs module scripts (ADR 0030). It exposes the memory limit, the stack limit and the interrupt handler through safe functions, so the runtime needs no `unsafe`. | MIT |
+| `yaml-rust2` 0.13 | Reads YAML manifests through its event interface, so that anchors, aliases, tags, merge keys, duplicate keys and several documents can be refused (ADR 0031). | MIT OR Apache-2.0 |
+
+The lists below are read from `Cargo.lock`. `rquickjs` resolves to exactly the 10 packages that ADR 0030 records: `rquickjs`, `rquickjs-core`, `rquickjs-sys` (which compiles QuickJS), `cc`, `find-msvc-tools`, `shlex`, `hashbrown`, `foldhash`, `equivalent` and `allocator-api2`. `yaml-rust2` resolves to 14 packages: `yaml-rust2`, `arraydeque`, `encoding_rs`, `hashlink`, `hashbrown`, `allocator-api2`, `equivalent`, `foldhash`, `cfg-if`, `core_detect`, `multiversion_no_op`, `rustversion`, `scopeguard` and `simdutf8`. The two lists share `hashbrown`, `allocator-api2`, `equivalent` and `foldhash`, so `Cargo.lock` gains 20 packages in all. `cfg-if`, `core_detect`, `multiversion_no_op`, `rustversion`, `scopeguard` and `simdutf8` come in through `encoding_rs`. Each comes from crates.io and has its checksum in `Cargo.lock`.
+
+`rquickjs-sys` compiles C (QuickJS) in the build container, so the image must provide a C compiler. The pinned image has `cc`, `gcc` and `ar` (ADR 0030); the build runs offline and `unsafe` stays denied in the core's own sources.
 
 No JSON Schema generator or validator and no date crate is used: the schemas are written by hand and dates are validated in the core.
 

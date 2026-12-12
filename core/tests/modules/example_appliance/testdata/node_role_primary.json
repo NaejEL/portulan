@@ -1,0 +1,10 @@
+{
+  "about": {
+    "collection": "node_role",
+    "synthesised": true,
+    "source": "Invented for this example: the answer to the request that the script makes."
+  },
+  "json": {
+    "role": "primary"
+  }
+}

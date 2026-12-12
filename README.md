@@ -4,7 +4,7 @@
 
 Portulan is an open-source tool to **observe**, **know** and, later, **act on** a self-hosted infrastructure: a homelab, a small office network, a few servers.
 
-**Status: design stage.** This repository holds the project's decisions and open questions, and a Rust workspace whose `core/` crate holds the data model and the collector output types, with the supply-chain safeguards of ADR 0013 (see [`docs/supply-chain.md`](docs/supply-chain.md)).
+**Status: design stage.** This repository holds the project's decisions and open questions, and a Rust workspace whose `core/` crate holds the data model and the collector output types, with the supply-chain safeguards of ADR 0013 (see [`docs/supply-chain.md`](docs/supply-chain.md)). `core/` also holds the module runtime: the manifest loader, the bounded JavaScript engine and the `portulan module test` subcommand (see [`docs/modules.md`](docs/modules.md)).
 
 ## What it is
 

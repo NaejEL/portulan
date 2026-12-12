@@ -99,7 +99,7 @@ ac1() {
   local json
   json="$(sc_run_container none "$REPO" metadata | grep '^{')" || return 1
   # One workspace member, portulan-core, with a lib target (later specs add other target
-  # kinds), and exactly serde and serde_json as direct dependencies.
+  # kinds), and exactly serde, serde_json, rquickjs and yaml-rust2 as direct dependencies.
   python3 -I -c '
 import json, sys
 pk = json.loads(sys.stdin.read())["packages"]
@@ -107,7 +107,7 @@ ok = len(pk) == 1 and pk[0]["name"] == "portulan-core"
 ok = ok and any("lib" in t["kind"] for t in pk[0]["targets"])
 deps = sorted(d["name"] for d in pk[0]["dependencies"])
 print("direct dependencies:", deps)
-ok = ok and deps == ["serde", "serde_json"]
+ok = ok and deps == ["rquickjs", "serde", "serde_json", "yaml-rust2"]
 sys.exit(0 if ok else 1)
 ' <<<"$json"
 }
@@ -1158,7 +1158,7 @@ check() {
 
 sc_need_docker
 sc_require_cache
-check AC1  "workspace shape: one lib crate, dependencies serde and serde_json only" ac1
+check AC1  "workspace shape: one lib crate, dependencies serde, serde_json, rquickjs and yaml-rust2 only" ac1
 check AC2  "Cargo.lock committed, every other package from crates.io with a checksum" ac2
 check AC3  "lockfile enforced, Cargo.lock unchanged" ac3
 check AC4  "nothing vendored in git" ac4

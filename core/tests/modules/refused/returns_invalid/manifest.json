@@ -1,0 +1,18 @@
+{
+  "manifest_version": 1,
+  "name": "returns_invalid",
+  "version": "1",
+  "description": "A fictional module that the loader refuses: a measure has a unit outside the closed list.",
+  "coverage": { "equipment": "declared" },
+  "touches": { "files_read": ["/etc/example"] },
+  "script": "script.js",
+  "collections": [
+    {
+      "name": "served",
+      "capability": "base",
+      "request": { "read_file": "/etc/example" },
+      "decode": "text",
+      "returns": { "measures": [{ "name": "x.y", "unit": "furlong" }] }
+    }
+  ]
+}

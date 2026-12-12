@@ -1,0 +1,11 @@
+{
+  "manifest_version": 1,
+  "name": "touches_incomplete",
+  "version": "1",
+  "description": "A fictional module that the loader refuses: it reads a file that touches does not list.",
+  "coverage": { "equipment": "declared" },
+  "touches": {},
+  "collections": [
+    { "name": "only", "capability": "base", "request": { "read_file": "/etc/example" }, "decode": "text", "request_only": true }
+  ]
+}
