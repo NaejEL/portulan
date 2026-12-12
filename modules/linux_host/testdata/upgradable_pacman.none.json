@@ -1,0 +1,5 @@
+{
+  "about": { "collection": "upgradable_pacman", "synthesised": true, "source": "Invented: pacman -Qu prints nothing and exits with 1 when no package can be upgraded." },
+  "text": "",
+  "exit_code": 1
+}

@@ -1,0 +1,8 @@
+{
+  "about": { "collection": "block_removable", "synthesised": true, "source": "Invented from the sysfs block interface: removable holds 1 for a removable device." },
+  "items": [
+    { "path": "/sys/block/sda/removable", "value": "0\n" },
+    { "path": "/sys/block/nvme0n1/removable", "value": "0\n" },
+    { "path": "/sys/block/loop0/removable", "value": "0\n" }
+  ]
+}

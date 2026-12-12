@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "hostname", "synthesised": true, "source": "Invented: the kernel host name file holds the name and a newline. The name is under the reserved .example domain." },
+  "text": "router01.example\n"
+}

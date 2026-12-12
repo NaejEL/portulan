@@ -1,0 +1,5 @@
+{
+  "about": { "collection": "upgradable_apt", "synthesised": true, "source": "Invented from the output format of apt list --upgradable: name/channel version architecture [upgradable from: old version]. Only openmediavault is listed." },
+  "text": "Listing...\nopenmediavault/stable 7.5.0-1 all [upgradable from: 7.4.17-1]\n",
+  "exit_code": 0
+}

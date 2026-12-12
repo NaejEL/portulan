@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "exports_effective", "synthesised": true, "source": "Invented from the format of the NFS server's etab file: the path, a tab, then client(options) words, with the options the kernel applies." },
+  "text": "/srv/media\tfs-1.example.org(rw,sync,wdelay,hide,nocrossmnt,secure,root_squash,no_all_squash,no_subtree_check,secure_locks,acl,no_pnfs,anonuid=65534,anongid=65534,sec=sys,rw,secure,root_squash,no_all_squash)\n/srv/open\t*(ro,sync,wdelay,hide,nocrossmnt,secure,root_squash,no_all_squash,no_subtree_check,secure_locks,acl,no_pnfs,anonuid=65534,anongid=65534,sec=sys,ro,secure,root_squash,no_all_squash)\n"
+}

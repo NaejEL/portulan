@@ -1,0 +1,5 @@
+{
+  "about": { "collection": "packages_pacman", "synthesised": true, "source": "Invented from the pacman -Q format: name and version separated by a space." },
+  "text": "bash 5.2.026-2\nglibc 2.40+r16+gaa533d58ff-2\nlinux 6.11.arch1-1\n",
+  "exit_code": 0
+}

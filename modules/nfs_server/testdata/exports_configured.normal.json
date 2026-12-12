@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "exports_configured", "synthesised": true, "source": "Invented from the exports(5) manual page: comments, a continuation line, a quoted path, a host, a network, a wildcard, a netgroup, the client * with and without a name, and a word that starts with a dash." },
+  "text": "# Exports of the example server\n/srv/media fs-1.example.org(rw,sync) \\\n    192.0.2.0/24(ro)\n\"/srv/with space\" *.example.org @trusted(rw)  # a comment at the end\n/srv/open *(ro) (ro) -sync\n"
+}

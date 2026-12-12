@@ -1,0 +1,46 @@
+{
+  "manifest_version": 1,
+  "name": "nfs_server",
+  "version": "0.1.0",
+  "description": "An NFS server read through the shell executor: the exports it is configured with and the exports in force. NFSv4 client state is not read. Every device fact is UNVERIFIED on a real machine.",
+  "script": "script.js",
+  "coverage": { "equipment": "module_in_read" },
+  "touches": {
+    "files_read": [
+      "/etc/machine-id",
+      "/proc/sys/kernel/hostname",
+      "/etc/exports",
+      "/var/lib/nfs/etab",
+      "/etc/exports.d/*.exports"
+    ]
+  },
+  "collections": [
+    { "name": "machine_id", "capability": "base", "request": { "read_file": "/etc/machine-id" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "hostname", "capability": "base", "request": { "read_file": "/proc/sys/kernel/hostname" }, "extract": "whole", "decode": "text", "request_only": true },
+    {
+      "name": "exports_configured", "capability": "base", "request": { "read_file": "/etc/exports" }, "extract": "whole", "decode": "text", "interval": "15min",
+      "returns": {
+        "states": [ { "name": "file_share.configured_read", "type": "boolean" } ],
+        "datasets": [ { "name": "file_share.export_configured", "fields": [
+          { "name": "path", "type": "text" },
+          { "name": "client", "type": "text" },
+          { "name": "client_kind", "type": "word", "words": ["anonymous", "netgroup", "network", "wildcard", "host"] },
+          { "name": "options", "type": "text" }
+        ] } ]
+      }
+    },
+    {
+      "name": "exports_effective", "capability": "base", "request": { "read_file": "/var/lib/nfs/etab" }, "extract": "whole", "decode": "text", "interval": "15min",
+      "returns": {
+        "states": [ { "name": "file_share.effective_read", "type": "boolean" } ],
+        "datasets": [ { "name": "file_share.export_effective", "fields": [
+          { "name": "path", "type": "text" },
+          { "name": "client", "type": "text" },
+          { "name": "client_kind", "type": "word", "words": ["anonymous", "netgroup", "network", "wildcard", "host"] },
+          { "name": "options", "type": "text" }
+        ] } ]
+      }
+    },
+    { "name": "exports_d", "capability": "base", "request": { "read_file": "/etc/exports.d/*.exports" }, "extract": "whole", "decode": "text", "request_only": true }
+  ]
+}

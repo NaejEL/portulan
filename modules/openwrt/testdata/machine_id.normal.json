@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "machine_id", "synthesised": true, "source": "Invented from machine-id(5): 32 lower-case hexadecimal characters and a newline. No real router was read." },
+  "text": "0123456789abcdef0123456789abcdef\n"
+}

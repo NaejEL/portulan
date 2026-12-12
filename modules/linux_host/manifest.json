@@ -1,0 +1,132 @@
+{
+  "manifest_version": 1,
+  "name": "linux_host",
+  "version": "0.1.0",
+  "description": "A generic Linux host read through the shell executor: memory, CPU, temperature, file systems, disks, SMART health and installed package versions. Every device fact is UNVERIFIED on a real machine.",
+  "script": "script.js",
+  "coverage": { "equipment": "module_in_read" },
+  "touches": {
+    "files_read": [
+      "/etc/machine-id",
+      "/proc/sys/kernel/hostname",
+      "/proc/meminfo",
+      "/proc/stat",
+      "/sys/class/hwmon/hwmon*/temp*_input",
+      "/sys/block/*/size",
+      "/etc/os-release",
+      "/proc/loadavg",
+      "/proc/uptime",
+      "/sys/class/hwmon/hwmon*/name",
+      "/sys/class/hwmon/hwmon*/temp*_label",
+      "/sys/class/thermal/thermal_zone*/temp",
+      "/sys/class/thermal/thermal_zone*/type",
+      "/sys/block/*/queue/rotational",
+      "/sys/block/*/removable",
+      "/lib/apk/db/installed"
+    ],
+    "commands_run": [
+      ["df", "-P", "-k"],
+      ["sleep", "1"],
+      ["sudo", "-n", "/usr/sbin/smartctl", "--json", "-H", "-A", "-i", "-n", "standby", "{disk}"],
+      ["dpkg-query", "-W", "-f=${Package}\\t${Version}\\t${db:Status-Abbrev}\\n"],
+      ["rpm", "-qa", "--qf", "%{NAME}\\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\\n"],
+      ["pacman", "-Q"],
+      ["apt", "list", "--upgradable"],
+      ["date", "-u", "-r", "/var/lib/apt/lists", "+%s"],
+      ["apk", "list", "--upgradable"],
+      ["date", "-u", "-r", "/var/cache/apk", "+%s"],
+      ["pacman", "-Qu"],
+      ["date", "-u", "-r", "/var/lib/pacman/sync", "+%s"]
+    ],
+    "installs": [
+      {
+        "path": "/etc/sudoers.d/portulan-linux_host",
+        "content": "{account} ALL=(root) NOPASSWD: /usr/sbin/smartctl --json -H -A -i -n standby {disk}"
+      }
+    ]
+  },
+  "collections": [
+    { "name": "machine_id", "capability": "base", "request": { "read_file": "/etc/machine-id" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "hostname", "capability": "base", "request": { "read_file": "/proc/sys/kernel/hostname" }, "extract": "whole", "decode": "text", "request_only": true },
+    {
+      "name": "memory", "capability": "base", "request": { "read_file": "/proc/meminfo" }, "extract": "whole", "decode": "text", "interval": "60s",
+      "returns": { "measures": [ { "name": "memory.total", "unit": "KiBy" }, { "name": "memory.used", "unit": "KiBy" } ] }
+    },
+    {
+      "name": "cpu", "capability": "base", "request": { "read_file": "/proc/stat" }, "extract": "whole", "decode": "text", "interval": "60s",
+      "returns": { "measures": [
+        { "name": "cpu.utilisation", "unit": "%" },
+        { "name": "cpu.load_1m", "unit": "1" },
+        { "name": "cpu.load_5m", "unit": "1" },
+        { "name": "cpu.load_15m", "unit": "1" },
+        { "name": "uptime", "unit": "s" }
+      ] }
+    },
+    {
+      "name": "temperature", "capability": "base", "request": { "read_file": "/sys/class/hwmon/hwmon*/temp*_input" }, "extract": "whole", "decode": "text", "interval": "60s",
+      "returns": { "measures": [ { "name": "temperature", "unit": "mCel" } ] }
+    },
+    {
+      "name": "filesystems", "capability": "base", "request": { "run": ["df", "-P", "-k"] }, "extract": "whole", "decode": "text", "interval": "5min",
+      "returns": { "measures": [ { "name": "filesystem.size", "unit": "KiBy" }, { "name": "filesystem.used", "unit": "KiBy" } ] }
+    },
+    {
+      "name": "block_devices", "capability": "base", "request": { "read_file": "/sys/block/*/size" }, "extract": "whole", "decode": "text", "interval": "15min",
+      "returns": { "datasets": [ { "name": "disk.device", "fields": [
+        { "name": "device", "type": "text" },
+        { "name": "size", "type": "quantity", "unit": "By" },
+        { "name": "rotational", "type": "boolean" },
+        { "name": "removable", "type": "boolean" }
+      ] } ] }
+    },
+    {
+      "name": "smart", "capability": "base", "request": { "read_file": "/sys/block/*/size" }, "extract": "whole", "decode": "text", "interval": "6h",
+      "returns": { "datasets": [ { "name": "disk.health", "fields": [
+        { "name": "device", "type": "text" },
+        { "name": "health", "type": "word", "words": ["passed", "failed", "not_read"] },
+        { "name": "model", "type": "text" },
+        { "name": "serial", "type": "text" },
+        { "name": "size", "type": "quantity", "unit": "By" },
+        { "name": "temperature", "type": "quantity", "unit": "Cel" },
+        { "name": "power_on_time", "type": "quantity", "unit": "h" },
+        { "name": "wearout", "type": "quantity", "unit": "%" }
+      ] } ] }
+    },
+    {
+      "name": "packages", "capability": "base", "request": { "read_file": "/etc/os-release" }, "extract": "whole", "decode": "text", "interval": "6h",
+      "returns": {
+        "states": [
+          { "name": "package.manager", "type": "word", "words": ["dpkg", "rpm", "apk", "pacman", "unknown"] },
+          { "name": "package_index.refreshed_at", "type": "timestamp" }
+        ],
+        "software": ["firmware_os", "package"]
+      }
+    },
+    { "name": "loadavg", "capability": "base", "request": { "read_file": "/proc/loadavg" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "uptime", "capability": "base", "request": { "read_file": "/proc/uptime" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "pause", "capability": "base", "request": { "run": ["sleep", "1"] }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "cpu_stat_again", "capability": "base", "request": { "read_file": "/proc/stat" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "hwmon_names", "capability": "base", "request": { "read_file": "/sys/class/hwmon/hwmon*/name" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "hwmon_labels", "capability": "base", "request": { "read_file": "/sys/class/hwmon/hwmon*/temp*_label" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "thermal_zones", "capability": "base", "request": { "read_file": "/sys/class/thermal/thermal_zone*/temp" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "thermal_zone_types", "capability": "base", "request": { "read_file": "/sys/class/thermal/thermal_zone*/type" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "block_rotational", "capability": "base", "request": { "read_file": "/sys/block/*/queue/rotational" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "block_removable", "capability": "base", "request": { "read_file": "/sys/block/*/removable" }, "extract": "whole", "decode": "text", "request_only": true },
+    {
+      "name": "smart_disk", "capability": "base",
+      "request": { "run": ["sudo", "-n", "/usr/sbin/smartctl", "--json", "-H", "-A", "-i", "-n", "standby", "{disk}"] },
+      "extract": "whole", "decode": "json", "request_only": true,
+      "parameters": [ { "name": "disk", "type": "string", "pattern": "^/dev/(sd[a-z]{1,2}|nvme[0-9]{1,2}n[0-9]{1,2})$" } ]
+    },
+    { "name": "packages_dpkg", "capability": "base", "request": { "run": ["dpkg-query", "-W", "-f=${Package}\\t${Version}\\t${db:Status-Abbrev}\\n"] }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "packages_rpm", "capability": "base", "request": { "run": ["rpm", "-qa", "--qf", "%{NAME}\\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\\n"] }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "packages_apk", "capability": "base", "request": { "read_file": "/lib/apk/db/installed" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "packages_pacman", "capability": "base", "request": { "run": ["pacman", "-Q"] }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "upgradable_apt", "capability": "base", "request": { "run": ["apt", "list", "--upgradable"] }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "index_stamp_apt", "capability": "base", "request": { "run": ["date", "-u", "-r", "/var/lib/apt/lists", "+%s"] }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "upgradable_apk", "capability": "base", "request": { "run": ["apk", "list", "--upgradable"] }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "index_stamp_apk", "capability": "base", "request": { "run": ["date", "-u", "-r", "/var/cache/apk", "+%s"] }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "upgradable_pacman", "capability": "base", "request": { "run": ["pacman", "-Qu"] }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "index_stamp_pacman", "capability": "base", "request": { "run": ["date", "-u", "-r", "/var/lib/pacman/sync", "+%s"] }, "extract": "whole", "decode": "text", "request_only": true }
+  ]
+}

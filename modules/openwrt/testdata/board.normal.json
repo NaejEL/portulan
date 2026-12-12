@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "board", "synthesised": true, "source": "Invented from the format of /etc/openwrt_release: KEY='value' lines. The release and target are invented." },
+  "text": "DISTRIB_ID='OpenWrt'\nDISTRIB_RELEASE='23.05.5'\nDISTRIB_REVISION='r24106-10cc5fcd00'\nDISTRIB_TARGET='ath79/generic'\nDISTRIB_ARCH='mips_24kc'\nDISTRIB_DESCRIPTION='OpenWrt 23.05.5 r24106-10cc5fcd00'\nDISTRIB_TAINTS=''\n"
+}

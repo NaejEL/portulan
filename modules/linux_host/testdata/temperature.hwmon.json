@@ -1,0 +1,7 @@
+{
+  "about": { "collection": "temperature", "synthesised": true, "source": "Invented from the sysfs hwmon interface: temp<N>_input holds millidegrees Celsius. One chip, two channels." },
+  "items": [
+    { "path": "/sys/class/hwmon/hwmon0/temp1_input", "value": "47500\n" },
+    { "path": "/sys/class/hwmon/hwmon0/temp2_input", "value": "45000\n" }
+  ]
+}

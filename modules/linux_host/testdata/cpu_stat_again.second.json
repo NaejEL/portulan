@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "cpu_stat_again", "synthesised": true, "source": "Invented: the same file one second after cpu.first. Delta total 500, delta idle 350." },
+  "text": "cpu  1100 0 550 8300 550 0 0 0 0 0\ncpu0 550 0 275 4150 275 0 0 0 0 0\nintr 12400 1 2\nctxt 100100\nbtime 1765000000\n"
+}

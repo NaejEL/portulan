@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "memory", "synthesised": true, "source": "Invented: a kernel before 3.14 has no MemAvailable line." },
+  "text": "MemTotal:        8000000 kB\nMemFree:         1000000 kB\nBuffers:          200000 kB\nCached:          4000000 kB\n"
+}

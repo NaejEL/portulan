@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "machine_id", "synthesised": true, "source": "Invented: a content that is not 32 lower-case hexadecimal characters." },
+  "text": "not-a-machine-id\n"
+}
