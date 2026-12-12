@@ -211,7 +211,16 @@ fn exists(path: &Path) -> bool {
 
 /// Loads the module in one directory.
 pub fn load_dir(dir: &Path) -> Result<Module, Refusal> {
-    let directory = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned();
+    // A path such as `.` or `foo/..` has no last component: its name is that of the
+    // directory it resolves to.
+    let resolved = if dir.file_name().is_none() { fs::canonicalize(dir).ok() } else { None };
+    let directory = resolved
+        .as_deref()
+        .unwrap_or(dir)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default()
+        .to_owned();
     let yaml = dir.join("manifest.yaml");
     let json = dir.join("manifest.json");
     let (path, is_yaml) = match (exists(&yaml), exists(&json)) {

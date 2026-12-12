@@ -328,11 +328,13 @@ pub fn test_module(dir: &Path, out: &mut dyn Write) -> bool {
             return false;
         }
     };
+    // Static findings are counted apart: `failed` and `total` count tests only.
+    let mut static_failed = 0usize;
     let mut failed = 0usize;
     let mut total = 0usize;
     for finding in static_check(dir) {
         say(out, &format!("FAIL static {}: {}", finding.code, finding.detail));
-        failed += 1;
+        static_failed += 1;
     }
 
     let tests_dir = if is_plain_dir(dir, "tests") { fs::read_dir(dir.join("tests")).ok() } else { None };
@@ -372,8 +374,10 @@ pub fn test_module(dir: &Path, out: &mut dyn Write) -> bool {
         say(out, "module test: FAIL (no tests)");
         return false;
     }
-    if failed > 0 {
-        say(out, &format!("module test: FAIL ({failed} of {total} failed)"));
+    if failed > 0 || static_failed > 0 {
+        let statics =
+            if static_failed > 0 { format!(", {static_failed} static finding(s)") } else { String::new() };
+        say(out, &format!("module test: FAIL ({failed} of {total} failed{statics})"));
         return false;
     }
     say(out, &format!("module test: PASS ({total} tests)"));
