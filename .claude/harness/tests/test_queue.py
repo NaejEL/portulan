@@ -270,6 +270,15 @@ class RunTest(helpers.TempDirCase):
         self.assertTrue(any("nothing to run" in b for b in d["blocking"]))
         self.assertTrue(any("requires --autonomy auto" in b for b in d["blocking"]))
 
+    def test_issue43_check_warns_about_files_a_headless_cycle_cannot_write(self):
+        """Issue #43: a Files scope naming a protected config file is warned before the run, not met after 3 tries."""
+        work, _ = phase4.project(self.tmp, {"SPEC-npm.md": phase4.spec_text(
+            "APPROUVEE", "Npm", ["Files scope: front/.npmrc, src/**, tests/**"])})
+        d = out(self, helpers.harness(["queue", "check", "--root", str(work), "--target", "main", "--autonomy", "auto"],
+                                      work, env=self.env()))
+        self.assertTrue(any(w.startswith("SPEC-npm.md: front/.npmrc: a protected config file") for w in d["warnings"]),
+                        d["warnings"])
+
     def test_30_detach_survives_the_caller_and_status_follows_it(self):
         """Issue #30: `run --detach` returns at once; the queue runs on its own; `status` reads it."""
         work, _ = phase4.project(self.tmp, {"SPEC-solo.md": phase4.spec_text("APPROUVEE", "Solo")})

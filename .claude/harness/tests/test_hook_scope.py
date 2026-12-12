@@ -39,6 +39,15 @@ class PathsTest(unittest.TestCase):
             self.assertFalse(scope.secret_hit(name), name)
 
 
+    def test_issue43_walls_a_headless_cycle_cannot_pass(self):
+        """Issue #43: `queue check` names the scope's secret files outside a test folder and the protected config
+        files; a fixture under a test folder, and a glob, are not walls."""
+        walls = scope.headless_walls(["tests/certs/ca.pem", "config/server.key", "front/.npmrc", "src/**", "tests/**"])
+        self.assertEqual([w.split(":")[0] for w in walls], ["config/server.key", "front/.npmrc"])
+        self.assertFalse(scope.secret_hit("tests/certs/ca.pem", ["tests/**"]))
+        self.assertTrue(scope.secret_hit("tests/certs/ca.pem"))
+        self.assertTrue(scope.secret_hit("certs/ca.pem", ["certs/**"]))
+
 class ContextTest(helpers.TempDirCase):
     def start(self, session="s1", skill="factory-run", spec="specs/SPEC-a.md"):
         run = runs.create(self.tmp, skill if skill != "ship-pr" else "ship-pr", {"status": "running", "spec": spec,
@@ -177,6 +186,14 @@ class HooksTest(helpers.TempDirCase):
         self.assertIn("— secret", next((self.work / ".harness" / "runs").glob("STOP-*.md")).read_text(encoding="utf-8"))
         self.assertEqual(self.edit(".env", session="nobody").returncode, 0)
 
+
+    def test_issue43_a_test_fixture_named_by_the_scope_is_not_a_secret(self):
+        """Issue #43: a certificate under a test folder the Files scope covers (tests/**) is the spec's work: it
+        passes; the same kind of file outside a test folder still stops the cycle."""
+        self.assertEqual(self.edit("tests/certs/ca.pem", tool="Write").returncode, 0)
+        self.assertEqual(list((self.work / ".harness" / "runs").glob("STOP-*.md")), [])
+        self.assertEqual(self.edit("src/server.key", tool="Write").returncode, 2)
+        self.assertIn("— secret", next((self.work / ".harness" / "runs").glob("STOP-*.md")).read_text(encoding="utf-8"))
 
 class DiffTest(helpers.TempDirCase):
     def test_hd01_only_the_files_of_the_pr_diff(self):

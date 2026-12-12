@@ -133,7 +133,7 @@ def pre_edit(payload, root):
     rel = scope.normalize(path, root)
     if rel is None:
         return 0, None
-    if scope.secret_hit(rel):
+    if scope.secret_hit(rel, scope.perimeter_of(root, ctx)):
         core("stops").write(root, ctx["skill"], "secret", {"reason": "The cycle tried to edit a secret file: %s" % rel,
                                                          "items": [rel], "spec": ctx.get("spec")},
                             os.path.join(root, ctx["run"]))

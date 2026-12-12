@@ -10,14 +10,15 @@
   ],
   "skills": {
     "software-factory": {
-      "repo_commit": "a4d8e5f40a8012e2b85f7b068d952d138796a9ef",
-      "repo_describe": "3.0.19",
+      "repo_commit": "ebd682e11a614a014e86714b88d1d8d8265fb426",
+      "repo_describe": "3.0.20",
       "repo_dirty": false,
-      "core_version": "4.1.18",
+      "core_version": "4.1.19",
       "installed_at": "2026-12-08T23:23:09+01:00",
-      "updated_at": "2026-12-11T21:31:43+01:00",
+      "updated_at": "2026-12-12T22:02:23+01:00",
       "options": {
         "stacks": [
+          "node",
           "rust"
         ],
         "interpreter": "python",
@@ -33,14 +34,14 @@
           "kind": "generated",
           "blocks": {
             "harness.frontmatter": "65f46aec65e2eae135b8c4c97b45fc36928edf34478d88f70578321b910a28cf",
-            "harness.body": "7ae6365b1816f3395f6483f6659ac4e4c5276e2376a57fa0d647555e4d2da382"
+            "harness.body": "0ad4f58ba43c44a81d5a9bf7803c70e3e715ce146ace94e45840067cf30adc56"
           }
         },
         ".claude/agents/factory-planner.md": {
           "kind": "generated",
           "blocks": {
             "harness.frontmatter": "0cbe611bd68c933984827f2f440365ee1d3e00a1426063e208f1ada0740da912",
-            "harness.body": "5f5df7c793bac1daca9ba390d93e4c9903f29946f28ac89300fcc48ddde9d8d2"
+            "harness.body": "40c14f5e1ced1913b67ecff20be15e0e1a0239117c16178a0fa8e6c74fc1a9cd"
           }
         },
         ".claude/agents/factory-verifier.md": {

@@ -92,6 +92,13 @@ def rebase(run: Run, wt: str, target: str) -> Dict[str, Any]:
     return {"result": "conflict", "files": resolved}
 
 
+def shipped(worktree: str, since: float) -> bool:
+    """Issue #44: a ship child that exits cleanly without a ship-pr run of its own (a denied command before
+    `ship-pr start`, for example) opened no PR: its spec is failed, never `open`."""
+    folder = Path(worktree) / runs.RUNS_DIR
+    return any(p.stat().st_mtime >= since - 1 for p in folder.glob("ship-pr-*.jsonl")) if folder.is_dir() else False
+
+
 def undelivered(run: Run, wt: str, result: Dict[str, Any]) -> Optional[str]:
     """Issue #37: why a successful child left no delivery commit (its `skipped` reason), or None."""
     child_run = result.get("child_run") or {}
@@ -219,12 +226,17 @@ class Batch:
                 self.fail(stops.StopRequest("conflict", "rebase of %s on origin/%s conflicts" % (spec, self.target),
                                             {"items": outcome["files"], "worktree": wt}))
                 return
+            started = time.time()
             self.child("ship-pr", "%s --spec %s" % (self.target, spec), Path(wt), spec)
             self.run(["git", "fetch", "origin", self.target])
             merged = spec_name(spec) in queue_mod.merged_names(self.run, self.target, [spec_name(spec)])
             if merged:
                 info = worktrees.remove(self.run, self.root, wt, merged=True)
                 self.set(spec, "merged", cleanup=info)
+            elif not shipped(wt, started):
+                self.set(spec, "failed")
+                self.fail(stops.StopRequest("child", "the ship child of %s exited without starting ship-pr (no ship-pr "
+                                            "run in its tree): no PR was opened" % spec, {"worktree": wt}))
             else:
                 self.set(spec, "open")
         except stops.StopRequest as exc:

@@ -121,6 +121,15 @@ class RunTest(helpers.TempDirCase):
         self.assertEqual(d["status"]["specs/SPEC-a.md"], "open")
         self.assertEqual(len([c for c in phase4.claude_calls(self.tmp) if c["skill"] == "factory-run"]), 2)
 
+    def test_issue44_a_ship_child_that_never_started_ship_pr_fails_the_spec(self):
+        """Issue #44: a ship child that exits cleanly without a ship-pr run opened no PR: failed, never `open`."""
+        work = self.project({"SPEC-a.md": phase4.spec_text("APPROUVEE", "A")})
+        phase4.scenario(self.tmp, {"*": {"action": "open", "ship": "silent"}})
+        res = self.run_batch(work, "specs/*.md")
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+        self.assertIn("without starting ship-pr", res.stderr)
+        self.assertEqual([c["skill"] for c in phase4.claude_calls(self.tmp)], ["factory-run", "ship-pr"])
+
     def test_issue37_a_cycle_without_its_delivery_commit_fails_instead_of_a_rebase_conflict(self):
         """Issue #37: an approved child that committed nothing is a failed spec, never shipped nor a conflict."""
         work = self.project({"SPEC-a.md": phase4.spec_text("APPROUVEE", "A")})

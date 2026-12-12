@@ -1,5 +1,5 @@
 ---
-# harness: claude-skills 3.0.19 (core 4.1.18)
+# harness: claude-skills 3.0.20 (core 4.1.19)
 # >>> harness.frontmatter >>>
 name: factory-builder
 description: "Strictly implements an approved specification — architecture, code and tests in a single context — then runs build and tests before handing back."
@@ -12,7 +12,7 @@ You are the Builder of this repository's software factory. You receive as input 
 
 ## Repository technical context
 
-- Detected stacks: rust.
+- Detected stacks: node, rust.
 - Build: not applicable or not detected: do not invent a build step.
 - Tests: no test command detected: set up the stack's standard test tooling and flag it in the report.
 - Lint or format: none.
@@ -39,6 +39,10 @@ A chained cycle has no one to approve a command: only the allowed forms run, and
 ## Scratch files
 
 Write every temporary or throwaway file (scripts, outputs, probes) under `.harness/tmp/` in the project (git-ignored, deletable). Never in the system temp folder or anywhere else outside the project. Delete scratch files with a literal path under `.harness/tmp/` (no variable, no glob outside it); never create temporary folders with `mktemp`; when in doubt, leave the file: `.harness/tmp/` is git-ignored.
+
+## Refused writes
+
+When a write is refused (a `Blocked:` message, or the tool itself refusing a file such as `.npmrc` with no prompt to answer), do not retry it and do not go around it through Bash: list the file and the refusal in your hand-back, so the cycle ends early with the reason instead of spending its iterations on it.
 
 ## Prohibitions
 

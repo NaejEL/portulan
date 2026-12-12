@@ -40,7 +40,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set
 
-from . import chain, journal, runs, specfile, stops, stuck, worktrees
+from . import chain, journal, runs, scope, specfile, stops, stuck, worktrees
 from .proc import Result
 
 Run = Callable[..., Result]
@@ -125,7 +125,8 @@ def scan(run: Run, root: Path, target: str, fetch: bool = True, now: Optional[fl
                       "approved": parsed["role"] == "ready", "depends_on": parsed["depends_on"],
                       "priority": parsed["priority"], "unanswered": parsed["unanswered"],
                       "worktree": worktree, "errors": list(parsed["errors"]),
-                      "delivered_when": parsed["delivered_when"], "verified": parsed["verified"]}
+                      "delivered_when": parsed["delivered_when"], "verified": parsed["verified"],
+                      "perimeter": parsed.get("perimeter") or []}
 
     folder = root / "specs"
     for path in sorted(folder.glob("*.md")) if folder.is_dir() else []:
@@ -488,6 +489,8 @@ def check(run: Run, root: Path, target: str, policy: str, include_proposed: bool
             warnings.append("%s will stop at \"verified\" (Delivered when: %s)%s"
                             % (r["file"], r["delivered_when"][:120],
                                "; never merged by the queue, so %s will not run" % ", ".join(waiting) if waiting else ""))
+        for wall in scope.headless_walls(r.get("perimeter") or []):
+            warnings.append("%s: %s; create it before the run" % (r["file"], wall))
     return {"ok": not blocking, "blocking": blocking, "warnings": warnings, "will_run": names,
             "left": [x for x in leftovers(listing, set(), include_proposed) if x["file"] not in names]}
 

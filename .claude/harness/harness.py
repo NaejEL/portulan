@@ -485,10 +485,22 @@ def _policy(root: Path, flag: Optional[str]) -> Tuple[str, str]:
         raise Usage(str(exc))
 
 
+def _run_autonomy(run: Optional[Path], flag: Optional[str]) -> Optional[str]:
+    """Issue #42: without --autonomy, a run that already recorded its policy keeps it: a later step
+    of the run (a gate, a sub-command) never falls back to the stamp, so a run started with
+    `--autonomy auto` is never downgraded to `gate` halfway through."""
+    if flag is not None or run is None:
+        return flag
+    recorded = runs.load_state(run).get("autonomy")
+    return recorded if recorded in gates.POLICIES else None
+
+
 def _note_autonomy(run: Path, root: Path, flag: Optional[str]) -> str:
     """AP-03 and AP-04: the effective policy of a run, journaled once (`autonomy` event) and kept in its state."""
-    value, source = _policy(root, flag)
     state = runs.load_state(run)
+    if flag is None and state.get("autonomy") in gates.POLICIES:
+        return state["autonomy"]
+    value, source = _policy(root, flag)
     if state.get("autonomy") != value:
         journal.append(run, {"event": "autonomy", "value": value, "source": source})
         state["autonomy"] = value
@@ -527,7 +539,7 @@ def cmd_gate_decide(args: argparse.Namespace) -> int:
     root = Path(runs.load_state(run)["root"]) if run is not None else Path(args.root)
     # GT-01: an invalid .claude/harness.json is refused BEFORE any run is opened
     # (no orphan run left behind by an exit 2).
-    policy, _source = _policy(root, args.autonomy)
+    policy, _source = _policy(root, _run_autonomy(run, args.autonomy))
     dynamic = gates.stamp_ship_target(root) if gate.id == "ship-pr.target" and policy == "auto" else None
     event = gates.decide(gate.id, policy, ambiguous=args.ambiguous, inputs=_inputs(args.input), default=dynamic)
     if run is None:
@@ -1948,8 +1960,12 @@ def cmd_fr_deliver(args: argparse.Namespace) -> int:
     state["delivered"] = result
     runs.save_state(run, state)
     ship = not state.get("deliver_only")
-    emit(dict(result, ship=ship, ship_args="%s --autonomy %s --spec %s" % (target, state.get("autonomy", "gate"),
-                                                                           state["spec"]) if ship else None))
+    ship_args = None
+    if ship:
+        ship_args = chain.with_core_option("%s --autonomy %s --spec %s" % (target, state.get("autonomy", "gate"),
+                                                                       state["spec"]),
+                                           root, chain.allowed_tools(root, "factory-run", {"with_ship": True}))
+    emit(dict(result, ship=ship, ship_args=ship_args))
     return 0
 
 

@@ -474,7 +474,7 @@ def keep_allowed_tools(new: str, old: str, extra: Iterable[str] = ()) -> str:
         value = previous[min(len(seen), len(previous) - 1)]
         seen.append(m.start())
         quote = '"' if m.group("dq") is not None else "'"
-        if ('"' if quote == "'" else "'") in value:
+        if quote in value:  # issue #41: only the quote that will wrap the kept value breaks it
             return m.group(0)
         present = [t.strip() for t in value.split(",") if t.strip()]
         sep = ", " if ", " in value else ","

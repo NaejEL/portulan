@@ -47,6 +47,28 @@ class CoversTest(unittest.TestCase):
         self.assertTrue(any(perms.covers(t, used) for t in tools))
 
 
+class ShipCoreTest(helpers.TempDirCase):
+    def test_issue44_a_ship_child_runs_the_project_core_its_rules_allow(self):
+        """Issue #44: a ship child is told to use the project copy of the core, and every core command ship-pr
+        runs is allowed on that copy, whether or not the project's own rules already named it."""
+        from hcore import chain
+        narrow = ["Read", "Bash(git *)", "Bash(python .claude/harness/harness.py factory-run *)",
+                  "Bash(python .claude/harness/harness.py gate *)"]
+        tools = chain.with_ship_core(narrow)
+        for sub in chain.SHIP_CORE_COMMANDS:
+            used = "Bash(python .claude/harness/harness.py %s start --target main)" % sub
+            self.assertTrue(any(perms.covers(t, used) for t in tools), sub)
+        self.assertEqual(tools.count("Bash(python .claude/harness/harness.py gate *)"), 1)
+        self.assertEqual(chain.with_ship_core(["Bash(python *)"]), ["Bash(python *)"])
+        self.assertEqual(chain.with_core_option("main --spec s.md", self.tmp, narrow), "main --spec s.md")
+        (self.tmp / ".claude" / "harness").mkdir(parents=True)
+        (self.tmp / ".claude" / "harness" / "harness.py").write_text("", encoding="utf-8")
+        self.assertEqual(chain.with_core_option("main --spec s.md", self.tmp, ["Bash(py -3 .claude/harness/harness.py gate *)"]),
+                         'main --spec s.md --core "py -3 .claude/harness/harness.py"')
+        self.assertIn("Bash(python .claude/harness/harness.py ship-pr *)",
+                      chain.allowed_tools(self.tmp, "ship-pr", {"allowed_tools": narrow}))
+
+
 class CheckGrantTest(helpers.TempDirCase):
     def setUp(self):
         super().setUp()

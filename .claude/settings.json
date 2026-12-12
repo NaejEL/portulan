@@ -3,7 +3,9 @@
     "deny": [
       "Read(./factory-logs/**)",
       "Read(./.git/objects/**)",
-      "Read(./target/**)"
+      "Read(./target/**)",
+      "Read(./node_modules/**)",
+      "Read(./dist/**)"
     ]
   },
   "hooks": {

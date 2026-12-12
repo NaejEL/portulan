@@ -36,6 +36,10 @@ ARTEFACT_DIRS = ("factory-logs", "lab-logs", "experiments/results", ".harness/ru
 SCRATCH_DIR = ".harness/tmp"
 SECRET_PATTERNS =(".env", ".env.*", "*.pem", "*.key", "id_rsa*", "*.p12", "*.pfx")
 SECRET_ALLOWED = (".env.example",)
+TEST_DIRS = ("test", "tests", "__tests__", "testdata", "test-data", "fixtures", "__fixtures__")
+# Config files Claude Code itself may refuse to write without a prompt: a headless child cannot create them.
+PROTECTED_CONFIG = (".npmrc", ".yarnrc", ".yarnrc.yml", ".pypirc", ".netrc", ".gitconfig", ".bashrc", ".zshrc",
+                    ".profile", ".bash_profile")
 WIN_DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
 
 
@@ -199,9 +203,33 @@ def current(root: Path, session: Optional[str], now: Optional[float] = None) -> 
 
 # --------------------------------------------------------- scope and secrets
 
-def secret_hit(rel: str) -> bool:
+def in_test_dir(rel: str) -> bool:
+    return any(part in TEST_DIRS for part in rel.split("/")[:-1])
+
+
+def secret_hit(rel: str, perimeter: Optional[List[str]] = None) -> bool:
+    """Q15: a secret file. Issue #43: a test fixture (a certificate or key under a test folder) that the spec's
+    Files scope names is the spec's own work, not a secret: it passes."""
     name = rel.rsplit("/", 1)[-1]
-    return name not in SECRET_ALLOWED and any(fnmatch.fnmatchcase(name, p) for p in SECRET_PATTERNS)
+    if name in SECRET_ALLOWED or not any(fnmatch.fnmatchcase(name, p) for p in SECRET_PATTERNS):
+        return False
+    return not (in_test_dir(rel) and any(matches(g, rel) for g in perimeter or []))
+
+
+def headless_walls(perimeter: List[str]) -> List[str]:
+    """Issue #43: the Files scope entries an unattended cycle cannot write: a secret file outside a test folder
+    (the guard stops the cycle) or a protected config file (Claude Code refuses it without a prompt)."""
+    out: List[str] = []
+    for glob in perimeter:
+        rel = glob.replace("\\", "/")
+        name = rel.rsplit("/", 1)[-1]
+        if any(c in name for c in "*?["):
+            continue
+        if secret_hit(rel, perimeter):
+            out.append("%s: a secret file, the cycle stops when it edits it" % rel)
+        elif name in PROTECTED_CONFIG:
+            out.append("%s: a protected config file, a headless child may be refused its creation" % rel)
+    return out
 
 
 def perimeter_of(root: Path, ctx: Dict[str, Any]) -> List[str]:

@@ -575,6 +575,19 @@ class GenericEngineTest(helpers.TempDirCase):
         self.assertTrue(any("line 2" in w and "without a quoted value" in w
                             for w in fusion.union_allowed_tools(sh, ["x"])[1]))
 
+    def test_issue41_a_kept_value_holding_the_other_quote_survives(self):
+        """Issue #41: a project value holding the other quote (an apostrophe in bash, a double quote in
+        PowerShell) is kept; only a value holding the wrapping quote falls back to the template."""
+        sh_new = 'cmd+=(--allowedTools "Read,Grep")\n'
+        sh_old = 'cmd+=(--allowedTools "Read,Bash(git commit -m \'x\')")\n'
+        self.assertEqual(fusion.keep_allowed_tools(sh_new, sh_old, ["Grep"]),
+                         'cmd+=(--allowedTools "Read,Bash(git commit -m \'x\'),Grep")\n')
+        ps_new = "$a += @('--allowedTools', 'Read,Grep')\n"
+        ps_old = "$a += @('--allowedTools', 'Read,Bash(echo \"x\")')\n"
+        self.assertEqual(fusion.keep_allowed_tools(ps_new, ps_old),
+                         "$a += @('--allowedTools', 'Read,Bash(echo \"x\")')\n")
+        self.assertEqual(fusion.keep_allowed_tools(ps_new, sh_old), ps_new)
+
     def test_fu05_empty_tools_quoted_value_and_trailing_comment(self):
         """FU-05, iteration 2: an empty tools: (YAML null, inherits every tool) stays
         empty; a quoted value is completed inside its quotes; a trailing YAML comment

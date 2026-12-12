@@ -5,7 +5,7 @@
 # environment, the cwd and the start and end times. The behaviour comes from the
 # scenario file named by FAKE_CLAUDE_SCENARIO: {"<spec file name>": {"action": ...}}
 # with the actions merge | open | fail | stop | sleep | deliver | abandon | limit (and "ship" keys
-# for a child `ship-pr`). The git operations are real, on the repositories of the test.
+# for a child `ship-pr`: merge, open, silent = exits without a ship-pr run). The git operations are real, on the repositories of the test.
 # A child factory-run journals a run carrying HARNESS_CHAIN_ID, ended in success
 # (`abandon`: left running, exit 0 — the background builder killed by `claude -p`, issue #14).
 
@@ -137,8 +137,9 @@ def main(argv):
             git("push", "origin", "HEAD:" + target)
     runs_dir = os.path.join(os.getcwd(), ".harness", "runs")      # the logs a real child leaves in its tree
     os.makedirs(runs_dir, exist_ok=True)
-    with open(os.path.join(runs_dir, "%s-simulated.jsonl" % skill), "a", encoding="utf-8") as fh:
-        fh.write("{}\n")
+    if not (skill == "ship-pr" and scenario.get("ship") == "silent"):   # silent: denied before `ship-pr start`
+        with open(os.path.join(runs_dir, "%s-simulated.jsonl" % skill), "a", encoding="utf-8") as fh:
+            fh.write("{}\n")
     entry["end"] = time.time()
     entry["exit"] = code
     log(entry)
