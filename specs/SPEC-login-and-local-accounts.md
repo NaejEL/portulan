@@ -1,6 +1,6 @@
 # SPEC — Portulan's own login and local accounts (core side: accounts, password hashing, sessions, first run, logout, rate limiting, HTTP endpoints)
-Status: BLOCKED
-Blocking questions: Q20
+Status: PROPOSED
+Blocking questions: none
 Files scope: core/Cargo.toml, core/src/lib.rs, core/src/main.rs, core/src/auth/**, core/src/http/**, core/tests/auth_*.rs, core/tests/http_*.rs, core/tests/data/auth/**, schemas/api/**, Cargo.lock, tools/supply-chain/check-all.sh, tools/supply-chain/check-all-checks.sh, docs/api/**, docs/supply-chain.md, README.md
 Depends on: SPEC-core-model-and-collector-output
 Priority: 12
@@ -55,7 +55,7 @@ Priority: 12
 
 1. **Account store** (Q2).
    - An account holds a `username`, a password hash in PHC string format, and a creation timestamp (RFC 3339, UTC).
-   - The store is reached through an interface with one in-memory implementation in this spec. The PostgreSQL implementation is in no spec yet: it is a follow-up, to be written once SPEC-collection-scheduling-and-storage has brought PostgreSQL in (Q2).
+   - The store is reached through an interface with two implementations in this spec: PostgreSQL, which the running core uses, and an in-memory one for the tests (Q2, maintainer's decision of 12 December 2026). The PostgreSQL implementation is tested against the throwaway test server that SPEC-collection-scheduling-and-storage brought into the build image.
    - Raw passwords and raw session tokens are never stored.
 2. **Username rules** (Q5): ASCII, lowercased on input, matching `^[a-z0-9][a-z0-9._-]{0,63}$` after lowercasing. Names are unique.
 3. **Password rules and hashing** (Q4, Q6):
@@ -253,64 +253,75 @@ Priority: 12
   - (d) a minimal HTTP/1.1 server written on `std::net`, which adds no package but is a parser to maintain and an attack surface.
 
   Default: this spec introduces the server, in `core/src/http/` with a binary `core/src/main.rs`, using (a). The Builder measures it under AC3, and stops and reports if it fails the audit or the ceiling. Whether it can stream SSE later is UNVERIFIED and is for the SSE spec to check. Reason: the fewest packages among the options that do not hand-write HTTP parsing (ADR 0013).
+  Answer: (b) `hyper` 1.x server on `tokio`, decided by the maintainer on 12 December 2026 ("hyper sur tokio"). `tokio` is already in `Cargo.lock` through `postgres` (SPEC-collection-scheduling-and-storage), and the front end's live data needs a streaming response. The Builder measures the added packages under AC3 and Q17.
 - Q2 — Where are accounts and sessions stored, given that ADR 0013 says PostgreSQL and no spec introduces it yet? Options:
   - (a) a store interface with an in-memory implementation here, and the PostgreSQL implementation in a follow-up spec;
   - (b) bring PostgreSQL in here, which would also require a PostgreSQL server in the build image for offline tests;
   - (c) a file store.
 
   Default: (a). A file store would be a second storage beside ADR 0013's PostgreSQL. Option (b) needs a PostgreSQL server in the build image, which is the blocking question of SPEC-collection-scheduling-and-storage. The PostgreSQL implementation of this store is a follow-up spec that the main session puts to the maintainer.
+  Answer: (b) PostgreSQL, decided by the maintainer on 12 December 2026: the reason for (a) is gone, since SPEC-collection-scheduling-and-storage brought PostgreSQL and its test server into the core. The maintainer approved this summary ("Oui, tout").
 - Q3 — Source of randomness for salts, session tokens and the setup token. Options:
   - (a) the `getrandom` crate, which the RustCrypto stack can already pull in (UNVERIFIED);
   - (b) reading `/dev/urandom` with `std` only, with no package but Linux only;
   - (c) a random API in `std`, whose stability in Rust 1.100.1 is UNVERIFIED.
 
   Default: (a) if it is already in the tree through `argon2`, otherwise (b). The core's target platforms are not decided.
+  Answer: (a) `getrandom`, decided by the maintainer on 12 December 2026 ("Oui, tout"): it is already in `Cargo.lock`.
 - Q4 — Password hashing algorithm and parameters. Options:
   - (a) Argon2id with the second recommended option of RFC 9106 §4 (t=3, p=4, m=64 MiB; figures UNVERIFIED);
   - (b) Argon2id with t=2, p=1, m=19 MiB (the figures commonly cited from OWASP; UNVERIFIED);
   - (c) scrypt or PBKDF2.
 
   Default: (a), using the `argon2` crate (RustCrypto, package count UNVERIFIED). It is an IETF document, which ADR 0010 ranks before other sources. The parameters are written in the PHC string, so a later change needs no migration.
+  Answer: (a), using the `argon2` crate (RustCrypto, package count UNVERIFIED). It is an IETF document, which ADR 0010 ranks before other sources. The parameters are written in the PHC string, so a later change needs no migration. Default accepted by the maintainer on 12 December 2026 ("Oui, tout").
 - Q5 — Username form. Options:
   - (a) ASCII `[a-z0-9][a-z0-9._-]{0,63}`, lowercased on input;
   - (b) the full RFC 8265 UsernameCaseMapped profile, which needs Unicode tables and so a dependency.
 
   Default: (a). It borrows the word `username` from RFC 8265, not the machinery (ADR 0010).
+  Answer: (a). It borrows the word `username` from RFC 8265, not the machinery (ADR 0010). Default accepted by the maintainer on 12 December 2026 ("Oui, tout").
 - Q6 — Password length. Options:
   - (a) minimum 15 Unicode scalar values, which is believed to be NIST SP 800-63B-4's minimum for a password used alone (UNVERIFIED), with a maximum of 256;
   - (b) a minimum of 8 or 12;
   - (c) no minimum.
 
   Default: (a), with no composition rule and no truncation. The maximum bounds the hashing work.
+  Answer: (a), with no composition rule and no truncation. The maximum bounds the hashing work. Default accepted by the maintainer on 12 December 2026 ("Oui, tout").
 - Q7 — Protecting first-run setup, since anyone on the network could otherwise claim the first account. Options:
   - (a) a one-time token printed on the server's standard error at startup, required by `POST /api/v1/setup`;
   - (b) setup accepted only from loopback;
   - (c) no protection.
 
   Default: (a). It matches ADR 0008's floor ("open a terminal and paste"), and it works when the core runs on a remote host.
+  Answer: (a). It matches ADR 0008's floor ("open a terminal and paste"), and it works when the core runs on a remote host. Default accepted by the maintainer on 12 December 2026 ("Oui, tout").
 - Q8 — Session lifetimes. Options:
   - (a) idle 24 h, absolute 30 days;
   - (b) idle 30 min, absolute 12 h;
   - (c) configurable.
 
   Default: (a), fixed in this spec. A dashboard is a long-lived page (ADR 0012), and short lifetimes would log the user out constantly. Making them configurable can come later.
+  Answer: (a), fixed in this spec. A dashboard is a long-lived page (ADR 0012), and short lifetimes would log the user out constantly. Making them configurable can come later. Default accepted by the maintainer on 12 December 2026 ("Oui, tout").
 - Q9 — Transport security of the core, which no ADR settles. Options:
   - (a) the core speaks plain HTTP, TLS is terminated in front of it, and the `Secure` cookie is set by default; an explicit start-up option (insecure-HTTP mode) drops `Secure`, and the API reports `"transport": "insecure"` so that the front end can show it;
   - (b) the core terminates TLS itself, which adds a TLS stack and a certificate story;
   - (c) plain HTTP only.
 
   Default: (a). It follows the spirit of the maintainer's answer of 8 December 2026 on clear-text traffic: the product shows "cet échange circule en clair" rather than hiding or forbidding it. That answer was about module traffic, not about login, so the maintainer should confirm that it applies here.
+  Answer: (a), decided by the maintainer on 12 December 2026 ("Proxy devant, clair affiché"): TLS is terminated in front of the core, an explicit insecure-HTTP mode drops `Secure`, and the front end shows that the exchange travels in clear.
 - Q10 — Cookie name. Options:
   - (a) `__Host-portulan-session` in the default mode and `portulan-session` in insecure-HTTP mode (the `__Host-` prefix requires `Secure`);
   - (b) `portulan-session` always.
 
   Default: (a). This is a Portulan name, to be flagged in `docs/glossary.md` by the main session.
+  Answer: (a). This is a Portulan name, to be flagged in `docs/glossary.md` by the main session. Default accepted by the maintainer on 12 December 2026 ("Oui, tout").
 - Q11 — Rights between accounts. ADR 0029 says "local accounts" and nothing about roles. Options:
   - (a) every account is equal, and any logged-in account may create or delete accounts;
   - (b) an administrator role that only the first account holds;
   - (c) only the first account can manage accounts, with no named role.
 
   Default: (a). Roles would be a requirement no decision states. The risk that any user can delete the others is recorded for the maintainer.
+  Answer: (a) every account is equal, decided by the maintainer on 12 December 2026 ("Tous égaux"). Deleting the last account is refused (`account.last`).
 - Q12 — Rate-limit thresholds.
   Default: every point of the list below.
   - 5 failures per username and 20 per remote address, in a sliding 15-minute window;
@@ -318,11 +329,13 @@ Priority: 12
   - a success resets the per-username count.
 
   These are common figures, not taken from a standard.
+  Answer: every point of the list above. Default accepted by the maintainer on 12 December 2026 ("Oui, tout").
 - Q13 — Remote address behind a reverse proxy, and limiter memory. Options:
   - (a) use the TCP peer address only, and ignore `X-Forwarded-For` and `Forwarded`;
   - (b) trust `Forwarded` (RFC 7239) from a configured proxy address.
 
   Default: (a), with at most 10 000 tracked keys. When the bound is reached, the oldest key is dropped first. Option (b) can come with the deployment spec.
+  Answer: (a), with at most 10 000 tracked keys. When the bound is reached, the oldest key is dropped first. Option (b) can come with the deployment spec. Default accepted by the maintainer on 12 December 2026 ("Oui, tout").
 - Q14 — Error shape.
   Default: RFC 9457 problem details with `type: "about:blank"` and a `code` extension taken from this closed list:
   - `auth.required`, `auth.invalid_credentials`, `auth.rate_limited`;
@@ -332,6 +345,7 @@ Priority: 12
   - `request.malformed`, `request.too_large`, `request.unsupported_media_type`, `request.forbidden_origin`.
 
   The dotted style follows ADR 0036's codes, such as `protocol.malformed`.
+  Answer: RFC 9457 problem details with `type: "about:blank"` and a `code` extension taken from this closed list: Default accepted by the maintainer on 12 December 2026 ("Oui, tout").
 - Q15 — Request body cap and CSRF checks.
   Default: every point of the list below.
   - 16 KiB per body;
@@ -340,6 +354,7 @@ Priority: 12
   - `SameSite=Strict` on the cookie.
 
   No CSRF token is used, which avoids adding state the front end must carry.
+  Answer: every point of the list above. Default accepted by the maintainer on 12 December 2026 ("Oui, tout").
 - Q16 — Route prefix and paths.
   Default: the `/api/v1/` prefix proposed in `docs/drafts/contract.md`, with these routes:
   - `GET` and `POST /api/v1/setup`;
@@ -360,13 +375,18 @@ Priority: 12
   - `GET /api/v1/accounts`: `accounts`, a list of `{username, created_at}`.
 
   A later API spec may move the routes, and that is a breaking change.
+  Answer: the `/api/v1/` prefix proposed in `docs/drafts/contract.md`, with these routes: Default accepted by the maintainer on 12 December 2026 ("Oui, tout").
 - Q17 — Ceiling on registry packages this spec may add to `Cargo.lock`, counting every platform.
   Default: 40. Above it, the Builder stops and reports, so that the maintainer chooses with measured figures, as he did for QuickJS (ADR 0030) and YAML (ADR 0031).
+  Answer: 40. Above it, the Builder stops and reports, so that the maintainer chooses with measured figures, as he did for QuickJS (ADR 0030) and YAML (ADR 0031). Default accepted by the maintainer on 12 December 2026 ("Oui, tout").
 - Q18 — API and MCP tokens. ADR 0029 says "sessions and tokens" for the first version, but no decision says who uses tokens or with which scopes. Options:
   - (a) a separate follow-up spec;
   - (b) include personal bearer tokens here, with no scopes.
 
   Default: (a). The main session should raise the follow-up with the maintainer, because the first version still needs it.
+  Answer: (a). The main session should raise the follow-up with the maintainer, because the first version still needs it. Default accepted by the maintainer on 12 December 2026 ("Oui, tout").
 - Q19 — Glossary. The terms `username`, session, setup token and the cookie name are new to the project.
   Default: the Builder leaves `docs/glossary.md` alone, and the main session puts these terms to the maintainer under ADR 0010.
+  Answer: the Builder leaves `docs/glossary.md` alone, and the main session puts these terms to the maintainer under ADR 0010. Default accepted by the maintainer on 12 December 2026 ("Oui, tout").
 - Q20 — **The maintainer reviews this spec's open questions before it is built.** Asked on 10 December 2026 whether the defaults of this spec may be applied without him under the `auto` policy, he answered "Je relis avant". The spec is not built until he has read its open questions and given his answer here.
+  Answer: Reviewed by the maintainer on 12 December 2026: Q1, Q9 and Q11 answered as given, every other question takes its Default ("Oui, tout").
