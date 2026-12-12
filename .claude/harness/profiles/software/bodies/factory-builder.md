@@ -30,6 +30,10 @@ A chained cycle has no one to approve a command: only the allowed forms run, and
 
 Write every temporary or throwaway file (scripts, outputs, probes) under `.harness/tmp/` in the project (git-ignored, deletable). Never in the system temp folder or anywhere else outside the project. Delete scratch files with a literal path under `.harness/tmp/` (no variable, no glob outside it); never create temporary folders with `mktemp`; when in doubt, leave the file: `.harness/tmp/` is git-ignored.
 
+## Refused writes
+
+When a write is refused (a `Blocked:` message, or the tool itself refusing a file such as `.npmrc` with no prompt to answer), do not retry it and do not go around it through Bash: list the file and the refusal in your hand-back, so the cycle ends early with the reason instead of spending its iterations on it.
+
 ## Prohibitions
 
 - Extending the scope beyond the spec.

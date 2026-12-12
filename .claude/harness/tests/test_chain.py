@@ -64,7 +64,8 @@ class ArgumentsTest(unittest.TestCase):
         self.assertEqual((chain.MAX_TURNS["factory-run"], chain.MAX_TURNS["ship-pr"]), (100, 200))
         with helpers.tempfile.TemporaryDirectory() as tmp:
             tools = chain.allowed_tools(helpers.Path(tmp), "ship-pr", {"allowed_tools": ["Read"]})
-        self.assertEqual(tools, ["Read", "Bash(gh *)", "Skill"])
+        core = ["Bash(python .claude/harness/harness.py %s *)" % c for c in chain.SHIP_CORE_COMMANDS]   # issue #44
+        self.assertEqual(tools, ["Read", "Bash(gh *)", "Skill"] + core)
 
 
 class SpawnTest(helpers.TempDirCase):

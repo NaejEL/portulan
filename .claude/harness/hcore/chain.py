@@ -109,11 +109,48 @@ def allowed_tools(root: Path, skill: str, chain: Optional[Dict[str, Any]] = None
     tools = with_quiet_variants(tools or list(DEFAULT_TOOLS))
     if skill == "ship-pr" or chain.get("with_ship"):
         tools += [t for t in SHIP_TOOLS if t not in tools]
+        tools = with_ship_core(tools)
     return tools
 
 
 HARNESS_CLI = ".claude/harness/harness.py"
+SHIP_CORE_COMMANDS = ("ship-pr", "gate", "journal", "begin", "activate", "deactivate")
 _BASH_RULE = re.compile(r"^Bash\((?P<pattern>.+)\)$")
+
+
+def rule_interpreter(tools: Sequence[str]) -> str:
+    """The interpreter of the stamp's own harness rules (`Bash(python .claude/harness/harness.py ...)`)."""
+    for tool in tools:
+        m = _BASH_RULE.match(tool.strip())
+        if m and (" %s " % HARNESS_CLI) in " %s " % m.group("pattern"):
+            return m.group("pattern").split(HARNESS_CLI)[0].strip() or "python"
+    return "python"
+
+
+def core_command(tools: Sequence[str]) -> str:
+    """Issue #44: the command a headless child runs the project's core with: the project copy, which its
+    allowed tools cover, never the plugin's own core (a path outside the project no rule names)."""
+    return "%s %s" % (rule_interpreter(tools), HARNESS_CLI)
+
+
+def with_ship_core(tools: Sequence[str]) -> List[str]:
+    """Issue #44: the core commands ship-pr runs, allowed on the project copy when no rule covers them yet."""
+    from . import perms     # perms imports this module
+    tools = list(tools)
+    cmd = core_command(tools)
+    for sub in SHIP_CORE_COMMANDS:
+        need = "Bash(%s %s *)" % (cmd, sub)
+        if not any(perms.covers(t, need) for t in tools):
+            tools.append(need)
+    return tools
+
+
+def with_core_option(arguments: str, root: Path, tools: Sequence[str]) -> str:
+    """Issue #44: `--core "<cmd>"` for a child that runs ship-pr in an equipped project, so the skill calls the
+    project copy instead of the plugin path and skips its interpreter detection (both denied headless)."""
+    if "--core" in arguments.split() or not (Path(root) / HARNESS_CLI).is_file():
+        return arguments
+    return '%s --core "%s"' % (arguments.strip(), core_command(tools))
 
 
 def with_quiet_variants(tools: Sequence[str]) -> List[str]:
@@ -121,12 +158,7 @@ def with_quiet_variants(tools: Sequence[str]) -> List[str]:
     each allowed project command (`Bash(bash tools/*)`) also gets its `quiet --` form, so the documented
     invocation is allowed headless too. The interpreter is the one of the stamp's own harness rules."""
     tools = list(tools)
-    interpreter = "python"
-    for tool in tools:
-        m = _BASH_RULE.match(tool.strip())
-        if m and (" %s " % HARNESS_CLI) in " %s " % m.group("pattern"):
-            interpreter = m.group("pattern").split(HARNESS_CLI)[0].strip() or interpreter
-            break
+    interpreter = rule_interpreter(tools)
     for tool in list(tools):
         m = _BASH_RULE.match(tool.strip())
         if not m:
@@ -229,6 +261,8 @@ def spawn(root: Path, skill: str, arguments: str, parent_run: Optional[str], aut
     if chain.get("max_turns") is None and skill == "factory-run" and "--ship" in arguments:
         turns = MAX_TURNS["ship-pr"]
     tools = allowed_tools(root, skill, dict(chain, with_ship="--ship" in arguments))
+    if skill == "ship-pr":
+        arguments = with_core_option(arguments, Path(cwd) if cwd else root, tools)
     argv = exe + build_argv(skill, arguments, tools, turns, autonomy)[1:]
     chain_id = new_id(root)
     work = Path(cwd) if cwd else root
