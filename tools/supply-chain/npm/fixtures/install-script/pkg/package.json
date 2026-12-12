@@ -1,0 +1,10 @@
+{
+  "name": "scriptpkg",
+  "version": "1.0.0",
+  "license": "MIT",
+  "scripts": {
+    "preinstall": "touch ../MARKER-pkg-preinstall",
+    "install": "touch ../MARKER-pkg-install",
+    "postinstall": "touch ../MARKER-pkg-postinstall"
+  }
+}
