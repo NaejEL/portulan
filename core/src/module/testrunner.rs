@@ -8,7 +8,7 @@ use super::engine::{self, Config, Fail, Native, Sandbox};
 use super::loader::{Module, SCRIPT_CAP, TESTDATA_CAP, is_plain_dir, load_dir, read_plain_below};
 use super::run::{
     Answer, Collected, CollectionRunner, Item, Parameters, Sample, SharedRunner, check_parameters,
-    parameters_from_json, parameters_to_json, run_collection,
+    parameters_from_json, parameters_to_json, run_collection_with_state,
 };
 use super::static_check::static_check;
 use serde_json::{Map, Value, json};
@@ -148,7 +148,19 @@ fn collected_from_payload(map: &Map<String, Value>) -> Result<Collected, TestErr
     if let Some(sample) = map.get("sample") {
         collected.sample = Some(as_sample(sample)?);
     }
+    if let Some(stream) = map.get("stream") {
+        collected.stream = Some(as_stream(stream)?);
+    }
     Ok(collected)
+}
+
+/// The `stream` object of a receiver's answer: passed through, not read.
+fn as_stream(value: &Value) -> Result<Value, TestError> {
+    if value.is_object() {
+        Ok(value.clone())
+    } else {
+        Err(error("collect_invalid", "stream is an object"))
+    }
 }
 
 /// Reads a recorded answer of the module's `testdata/` directory by file name.
@@ -181,6 +193,9 @@ fn collected_from_spec(module_dir: &Path, spec: &mut Map<String, Value>) -> Resu
             if let Some(code) = spec.remove("exit_code") {
                 collected.exit_code = Some(as_exit_code(&code)?);
             }
+            if let Some(stream) = spec.remove("stream") {
+                collected.stream = Some(as_stream(&stream)?);
+            }
             if let Some(extra) = spec.keys().next() {
                 return Err(error("collect_invalid", format!("unknown key `{extra}`")));
             }
@@ -189,7 +204,9 @@ fn collected_from_spec(module_dir: &Path, spec: &mut Map<String, Value>) -> Resu
         Some(_) => Err(error("testdata_name_invalid", "testdata is a file name")),
         None => {
             if let Some(extra) =
-                spec.keys().find(|k| !["text", "json", "items", "exit_code", "sample"].contains(&k.as_str()))
+                spec.keys().find(|k| {
+                    !["text", "json", "items", "exit_code", "sample", "stream"].contains(&k.as_str())
+                })
             {
                 return Err(error("collect_invalid", format!("unknown key `{extra}`")));
             }
@@ -230,13 +247,36 @@ impl Env {
         };
         let parameters = input.remove("parameters").unwrap_or_else(|| json!({}));
         let parameters = self.check_request(collection, &parameters, "request_parameters_invalid")?;
+        let state = match input.remove("state") {
+            None | Some(Value::Null) => None,
+            Some(state) => {
+                let listens = self.module.manifest.collection(collection).is_some_and(|c| c.is_listen());
+                if !listens {
+                    return Err(error("collect_invalid", "state belongs to a collection that listens"));
+                }
+                Some(state)
+            }
+        };
         let own = collected_from_spec(&self.module.dir, &mut input)?;
-        let call = run_collection(&self.module, collection, &own, &parameters, &self.shared(), &collected_at);
+        let call = run_collection_with_state(
+            &self.module,
+            collection,
+            &own,
+            &parameters,
+            &self.shared(),
+            &collected_at,
+            state.as_ref(),
+        );
         let output = match &call.output {
             Some(o) => serde_json::to_value(o).map_err(|e| error("collect_invalid", e.to_string()))?,
             None => Value::Null,
         };
-        Ok(json!({ "outcome": call.outcome.as_str(), "output": output, "error": call.detail }))
+        Ok(json!({
+            "outcome": call.outcome.as_str(),
+            "output": output,
+            "error": call.detail,
+            "state": call.state.unwrap_or(Value::Null),
+        }))
     }
 
     fn t_answer(&self, args: &[Value]) -> Result<Value, TestError> {

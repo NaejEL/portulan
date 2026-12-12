@@ -1,5 +1,5 @@
 # SPEC — Stream collections: a module declares the pushed streams it expects and decodes them itself; datasets of events; state kept between batches
-Status: PROPOSED
+Status: DELIVERED
 Blocking questions: none
 Files scope: core/**, schemas/**, docs/modules.md
 Depends on: SPEC-module-runtime, SPEC-core-model-and-collector-output, SPEC-stream-receiver
@@ -101,17 +101,23 @@ Priority: 15
 
 - Q1 — **How does a module declare a pushed stream?** Options: (a) a request kind `listen` on a collection, so that a stream is a named collection like any other (ADR 0017, ADR 0022), served by a script function; (b) a separate top-level manifest key with its own function contract.
   Default: (a). It reuses the collection name on the wire, `touches`, `interval`, `stale_after`, `returns`, the test API and the policy generator's shape.
+  Answer: (a). It reuses the collection name on the wire, `touches`, `interval`, `stale_after`, `returns`, the test API and the policy generator's shape. (default applied automatically)
 - Q2 — **How does a module say that records are events to keep?** Options: (a) `event: {time, keep_for}` on a dataset declaration; (b) a top-level `nature` per collection; (c) events as measures with a component.
   Default: (a). The instant belongs to each record, and one collection may return both current facts and events. "Event" follows RFC 5424's use ("event message") and common open-source usage; it is listed in `docs/modules.md` as a term proposed under ADR 0010.
+  Answer: (a). The instant belongs to each record, and one collection may return both current facts and events. "Event" follows RFC 5424's use ("event message") and common open-source usage; it is listed in `docs/modules.md` as a term proposed under ADR 0010. (default applied automatically)
 - Q3 — **Where is what a decoder must remember between two batches?** ADR 0042 keeps the receiver and the core ignorant of every protocol, and a script call starts from nothing. Options:
   - (a) the function returns an opaque `state`, the core stores it with the stream's cursor and gives it back at the next call;
   - (b) the receiver keeps, per capability, the messages a module asked it to keep, and gives them again with every batch. The receiver stays ignorant, but the module must say which messages, by a rule on their bytes;
   - (c) no memory: a module decodes only what one batch holds, and drops data whose template is in another batch.
 
   Default: (a). It asks nothing of the receiver and nothing protocol-shaped of the core. With (c), a NetFlow version 9 exporter that sends its templates every ten minutes would be read for a few seconds in every ten minutes.
+  Answer: (a). It asks nothing of the receiver and nothing protocol-shaped of the core. With (c), a NetFlow version 9 exporter that sends its templates every ten minutes would be read for a few seconds in every ten minutes. (default applied automatically)
 - Q4 — **Value types.** A port number or a counter in a record is a `quantity` with unit `1`; an address is `text` (untrusted, wrapped). No `integer` or `address` type is added.
   Default: as stated. Adding a value type is a contract change (SPEC-core-model-and-collector-output Q25).
+  Answer: as stated. Adding a value type is a contract change (SPEC-core-model-and-collector-output Q25). (default applied automatically)
 - Q5 — **Bounds.**
   Default: `keep_for` from `1h` to `400d`; `state` at most 256 KiB; `proposed_port` from 1024 to 65535. Proposals of this spec.
+  Answer: `keep_for` from `1h` to `400d`; `state` at most 256 KiB; `proposed_port` from 1024 to 65535. Proposals of this spec. (default applied automatically)
 - Q6 — **Vocabulary.**
   Default: no change to `docs/glossary.md`; "listen", "pushed stream" (ADR 0004's words), "event" and "state" are listed in `docs/modules.md` as proposed.
+  Answer: no change to `docs/glossary.md`; "listen", "pushed stream" (ADR 0004's words), "event" and "state" are listed in `docs/modules.md` as proposed. (default applied automatically)

@@ -62,6 +62,16 @@ pub struct Declaration {
     pub software_levels: BTreeSet<SoftwareLevel>,
     /// The coverage degree the module brings to each entity type.
     pub coverage: BTreeMap<EntityType, Coverage>,
+    /// The datasets whose records are events: each one names its time field.
+    pub events: BTreeMap<Name, EventMarker>,
+}
+
+/// The marker of a dataset of events: the field that holds each record's instant, and
+/// how long the records are kept, in seconds, when the module says so.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EventMarker {
+    pub time: Ident,
+    pub keep_for: Option<u64>,
 }
 
 /// The first difference between a collector output and a declaration.
@@ -81,6 +91,7 @@ pub enum Mismatch {
     FieldUnitDiffers { dataset: String, field: String, declared: Unit, found: Unit },
     UndeclaredLinkType { name: String },
     UndeclaredSoftwareLevel { level: SoftwareLevel },
+    EventWithoutTime { dataset: String, field: String },
 }
 
 impl fmt::Display for Mismatch {
@@ -123,6 +134,9 @@ impl fmt::Display for Mismatch {
             Mismatch::UndeclaredLinkType { name } => write!(f, "undeclared link type `{name}`"),
             Mismatch::UndeclaredSoftwareLevel { level } => {
                 write!(f, "undeclared software level {level:?}")
+            }
+            Mismatch::EventWithoutTime { dataset, field } => {
+                write!(f, "a record of the event dataset `{dataset}` lacks its time field `{field}`")
             }
         }
     }
@@ -198,6 +212,11 @@ pub fn check(output: &CollectorOutput, declaration: &Declaration) -> Result<(), 
             let Some(fields) = declaration.datasets.get(&record.dataset) else {
                 return Err(Mismatch::UndeclaredDataset { name: dataset });
             };
+            if let Some(marker) = declaration.events.get(&record.dataset)
+                && !record.fields.contains_key(&marker.time)
+            {
+                return Err(Mismatch::EventWithoutTime { dataset, field: marker.time.to_string() });
+            }
             for (field_name, value) in &record.fields {
                 let field = field_name.to_string();
                 let Some(declared) = fields.get(field_name) else {

@@ -11,7 +11,10 @@ use std::process::Command;
 
 fn module_dirs() -> Vec<PathBuf> {
     let crate_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let mut dirs = vec![crate_dir.join("tests/modules/example_appliance")];
+    let mut dirs = vec![
+        crate_dir.join("tests/modules/example_appliance"),
+        crate_dir.join("tests/modules/example_receiver"),
+    ];
     if let Ok(read) = std::fs::read_dir(crate_dir.join("../modules")) {
         let mut found: Vec<PathBuf> = read.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.is_dir()).collect();
         found.sort();

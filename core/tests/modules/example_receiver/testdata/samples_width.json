@@ -1,0 +1,11 @@
+{
+  "about": {
+    "collection": "samples",
+    "synthesised": true,
+    "source": "Invented for this example: one datagram that defines a width of 2 octets (0x01 0x02), in Base64."
+  },
+  "stream": { "epoch": "1-1", "first": 1, "last": 1 },
+  "items": [
+    { "value": "{\"data\":\"AQI=\",\"listener\":\"push-udp\",\"transport\":\"udp\",\"sender\":\"192.0.2.1\",\"received_at\":\"2026-12-10T08:30:00.000Z\"}" }
+  ]
+}

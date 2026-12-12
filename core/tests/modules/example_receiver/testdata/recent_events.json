@@ -1,0 +1,13 @@
+{
+  "about": {
+    "collection": "recent_events",
+    "synthesised": true,
+    "source": "Invented for this example: the answer of a request for the last events of the appliance."
+  },
+  "json": {
+    "events": [
+      { "at": "2026-12-10T07:00:00Z", "text": "backup finished" },
+      { "at": "2026-12-10T07:45:30Z", "text": "user signed in" }
+    ]
+  }
+}

@@ -26,7 +26,7 @@ pub mod unit;
 pub mod value;
 
 pub use datetime::{PartialDate, Timestamp};
-pub use declaration::{Declaration, Mismatch, ValueDecl, check};
+pub use declaration::{Declaration, EventMarker, Mismatch, ValueDecl, check};
 pub use display::{DisplayState, Severity, needs_attention, worst_of};
 pub use entity::{
     Coverage, Entity, EntityType, Identifier, Measure, Record, State, Strength, strength_of,

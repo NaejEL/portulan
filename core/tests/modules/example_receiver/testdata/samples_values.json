@@ -1,0 +1,11 @@
+{
+  "about": {
+    "collection": "samples",
+    "synthesised": true,
+    "source": "Invented for this example: one datagram that holds three values of 2 octets, 10, 20 and 30 (0x02 then the values), in Base64."
+  },
+  "stream": { "epoch": "1-1", "first": 2, "last": 2 },
+  "items": [
+    { "value": "{\"data\":\"AgAKABQAHg==\",\"listener\":\"push-udp\",\"transport\":\"udp\",\"sender\":\"192.0.2.1\",\"received_at\":\"2026-12-10T08:30:05.000Z\"}" }
+  ]
+}

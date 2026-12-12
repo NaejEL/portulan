@@ -1,0 +1,13 @@
+{
+  "about": {
+    "collection": "log_lines",
+    "synthesised": true,
+    "source": "Invented for this example: three messages as the receiver hands them over, one line each."
+  },
+  "stream": { "epoch": "1-1", "first": 4, "last": 6 },
+  "items": [
+    { "value": "{\"text\":\"info link is up\",\"listener\":\"push-udp\",\"transport\":\"udp\",\"sender\":\"192.0.2.1\",\"received_at\":\"2026-12-10T08:30:00.123Z\"}" },
+    { "value": "{\"text\":\"warning fan speed is low\",\"listener\":\"push-udp\",\"transport\":\"udp\",\"sender\":\"192.0.2.1\",\"received_at\":\"2026-12-10T08:30:01.456Z\"}" },
+    { "value": "{\"text\":\"restarting now\",\"listener\":\"push-udp\",\"transport\":\"udp\",\"sender\":\"192.0.2.1\",\"received_at\":\"2026-12-10T08:30:02.789Z\"}" }
+  ]
+}

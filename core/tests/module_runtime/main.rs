@@ -4,4 +4,5 @@ mod common;
 mod loading;
 mod repository;
 mod running;
+mod streams;
 mod testing;

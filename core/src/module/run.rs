@@ -129,6 +129,10 @@ pub struct Collected {
     pub truncated: bool,
     pub timed_out: bool,
     pub sample: Option<Sample>,
+    /// The `stream` object of a receiver's answer (`epoch`, `first`, `last`, ...), passed
+    /// through to the script of a `listen` collection as it is. The runtime reads none of
+    /// it.
+    pub stream: Option<Value>,
 }
 
 impl Collected {
@@ -163,13 +167,19 @@ pub struct Call {
     pub outcome: Outcome,
     pub output: Option<CollectorOutput>,
     pub detail: Option<String>,
+    /// What a `listen` function returned beside its output: handed back to the caller,
+    /// who keeps it and gives it to the next call. Present only for `ok`.
+    pub state: Option<Value>,
 }
 
 impl Call {
     fn failed(outcome: Outcome, detail: impl AsRef<str>) -> Call {
-        Call { outcome, output: None, detail: Some(super::codes::clean(detail.as_ref())) }
+        Call { outcome, output: None, detail: Some(super::codes::clean(detail.as_ref())), state: None }
     }
 }
+
+/// The largest `state` a function may return, serialised, in bytes.
+pub const STATE_LIMIT: usize = 256 << 10;
 
 fn valid_code(code: &str) -> bool {
     let mut bytes = code.bytes();
@@ -182,12 +192,24 @@ fn valid_code(code: &str) -> bool {
 /// and `json` when there is exactly one item, `exit_code` and `sample` when given.
 fn shape(
     result: &Collected,
-    decode: Decode,
+    collection: &Collection,
     module: &str,
     served: &str,
 ) -> Result<Map<String, Value>, String> {
+    let decode = collection.decode;
     let env = |text: &str| mapping::envelope(text, module, served);
     let mut out = Map::new();
+    if collection.is_listen() {
+        // A pushed message reaches the script as it came: the value is the message as JSON
+        // text, a plain string that the script parses and wraps itself. No `text`, no
+        // `json`, even with one item (SPEC-stream-collections scope 4).
+        let items: Vec<Value> = result.items.iter().map(|i| json!({ "value": i.value })).collect();
+        out.insert("items".to_owned(), Value::Array(items));
+        if let Some(stream) = &result.stream {
+            out.insert("stream".to_owned(), stream.clone());
+        }
+        return Ok(out);
+    }
     let items: Vec<Value> = result
         .items
         .iter()
@@ -246,7 +268,7 @@ fn answer_json(collection: &Collection, answer: &Answer, module: &str, served: &
             if size > ANSWER_LIMIT {
                 return failed("answer_too_large");
             }
-            match shape(c, collection.decode, module, served) {
+            match shape(c, collection, module, served) {
                 Ok(mut map) => {
                     map.insert("outcome".to_owned(), json!("collected"));
                     Value::Object(map)
@@ -316,6 +338,21 @@ pub fn run_raw(
     runner: &SharedRunner,
     collected_at: &str,
 ) -> Result<Value, (Outcome, String)> {
+    run_raw_with_state(module, collection, own, parameters, runner, collected_at, None)
+}
+
+/// [`run_raw`] for a caller that keeps the state of a `listen` collection: `state` is
+/// what the previous successful call returned, given to the function as `input.state`
+/// (`null` when there is none).
+pub fn run_raw_with_state(
+    module: &Module,
+    collection: &str,
+    own: &Collected,
+    parameters: &Parameters,
+    runner: &SharedRunner,
+    collected_at: &str,
+    state: Option<&Value>,
+) -> Result<Value, (Outcome, String)> {
     let manifest = &module.manifest;
     let Some(coll) = manifest.collection(collection) else {
         return Err((Outcome::RequestUndeclared, format!("`{collection}` is not declared")));
@@ -347,9 +384,12 @@ pub fn run_raw(
             let Some(source) = &module.script else {
                 return Err((Outcome::ScriptFailed, "the module has no script".to_owned()));
             };
-            let mut input = shape(own, coll.decode, &manifest.name, &coll.name)
+            let mut input = shape(own, coll, &manifest.name, &coll.name)
                 .map_err(|e| (Outcome::InputInvalid, e))?;
             input.insert("parameters".to_owned(), parameters_to_json(parameters));
+            if coll.is_listen() {
+                input.insert("state".to_owned(), state.cloned().unwrap_or(Value::Null));
+            }
             let bridge: Rc<RefCell<dyn Bridge>> = Rc::new(RefCell::new(HostBridge {
                 module: manifest.name.clone(),
                 served: coll.name.clone(),
@@ -439,15 +479,47 @@ pub fn run_collection(
     runner: &SharedRunner,
     collected_at: &str,
 ) -> Call {
-    let returned = match run_raw(module, collection, own, parameters, runner, collected_at) {
+    run_collection_with_state(module, collection, own, parameters, runner, collected_at, None)
+}
+
+/// [`run_collection`] for a caller that keeps the state of a `listen` collection
+/// (SPEC-stream-collections scope 5). `state` is the one the previous successful call of
+/// the same source and collection returned, or `None`. The runtime neither reads nor
+/// changes it. The `state` the function returns is taken out of its output before the
+/// validation and given back in [`Call::state`]. A collection that does not listen has no
+/// state: a function of it that returns one ends in `output_invalid`.
+pub fn run_collection_with_state(
+    module: &Module,
+    collection: &str,
+    own: &Collected,
+    parameters: &Parameters,
+    runner: &SharedRunner,
+    collected_at: &str,
+    state: Option<&Value>,
+) -> Call {
+    let mut returned = match run_raw_with_state(module, collection, own, parameters, runner, collected_at, state) {
         Ok(value) => value,
         Err((outcome, detail)) => return Call::failed(outcome, detail),
     };
     let Some(coll) = module.manifest.collection(collection) else {
         return Call::failed(Outcome::RequestUndeclared, "the collection is not declared");
     };
+    let mut kept = None;
+    if let Value::Object(map) = &mut returned
+        && let Some(returned_state) = map.remove("state")
+    {
+        if !coll.is_listen() {
+            return Call::failed(Outcome::OutputInvalid, "only a collection that listens may return a state");
+        }
+        if returned_state.to_string().len() > STATE_LIMIT {
+            return Call::failed(Outcome::OutputInvalid, "the returned state is larger than 256 KiB");
+        }
+        if !returned_state.is_null() {
+            kept = Some(returned_state);
+        }
+    }
     match validate_output(&module.manifest, coll, collected_at, &returned) {
-        Ok(output) => Call { outcome: Outcome::Ok, output: Some(output), detail: None },
+        Ok(output) => Call { outcome: Outcome::Ok, output: Some(output), detail: None, state: kept },
         Err(detail) => Call::failed(Outcome::OutputInvalid, detail),
     }
 }

@@ -34,6 +34,7 @@ Top-level keys: `manifest_version` (the integer `1`), `name`, `version`, `descri
   - `files_read`: absolute paths;
   - `commands_run`: argument vectors;
   - `http`: `{method, path}` pairs, with the optional `destination` and `stream` of the request;
+  - `listens`: `{transports, framing, as}` entries, what the module makes the host listen for;
   - `credentials`: `{kind, read_only, header}`. `read_only` is a boolean and is `true` when absent. `header` is `{name, prefix, form}` where `name` is an RFC 9110 field name and `form` is `value` or `basic`;
   - `internet`: `{name, base_url}` destinations, with `base_url` starting with `https://`;
   - `installs`: `{path, content}` entries that the enrolment writes on a target.
@@ -45,13 +46,13 @@ Top-level keys: `manifest_version` (the integer `1`), `name`, `version`, `descri
 A collection is one request and what comes back from it. Keys:
 
 - `name`, in the grammar of module names;
-- `capability`: `base` or `http` (ADR 0025);
-- `request`: exactly one of `read_file` (an absolute path), `run` (an argument vector) or `http` (`{method, path}` with an upper case `method` of 1 to 16 letters, and the optional `destination` and `stream`);
+- `capability`: `base`, `http` or `streams` (ADR 0025). `streams` is for a collection that listens, and only for it;
+- `request`: exactly one of `read_file` (an absolute path), `run` (an argument vector), `http` (`{method, path}` with an upper case `method` of 1 to 16 letters, and the optional `destination` and `stream`) or `listen` (see "Pushed streams and events");
 - `extract`: `whole`, `line`, `field` or `key_value`, with arguments checked for type only;
 - `decode`: `json` or `text`;
 - `interval` and `stale_after`: a positive integer and one of `s`, `min`, `h`, `d`, from 10 s to 7 d;
 - `parameters`: a list of `{name, type}` where `type` is `integer`, or `string` with an anchored `pattern`;
-- `returns`: what the collection may report: `measures` (name and unit), `states` (name, type, and the words of a `word`), `datasets` (name and fields), `links` (types), `identifier_schemes` (those beyond the five of ADR 0006) and `software` (levels);
+- `returns`: what the collection may report: `measures` (name and unit), `states` (name, type, and the words of a `word`), `datasets` (name and fields, and `event` for a dataset of events), `links` (types), `identifier_schemes` (those beyond the five of ADR 0006) and `software` (levels);
 - exactly one of `map`, a script function of the same name, or `request_only: true`.
 
 ### What the scheduler does with `interval` and `stale_after`
@@ -130,7 +131,7 @@ exports.memory = function (host, input) {
 - The function returns `{entities, links}` synchronously. A Promise is refused. Every text it reports is an envelope that comes from `host.untrusted`, with the provenance of the collection that the function serves.
 - The runtime sets `module`, `collection` and `collected_at`, and checks the document against what this collection declares in `returns` and `coverage`. A document that does not pass is refused whole, with `output_invalid`.
 - A returned value must be plain data: `undefined`, a function, `NaN`, `Infinity`, a BigInt, a cycle and a class instance are refused.
-- No state survives a call: each call runs in a fresh engine.
+- No state survives a call: each call runs in a fresh engine. A collection that listens is the one exception, and only through the `state` it returns (see "Pushed streams and events"); its `input` is not the one described above.
 
 ## Host API
 
@@ -277,6 +278,161 @@ A module that fails to load is refused with one code, and the other modules stil
 
 A refusal detail is a short text with its control characters removed. It can quote what the module's own files say: a name, an unknown key, or the message of an error that the script raised while loading. All of this is untrusted text. A file that is refused because it is a symbolic link, is too large or is not a plain file is never read for the detail, so its content is never quoted.
 
+## Pushed streams and events
+
+Some equipment pushes messages to the host instead of answering a request: log lines, flow records, datagrams. A module reads such messages with a collection that listens (ADR 0004, ADR 0042). Neither the core nor the receiver that listens decodes a message: the receiver cuts the bytes into messages and hands each one over as it came, and the module's script decodes it. What is specific to a protocol or a product stays in the module. The example `core/tests/modules/example_receiver/` is the reference; its appliance is fictional.
+
+The terms below are taken from ADR 0004 (pushed streams, listen), from RFC 5424 ("event message") and from common open-source usage (event, state). They are proposed under ADR 0010 and are not in `docs/glossary.md`.
+
+### The `listen` request
+
+A collection that listens has `request: {listen: {transports, framing, as, proposed_port}}`:
+
+- `transports`: a non-empty list of words, each `[a-z][a-z0-9_]{0,31}`, with no repeated word;
+- `framing`: optional, one word of the same form;
+- `as`: `text` or `base64`, how the receiver gives each message to the script;
+- `proposed_port`: optional, an integer from 1024 to 65535. It is a suggestion shown to the user, not a setting.
+
+The loader checks the form of these words and nothing else. The words that an executor accepts are that executor's: the core holds no list of transports, framings or protocols. A collection that listens has `capability: streams`, `decode: text`, the extractor `whole` and no `parameters`, and it is served by the script function of its name. A `map` or `request_only` is refused with `collection_invalid`, and so is `capability: streams` on any other kind of request. It may have `interval`, which is how often the core asks the receiver for what arrived, and `stale_after`.
+
+### `touches.listens`
+
+`touches.listens` is a list of `{transports, framing, as}` entries. Every `listen` request must appear in it and every entry must be used by a request, or the module is refused with `touches_incomplete`. An entry matches a request when the transports (as a set), the framing and `as` are the same. The listing of a loaded module gives, for each request, its transports (sorted), framing, `as` and proposed port, so that what a module makes the host listen for is shown before the user activates it.
+
+### Datasets of events
+
+A dataset that holds things that happen (a logged packet, a flow record, one traffic sample) declares `event: {time, keep_for}` beside its `fields`:
+
+- `time` names a field of the dataset whose type is `timestamp`: the instant of each record;
+- `keep_for` is optional, a span written like `interval` (`<n>h` or `<n>d`), from `1h` to `400d`.
+
+Anything else is refused with `returns_invalid`. A record of an event dataset must carry its time field: a record without it is refused with `output_invalid`, and the detail names the dataset and the field. Any collection may return an event dataset, whatever its request kind. This section only declares them: keeping events and deleting them after `keep_for` belong to the ingestion of streams.
+
+### What the script receives
+
+- `input.items`: one item for each message the receiver returned, in order. Each is `{value}`, and `value` is a plain string: the message as JSON text, with `text` or `data` (Base64) according to `as`, and `listener`, `transport`, `sender` and `received_at`. The script parses it itself. The runtime reads nothing in it. `input.text` and `input.json` are absent, even with one item.
+- `input.stream`: `{epoch, first, last}`, copied from the receiver's `stream` object, when the receiver gave one.
+- `input.state`: what the function returned as `state` at its previous successful call for the same source and collection, or `null`.
+- `input.parameters`: an empty object.
+
+The function runs even with no item. It returns an ordinary collector output. A message it cannot decode is its own matter: it skips the item, or throws and the call ends in `script_failed`. The runtime never drops an item on its own.
+
+Every string taken from a message is untrusted text, and it is wrapped with `host.untrusted` before the function returns it (ADR 0028). Unlike the items of other collections, an item here is not wrapped for the script: the value is a plain string that the script parses.
+
+### State
+
+A function of a collection that listens may return, beside `entities`, a member `state`: any JSON value whose serialised form is at most 256 KiB. The runtime removes it from the output before the validation and hands it back to its caller with the outcome. The caller keeps it and gives it back at the next call as `input.state`. The runtime does not read, check or change it. A `state` over the bound or that is not plain JSON data ends the call with `output_invalid`, and so does a `state` returned by a collection that does not listen: state serves the decoding of a stream, it is not a general memory. A function that returns no `state` leaves none, and `input.state` is `null` the next time.
+
+A decoder needs this when a message cannot be read alone, for instance a data message whose layout was sent earlier in another message. A call that fails keeps the previous state. A module must decode correctly from `null`, which is what it gets after a first start.
+
+### Decoding Base64 in a script
+
+The runtime offers no decoder: the module carries its own. This function turns Base64 with padding (RFC 4648 section 4) into a `Uint8Array`, or into `null` when the text is not Base64:
+
+```js
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+// One entry for each UTF-16 code unit: -1 marks what is not in the alphabet.
+const SEXTET = new Int8Array(65536).fill(-1);
+for (let i = 0; i < ALPHABET.length; i++) {
+  SEXTET[ALPHABET.charCodeAt(i)] = i;
+}
+
+// Four characters make three octets. A group that holds a character outside the
+// alphabet makes a negative number, since -1 has every bit set.
+function decodeBase64(text) {
+  const padding = text.endsWith("==") ? 2 : text.endsWith("=") ? 1 : 0;
+  const length = text.length - padding;
+  if (length % 4 === 1) {
+    return null;
+  }
+  const bytes = new Uint8Array(Math.floor((length * 3) / 4));
+  const whole = length - (length % 4);
+  let at = 0;
+  let i = 0;
+  for (; i < whole; i += 4) {
+    const group =
+      (SEXTET[text.charCodeAt(i)] << 18) |
+      (SEXTET[text.charCodeAt(i + 1)] << 12) |
+      (SEXTET[text.charCodeAt(i + 2)] << 6) |
+      SEXTET[text.charCodeAt(i + 3)];
+    if (group < 0) {
+      return null;
+    }
+    bytes[at++] = group >> 16;
+    bytes[at++] = (group >> 8) & 0xff;
+    bytes[at++] = group & 0xff;
+  }
+  if (length - whole > 1) {
+    const rest = (SEXTET[text.charCodeAt(i)] << 6) | SEXTET[text.charCodeAt(i + 1)];
+    if (rest < 0) {
+      return null;
+    }
+    if (length - whole === 2) {
+      bytes[at++] = rest >> 4;
+    } else {
+      const third = SEXTET[text.charCodeAt(i + 2)];
+      if (third < 0) {
+        return null;
+      }
+      const group = (rest << 6) | third;
+      bytes[at++] = group >> 10;
+      bytes[at++] = (group >> 2) & 0xff;
+    }
+  }
+  return bytes;
+}
+```
+
+### A complete manifest
+
+```yaml manifest: example_receiver_doc
+manifest_version: 1
+name: example_receiver_doc
+version: "1.0.0"
+description: "A fictional appliance that pushes log lines, to show the manifest of a module that listens."
+script: script.js
+coverage:
+  equipment: module_in_read
+touches:
+  listens:
+    - transports: [tcp, udp]
+      framing: lines
+      as: text
+collections:
+  - name: log_lines
+    capability: streams
+    request:
+      listen:
+        transports: [tcp, udp]
+        framing: lines
+        as: text
+        proposed_port: 5514
+    interval: 1min
+    stale_after: 10min
+    returns:
+      datasets:
+        - name: example_event
+          event:
+            time: time
+            keep_for: 30d
+          fields:
+            - name: time
+              type: timestamp
+            - name: text
+              type: text
+            - name: level
+              type: word
+              words: [info, warning, error, other]
+```
+
+### Testing
+
+`t.collect(collection, input)` accepts, for a collection that listens, a recorded answer or an inline `{items: [...]}`, with an optional `stream` (an object) and an optional `state`. Its result has one more member, `state`: what the function returned (`null` when nothing). A test replays two batches in order by giving the second the `state` of the first. A recorded answer of such a collection has `items` and may have `stream`. The example module's tests do both.
+
+### Bounds a batch must fit in
+
+A batch is what the receiver returns for one request: at most 500 messages and 4 MiB (the limits of its policy). The script decodes it within the bounds of every call: 32 MiB of heap and 2 s of its own time. The state is at most 256 KiB. The example module's test `full_batch_within_bounds` runs a batch of 500 messages of 1 400 octets in Base64 through the function that decodes Base64 above.
+
 ## Testing a module
 
 ```sh
@@ -292,11 +448,11 @@ The static checks apply to every module:
 - recorded answers hold only documentation addresses and reserved names (RFC 5737, RFC 3849, RFC 2606, and MAC addresses under `00:00:5e:00:53:`);
 - every string parameter has an anchored pattern that refuses `..`, a path separator trick, an absolute path, the empty string and control characters.
 
-A recorded answer in `testdata/` is JSON: `{"about": {"collection", "synthesised", "source"}}` plus one of `text`, `json` or `items`, and an optional `exit_code` or `sample`.
+A recorded answer in `testdata/` is JSON: `{"about": {"collection", "synthesised", "source"}}` plus one of `text`, `json` or `items`, and an optional `exit_code`, `sample` or `stream`.
 
 A test file calls the global `test(name, fn)`. The function receives `t`, which holds exactly:
 
-- `collect(collection, input)`: runs the collection on `input`, which is `{testdata}`, `{text}`, `{json}` or `{items}`, with an optional `parameters`, `exit_code`, `sample` and `collected_at`, and returns `{outcome, output, error}`;
+- `collect(collection, input)`: runs the collection on `input`, which is `{testdata}`, `{text}`, `{json}` or `{items}`, with an optional `parameters`, `exit_code`, `sample`, `stream`, `state` and `collected_at`, and returns `{outcome, output, error, state}`;
 - `answer(collection, parameters, answer)`: arranges what `host.collect` returns during this test. `answer` is `{testdata}`, `{text}`, `{json}`, `{items}`, `{refused: <code>}` or `{failed: <code>}`;
 - `requests()`: the requests made since the test began, each `{collection, parameters}`;
 - `manifest()`: a copy of the loaded manifest as plain data;
