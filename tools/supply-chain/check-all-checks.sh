@@ -99,7 +99,8 @@ ac1() {
   local json
   json="$(sc_run_container none "$REPO" metadata | grep '^{')" || return 1
   # Three workspace members: portulan-core with a lib target (later specs add other target
-  # kinds) and exactly serde, serde_json, rquickjs, yaml-rust2 and postgres as direct dependencies,
+  # kinds) and exactly serde, serde_json, rquickjs, yaml-rust2, postgres, argon2, getrandom, sha2,
+  # hyper, hyper-util, http-body-util and tokio as direct dependencies (SPEC-login-and-local-accounts AC2),
   # portulan-executor-http with a bin target and exactly ring and rustls as direct
   # dependencies (SPEC-http-executor AC3), and portulan-executor-stream with a bin target
   # and no dependency at all (SPEC-stream-receiver AC2).
@@ -120,7 +121,7 @@ deps = sorted(d["name"] for d in core["dependencies"])
 hdeps = sorted(d["name"] for d in http["dependencies"] if d["kind"] is None)
 sdeps = sorted(d["name"] for d in stream["dependencies"])
 print("direct dependencies:", deps, hdeps, sdeps)
-ok = ok and deps == ["postgres", "rquickjs", "serde", "serde_json", "yaml-rust2"] and hdeps == ["ring", "rustls"]
+ok = ok and deps == ["argon2", "getrandom", "http-body-util", "hyper", "hyper-util", "postgres", "rquickjs", "serde", "serde_json", "sha2", "tokio", "yaml-rust2"] and hdeps == ["ring", "rustls"]
 ok = ok and sdeps == []
 sys.exit(0 if ok else 1)
 ' <<<"$json"
@@ -1173,7 +1174,7 @@ check() {
 
 sc_need_docker
 sc_require_cache
-check AC1  "workspace shape: portulan-core (lib; serde, serde_json, rquickjs, yaml-rust2, postgres) portulan-executor-http (bin; ring, rustls) and portulan-executor-stream (bin; no dependency) only" ac1
+check AC1  "workspace shape: portulan-core (lib; serde, serde_json, rquickjs, yaml-rust2, postgres, argon2, getrandom, sha2, hyper, hyper-util, http-body-util, tokio) portulan-executor-http (bin; ring, rustls) and portulan-executor-stream (bin; no dependency) only" ac1
 check AC2  "Cargo.lock committed, every other package from crates.io with a checksum" ac2
 check AC3  "lockfile enforced, Cargo.lock unchanged" ac3
 check AC4  "nothing vendored in git" ac4
