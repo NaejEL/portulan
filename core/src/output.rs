@@ -24,6 +24,8 @@ struct RawOutput {
     module: PlainText,
     collection: PlainText,
     collected_at: Timestamp,
+    #[serde(default)]
+    data_time: Option<Timestamp>,
     entities: Vec<Entity>,
     #[serde(default)]
     links: Vec<Link>,
@@ -36,6 +38,11 @@ pub struct CollectorOutput {
     pub module: PlainText,
     pub collection: PlainText,
     pub collected_at: Timestamp,
+    /// When the data itself was produced, set by the module when it knows (optional).
+    /// The core compares it with `collected_at` to detect a source that answers with
+    /// old data.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data_time: Option<Timestamp>,
     pub entities: Vec<Entity>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<Link>,
@@ -72,6 +79,7 @@ impl TryFrom<RawOutput> for CollectorOutput {
             module: raw.module,
             collection: raw.collection,
             collected_at: raw.collected_at,
+            data_time: raw.data_time,
             entities: raw.entities,
             links: raw.links,
         })

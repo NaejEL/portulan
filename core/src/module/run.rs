@@ -401,7 +401,7 @@ pub fn validate_output(
     let Value::Object(map) = returned else {
         return Err("the function must return an object".to_owned());
     };
-    if let Some(key) = map.keys().find(|k| *k != "entities" && *k != "links") {
+    if let Some(key) = map.keys().find(|k| *k != "entities" && *k != "links" && *k != "data_time") {
         return Err(format!("the returned object holds the extra key `{key}`"));
     }
     let mut document = map.clone();

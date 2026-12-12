@@ -4,7 +4,13 @@
 //! closes (entity types, coverage degrees, units, software levels, the state ranking).
 //! It never fixes a measure name, a state name, a word, a dataset, a field or a link
 //! type: those are declared by modules (ADR 0002, ADR 0005, ADR 0030).
+//!
+//! The core also schedules collections, keeps the availability of each source and stores
+//! the results in PostgreSQL (ADR 0013): see `collect` and `store`.
 
+pub mod availability;
+pub mod clock;
+pub mod collect;
 pub mod datetime;
 pub mod declaration;
 pub mod display;
@@ -13,6 +19,7 @@ pub mod module;
 pub mod names;
 pub mod output;
 pub mod software;
+pub mod store;
 pub mod strict;
 pub mod text;
 pub mod unit;
