@@ -1,0 +1,5 @@
+{
+  "about": { "collection": "snapraid_status", "synthesised": true, "source": "Invented from the tagged log that snapraid writes with --log: one tag:value line per fact. Only four tags are read." },
+  "text": "summary:exit:unsynced\ncontent_info:block_count:5000\ncontent_info:block_unsynced:120\ncontent_info:block_bad:0\nsummary:scrub_oldest_days:35\n",
+  "exit_code": 0
+}

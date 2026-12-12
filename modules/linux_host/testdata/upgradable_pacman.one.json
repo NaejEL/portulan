@@ -1,0 +1,5 @@
+{
+  "about": { "collection": "upgradable_pacman", "synthesised": true, "source": "Invented from the pacman -Qu format: name, old version, an arrow, new version." },
+  "text": "bash 5.2.026-2 -> 5.2.037-1\n",
+  "exit_code": 0
+}

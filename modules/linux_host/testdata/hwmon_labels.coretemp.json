@@ -1,0 +1,6 @@
+{
+  "about": { "collection": "hwmon_labels", "synthesised": true, "source": "Invented from the sysfs hwmon interface: temp<N>_label is optional. Only temp1 has one here." },
+  "items": [
+    { "path": "/sys/class/hwmon/hwmon0/temp1_label", "value": "Package id 0\n" }
+  ]
+}

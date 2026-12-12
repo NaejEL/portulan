@@ -1,0 +1,4 @@
+{
+  "about": { "collection": "packages_apk", "synthesised": true, "source": "Invented from the format of the apk installed database: stanzas separated by empty lines, P: the name, V: the version." },
+  "text": "C:Q1AAAAAAAAAAAAAAAAAAAAAAAAAAA=\nP:musl\nV:1.2.4-r2\nA:x86_64\nS:383152\nT:the musl c library\n\nC:Q1BBBBBBBBBBBBBBBBBBBBBBBBBBB=\nP:busybox\nV:1.36.1-r15\nA:x86_64\nS:508420\nT:Size optimized toolbox of many common UNIX utilities\n\nC:Q1CCCCCCCCCCCCCCCCCCCCCCCCCCC=\nP:ca-certificates-bundle\nV:20240226-r0\nA:x86_64\nS:132000\nT:Pre generated bundle of Mozilla certificates\n\n"
+}

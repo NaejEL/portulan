@@ -1,5 +1,5 @@
 # SPEC — First executor-side collector modules (generic Linux host, NFS server, OpenMediaVault with SnapRAID, OpenWrt) run by the shell executor
-Status: PROPOSED
+Status: DELIVERED
 Blocking questions: none
 Files scope: modules/linux_host/**, modules/nfs_server/**, modules/openmediavault/**, modules/openwrt/**, tools/supply-chain/modules/**
 Depends on: SPEC-module-runtime, SPEC-shell-executor
@@ -347,52 +347,74 @@ Notation:
 
 - Q1 — Module names.
   Default: `linux_host`, `nfs_server`, `openmediavault` and `openwrt`, in the grammar SPEC-module-runtime fixes. No `portulan.` prefix (ADR 0004).
+  Answer: `linux_host`, `nfs_server`, `openmediavault` and `openwrt`, in the grammar SPEC-module-runtime fixes. No `portulan.` prefix (ADR 0004). (default applied automatically)
 - Q2 — Are OpenMediaVault and SnapRAID one module or two?
   Default: one module, `openmediavault`, with the SnapRAID collections inside. ADR 0018 names "OpenMediaVault, including SnapRAID", and ADR 0026 lists `snapraid` among the exact sudo commands of the OpenMediaVault reading. The module reads only the configuration files the OpenMediaVault plugin writes.
+  Answer: one module, `openmediavault`, with the SnapRAID collections inside. ADR 0018 names "OpenMediaVault, including SnapRAID", and ADR 0026 lists `snapraid` among the exact sudo commands of the OpenMediaVault reading. The module reads only the configuration files the OpenMediaVault plugin writes. (default applied automatically)
 - Q3 — Manifest format.
   Default: `manifest.json`, which SPEC-module-runtime accepts beside YAML. The probe of scope 7 reads the manifests on the build host, which has a JSON reader (`python3`) and no YAML reader.
+  Answer: `manifest.json`, which SPEC-module-runtime accepts beside YAML. The probe of scope 7 reads the manifests on the build host, which has a JSON reader (`python3`) and no YAML reader. (default applied automatically)
 - Q4 — How are values that are neither measures nor software items carried?
   Answer: given by SPEC-core-model-and-collector-output: states and records, declared in each manifest (scope 4).
 - Q5 — The executor account and the sudoers files.
   Default: the account is the target's own value, written `{account}` in the install texts and expanded at enrolment (SPEC-policy-generation-and-enrolment scope 7 and Q8). The files are `/etc/sudoers.d/portulan-linux_host` and `/etc/sudoers.d/portulan-openmediavault`; their mode (0440) and their writing are that spec's (its Q15). Lines are written one per concrete disk or array configuration, never with a wildcard.
+  Answer: the account is the target's own value, written `{account}` in the install texts and expanded at enrolment (SPEC-policy-generation-and-enrolment scope 7 and Q8). The files are `/etc/sudoers.d/portulan-linux_host` and `/etc/sudoers.d/portulan-openmediavault`; their mode (0440) and their writing are that spec's (its Q15). Lines are written one per concrete disk or array configuration, never with a wildcard. (default applied automatically)
 - Q6 — The exact `smartctl` command.
   Default: `/usr/sbin/smartctl --json -H -A -i -n standby {disk}` (`collectors-v1-targets.md` §3.2, plus `-i` for the model and serial number). The path is Unverified.
+  Answer: `/usr/sbin/smartctl --json -H -A -i -n standby {disk}` (`collectors-v1-targets.md` §3.2, plus `-i` for the model and serial number). The path is Unverified. (default applied automatically)
 - Q7 — The exact `snapraid` commands.
   Default: status through sudo, `/usr/bin/snapraid --conf {conf} --log >&1 status`; version without sudo, `/usr/bin/snapraid --version`.
+  Answer: status through sudo, `/usr/bin/snapraid --conf {conf} --log >&1 status`; version without sudo, `/usr/bin/snapraid --version`. (default applied automatically)
 - Q8 — Which SnapRAID tags are mapped for version 14 and later?
   Default: `summary:exit`, `content_info:block_unsynced`, `content_info:block_bad` and `summary:scrub_oldest_days`. Other tags are ignored.
+  Answer: `summary:exit`, `content_info:block_unsynced`, `content_info:block_bad` and `summary:scrub_oldest_days`. Other tags are ignored. (default applied automatically)
 - Q9 — SMART is read by `linux_host` (ADR 0040) and named for OpenMediaVault by ADR 0026. Options: (a) both modules carry the same SMART collections; (b) only `linux_host`, and an OpenMediaVault NAS activates both modules.
   Default: (a). It removes nothing that an ADR names. The cost is a double reading when both modules are active on one host.
+  Answer: (a). It removes nothing that an ADR names. The cost is a double reading when both modules are active on one host. (default applied automatically)
 - Q10 — Package managers on a generic host.
   Default: dpkg, rpm, apk and pacman, detected in that order (scope 4g). Another package manager gives `package.manager` = `unknown` until it is added to the manifest and the script.
+  Answer: dpkg, rpm, apk and pacman, detected in that order (scope 4g). Another package manager gives `package.manager` = `unknown` until it is added to the manifest and the script. (default applied automatically)
 - Q11 — The latest version.
   Answer: given by ADR 0038 and ADR 0040: what the package manager already knows; equal to the installed version when it knows of no update, with the age of the index shown (scope 4g).
 - Q12 — How is CPU utilisation computed, given that a script keeps no state between calls?
   Default: two reads of `/proc/stat` one second apart inside one reading, the pause being the collection `pause` (`sleep 1`). The alternative, a rate computed by the core from two successive readings, needs a role the core does not have.
+  Answer: two reads of `/proc/stat` one second apart inside one reading, the pause being the collection `pause` (`sleep 1`). The alternative, a rate computed by the core from two successive readings, needs a role the core does not have. (default applied automatically)
 - Q13 — What "disks" and "filesystems" cover.
   Default: scope 4d, 4e and 4f. Every mount point `df` lists with a size above 0 is emitted, pseudo-filesystems included; no filter exists in the core.
+  Answer: scope 4d, 4e and 4f. Every mount point `df` lists with a size above 0 is emitted, pseudo-filesystems included; no filter exists in the core. (default applied automatically)
 - Q14 — How is a millivolt hwmon channel identified (ADR 0028)?
   Default: by a list of chip names in the script. It ships with the single test entry of scope 4c; a real chip is added when one is verified (U16).
+  Answer: by a list of chip names in the script. It ships with the single test entry of scope 4c; a real chip is added when one is verified (U16). (default applied automatically)
 - Q15 — Which NFS sources are read?
   Default: `/etc/exports`, `/etc/exports.d/*.exports` and `/var/lib/nfs/etab`. If `etab` cannot be read, the effective exports have no document and the configured ones are still reported.
+  Answer: `/etc/exports`, `/etc/exports.d/*.exports` and `/var/lib/nfs/etab`. If `etab` cannot be read, the effective exports have no document and the configured ones are still reported. (default applied automatically)
 - Q16 — Package managers on OpenWrt.
   Default: opkg and apk, read from their installed-package databases (`/usr/lib/opkg/status`, `/lib/apk/db/installed`), which need no lock and no command; the upgradable lists come from `opkg list-upgradable` and `apk list --upgradable`.
+  Answer: opkg and apk, read from their installed-package databases (`/usr/lib/opkg/status`, `/lib/apk/db/installed`), which need no lock and no command; the upgradable lists come from `opkg list-upgradable` and `apk list --upgradable`. (default applied automatically)
 - Q17 — How are the OpenWrt board, memory, filesystem and uptime read?
   Default: from files and `df`, the path `docs/drafts/collectors-v1.md` §4 proposes for the first version. `ubus` is not called, so no access-control file is installed on the router.
+  Answer: from files and `df`, the path `docs/drafts/collectors-v1.md` §4 proposes for the first version. `ubus` is not called, so no access-control file is installed on the router. (default applied automatically)
 - Q18 — How the OpenWrt account survives upgrades (ADR 0029).
   Default: the install of scope 2 adds the executor, the policy and the account's `authorized_keys` to `/etc/sysupgrade.conf`, through placeholders the enrolment expands. Unverified pending the ADR 0029 live test (U19).
+  Answer: the install of scope 2 adds the executor, the policy and the account's `authorized_keys` to `/etc/sysupgrade.conf`, through placeholders the enrolment expands. Unverified pending the ADR 0029 live test (U19). (default applied automatically)
 - Q19 — What the probe proves.
   Default: scope 7: that the declared commands without parameters run, unprivileged and offline, in the pinned Debian, OpenWrt and Alpine images, and what they print. It does not prove the executor (SPEC-policy-generation-and-enrolment AC4) nor any real device.
+  Answer: scope 7: that the declared commands without parameters run, unprivileged and offline, in the pinned Debian, OpenWrt and Alpine images, and what they print. It does not prove the executor (SPEC-policy-generation-and-enrolment AC4) nor any real device. (default applied automatically)
 - Q20 — Origin of recorded answers.
   Default: every recorded answer has `about.synthesised: true`; one corrected from a probe sample names the image digest in `about.source`.
+  Answer: every recorded answer has `about.synthesised: true`; one corrected from a probe sample names the image digest in `about.source`. (default applied automatically)
 - Q21 — Output beyond the executor's cap.
   Default: the generated policy's limits are set by SPEC-policy-generation-and-enrolment (its Q8); a truncated answer ends the reading in `answer_truncated`.
+  Answer: the generated policy's limits are set by SPEC-policy-generation-and-enrolment (its Q8); a truncated answer ends the reading in `answer_truncated`. (default applied automatically)
 - Q22 — Coverage degree.
   Default: `module_in_read` for the equipment. NFS clients are texts in rows; no entity is created for them.
+  Answer: `module_in_read` for the equipment. NFS clients are texts in rows; no entity is created for them. (default applied automatically)
 - Q23 — Identifiers of the equipment.
   Default: scope 3: `machine_id` and `hostname`, each when read, on an entity keyed `target`.
+  Answer: scope 3: `machine_id` and `hostname`, each when read, on an entity keyed `target`. (default applied automatically)
 - Q24 — Software levels.
   Default: the operating system and the OpenWrt release are `firmware_os`; `openmediavault` and `snapraid` are `application`; every other package is `package`.
+  Answer: the operating system and the OpenWrt release are `firmware_os`; `openmediavault` and `snapraid` are `application`; every other package is `package`. (default applied automatically)
 - Q25 — Where do the static checks run?
   Answer: in SPEC-module-runtime's `static_check` for what is common to every module, and through `t.manifest()` in each module's tests for the rest (AC3 to AC7).
 - Q26 — Who runs the module tests?
@@ -403,7 +425,10 @@ Notation:
   Answer: in `touches.installs` (SPEC-module-runtime Q23); the scope 2 table lists every install.
 - Q29 — Intervals.
   Default: those of the scope 2 tables: `60s` for memory, CPU and temperature, `5min` for filesystems, `15min` for inventory and exports, `6h` for SMART, SnapRAID and packages.
+  Answer: those of the scope 2 tables: `60s` for memory, CPU and temperature, `5min` for filesystems, `15min` for inventory and exports, `6h` for SMART, SnapRAID and packages. (default applied automatically)
 - Q30 — The latest version where no package manager on the target knows it: the operating-system release, the OpenWrt firmware, every package of an rpm host.
   Default: not provided in this version, and each README says so. A module run by an executor on the target reaches no internet (ADR 0038); a source for these is a later decision of the maintainer (O10 covers series; ADR 0028 says each collector fetches the latest version of its own product).
+  Answer: not provided in this version, and each README says so. A module run by an executor on the target reaches no internet (ADR 0038); a source for these is a later decision of the maintainer (O10 covers series; ADR 0028 says each collector fetches the latest version of its own product). (default applied automatically)
 - Q31 — Services of these hosts (the OpenMediaVault web interface, the NFS server unit) and their administration page (ADR 0020).
   Default: not emitted in this version: an earlier version of this spec emitted none either, the web interface's port is not readable without root (`collectors-v1-targets.md` §3.2), and the user can declare the address (ADR 0020).
+  Answer: not emitted in this version: an earlier version of this spec emitted none either, the web interface's port is not readable without root (`collectors-v1-targets.md` §3.2), and the user can declare the address (ADR 0020). (default applied automatically)

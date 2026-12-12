@@ -1,0 +1,85 @@
+{
+  "manifest_version": 1,
+  "name": "openmediavault",
+  "version": "0.1.0",
+  "description": "An OpenMediaVault NAS, with the SnapRAID arrays of its plugin, read through the shell executor: versions of OpenMediaVault and SnapRAID, SMART health and the status of each array. SnapRAID is parity only, not a backup. Every device fact is UNVERIFIED on a real machine.",
+  "script": "script.js",
+  "coverage": { "equipment": "module_in_read" },
+  "touches": {
+    "files_read": [
+      "/etc/machine-id",
+      "/proc/sys/kernel/hostname",
+      "/sys/block/*/size",
+      "/etc/snapraid/omv-snapraid-*.conf"
+    ],
+    "commands_run": [
+      ["dpkg-query", "-W", "-f=${Package}\\t${Version}\\t${db:Status-Abbrev}\\n", "openmediavault", "snapraid"],
+      ["sudo", "-n", "/usr/sbin/smartctl", "--json", "-H", "-A", "-i", "-n", "standby", "{disk}"],
+      ["/usr/bin/snapraid", "--version"],
+      ["sudo", "-n", "/usr/bin/snapraid", "--conf", "{conf}", "--log", ">&1", "status"],
+      ["apt", "list", "--upgradable"],
+      ["date", "-u", "-r", "/var/lib/apt/lists", "+%s"]
+    ],
+    "installs": [
+      {
+        "path": "/etc/sudoers.d/portulan-openmediavault",
+        "content": "{account} ALL=(root) NOPASSWD: /usr/sbin/smartctl --json -H -A -i -n standby {disk}\n{account} ALL=(root) NOPASSWD: /usr/bin/snapraid --conf {conf} --log >&1 status"
+      }
+    ]
+  },
+  "collections": [
+    { "name": "machine_id", "capability": "base", "request": { "read_file": "/etc/machine-id" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "hostname", "capability": "base", "request": { "read_file": "/proc/sys/kernel/hostname" }, "extract": "whole", "decode": "text", "request_only": true },
+    {
+      "name": "versions", "capability": "base",
+      "request": { "run": ["dpkg-query", "-W", "-f=${Package}\\t${Version}\\t${db:Status-Abbrev}\\n", "openmediavault", "snapraid"] },
+      "extract": "whole", "decode": "text", "interval": "6h",
+      "returns": {
+        "states": [ { "name": "package_index.refreshed_at", "type": "timestamp" } ],
+        "software": ["application"]
+      }
+    },
+    {
+      "name": "smart", "capability": "base", "request": { "read_file": "/sys/block/*/size" }, "extract": "whole", "decode": "text", "interval": "6h",
+      "returns": { "datasets": [ { "name": "disk.health", "fields": [
+        { "name": "device", "type": "text" },
+        { "name": "health", "type": "word", "words": ["passed", "failed", "not_read"] },
+        { "name": "model", "type": "text" },
+        { "name": "serial", "type": "text" },
+        { "name": "size", "type": "quantity", "unit": "By" },
+        { "name": "temperature", "type": "quantity", "unit": "Cel" },
+        { "name": "power_on_time", "type": "quantity", "unit": "h" },
+        { "name": "wearout", "type": "quantity", "unit": "%" }
+      ] } ] }
+    },
+    {
+      "name": "snapraid", "capability": "base", "request": { "read_file": "/etc/snapraid/omv-snapraid-*.conf" }, "extract": "whole", "decode": "text", "interval": "6h",
+      "returns": {
+        "states": [ { "name": "snapraid.arrays_found", "type": "boolean" } ],
+        "datasets": [ { "name": "storage.array", "fields": [
+          { "name": "name", "type": "text" },
+          { "name": "protection", "type": "word", "words": ["parity_only"] },
+          { "name": "status", "type": "word", "words": ["ok", "bad", "unsynced", "unknown"] },
+          { "name": "unsynced_blocks", "type": "quantity", "unit": "1" },
+          { "name": "bad_blocks", "type": "quantity", "unit": "1" },
+          { "name": "scrub_oldest", "type": "quantity", "unit": "d" }
+        ] } ]
+      }
+    },
+    {
+      "name": "smart_disk", "capability": "base",
+      "request": { "run": ["sudo", "-n", "/usr/sbin/smartctl", "--json", "-H", "-A", "-i", "-n", "standby", "{disk}"] },
+      "extract": "whole", "decode": "json", "request_only": true,
+      "parameters": [ { "name": "disk", "type": "string", "pattern": "^/dev/(sd[a-z]{1,2}|nvme[0-9]{1,2}n[0-9]{1,2})$" } ]
+    },
+    { "name": "snapraid_version", "capability": "base", "request": { "run": ["/usr/bin/snapraid", "--version"] }, "extract": "whole", "decode": "text", "request_only": true },
+    {
+      "name": "snapraid_status", "capability": "base",
+      "request": { "run": ["sudo", "-n", "/usr/bin/snapraid", "--conf", "{conf}", "--log", ">&1", "status"] },
+      "extract": "whole", "decode": "text", "request_only": true,
+      "parameters": [ { "name": "conf", "type": "string", "pattern": "^/etc/snapraid/omv-snapraid-[0-9a-f-]{36}\\.conf$" } ]
+    },
+    { "name": "upgradable_apt", "capability": "base", "request": { "run": ["apt", "list", "--upgradable"] }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "index_stamp_apt", "capability": "base", "request": { "run": ["date", "-u", "-r", "/var/lib/apt/lists", "+%s"] }, "extract": "whole", "decode": "text", "request_only": true }
+  ]
+}

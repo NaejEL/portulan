@@ -1,0 +1,6 @@
+{
+  "about": { "collection": "thermal_zones", "synthesised": true, "source": "Invented from the sysfs thermal interface: the temp file holds millidegrees Celsius." },
+  "items": [
+    { "path": "/sys/class/thermal/thermal_zone0/temp", "value": "52000\n" }
+  ]
+}

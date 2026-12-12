@@ -1,0 +1,5 @@
+{
+  "about": { "collection": "packages_rpm", "synthesised": true, "source": "Invented from the rpm(8) query format given in the manifest: name, then epoch:version-release. One package with epoch 1, two with epoch 0." },
+  "text": "alpha\t1:2.3-4\nbeta\t0:2.3-4\ngamma\t0:5.1.8-6.el9\n",
+  "exit_code": 0
+}

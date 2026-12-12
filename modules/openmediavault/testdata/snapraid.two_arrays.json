@@ -1,0 +1,7 @@
+{
+  "about": { "collection": "snapraid", "synthesised": true, "source": "Invented: the OpenMediaVault SnapRAID plugin writes one omv-snapraid-<uuid>.conf per array in /etc/snapraid. The uuids are invented." },
+  "items": [
+    { "path": "/etc/snapraid/omv-snapraid-00000000-0000-4000-8000-000000000001.conf", "value": "parity /srv/dev-disk-by-uuid-0001/snapraid.parity\n" },
+    { "path": "/etc/snapraid/omv-snapraid-00000000-0000-4000-8000-000000000002.conf", "value": "parity /srv/dev-disk-by-uuid-0002/snapraid.parity\n" }
+  ]
+}

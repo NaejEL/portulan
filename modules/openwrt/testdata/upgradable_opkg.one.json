@@ -1,0 +1,5 @@
+{
+  "about": { "collection": "upgradable_opkg", "synthesised": true, "source": "Invented from the output format of opkg list-upgradable: name - installed version - new version." },
+  "text": "busybox - 1.36.1-1 - 1.36.1-2\n",
+  "exit_code": 0
+}

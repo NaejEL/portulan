@@ -1,0 +1,7 @@
+{
+  "about": { "collection": "exports_d", "synthesised": true, "source": "Invented from the exports(5) manual page: two drop-in files, given in the reverse of their path order." },
+  "items": [
+    { "path": "/etc/exports.d/b.exports", "value": "/srv/b 192.0.2.10(rw)\n" },
+    { "path": "/etc/exports.d/a.exports", "value": "# a drop-in file\n/srv/a fs-2.example.org(ro,no_subtree_check)\n" }
+  ]
+}

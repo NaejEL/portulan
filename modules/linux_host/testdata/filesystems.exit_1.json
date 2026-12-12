@@ -1,0 +1,5 @@
+{
+  "about": { "collection": "filesystems", "synthesised": true, "source": "Invented: df exits with 1 when it could not read a file system, even with partial output." },
+  "text": "Filesystem     1024-blocks      Used Available Capacity Mounted on\n/dev/sda1         61255492  20485132  37629000      36% /\n",
+  "exit_code": 1
+}

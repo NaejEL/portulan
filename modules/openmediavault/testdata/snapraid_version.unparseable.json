@@ -1,0 +1,5 @@
+{
+  "about": { "collection": "snapraid_version", "synthesised": true, "source": "Invented: an output that does not start with the word snapraid and a version." },
+  "text": "unexpected output\n",
+  "exit_code": 0
+}

@@ -1,0 +1,6 @@
+{
+  "about": { "collection": "hwmon_names", "synthesised": true, "source": "Invented from the sysfs hwmon interface: the name file holds the chip name." },
+  "items": [
+    { "path": "/sys/class/hwmon/hwmon0/name", "value": "coretemp\n" }
+  ]
+}

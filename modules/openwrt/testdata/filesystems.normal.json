@@ -1,0 +1,5 @@
+{
+  "about": { "collection": "filesystems", "synthesised": true, "source": "Invented from the POSIX output format of df -P -k. Holds a zero-size line, a mount point with a space and a mount point listed twice." },
+  "text": "Filesystem           1024-blocks      Used Available Capacity Mounted on\n/dev/root                   4096      4096         0     100% /rom\ntmpfs                     120000      1200    118800       1% /tmp\n/dev/mtdblock6              8192       800      7392      10% /overlay\noverlayfs:/overlay          8192       800      7392      10% /\ndevtmpfs                       0         0         0       0% /sys/kernel/example\n/dev/sda1                1000000      1000    999000       1% /mnt/my disk\n/dev/sdb1                   1000         1       999       1% /\n",
+  "exit_code": 0
+}

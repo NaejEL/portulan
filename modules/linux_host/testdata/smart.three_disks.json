@@ -1,0 +1,8 @@
+{
+  "about": { "collection": "smart", "synthesised": true, "source": "Invented from the sysfs block interface: one size file per block device. loop0 is not a whole disk of the declared pattern." },
+  "items": [
+    { "path": "/sys/block/sda/size", "value": "1953525168\n" },
+    { "path": "/sys/block/nvme0n1/size", "value": "1000215216\n" },
+    { "path": "/sys/block/loop0/size", "value": "0\n" }
+  ]
+}
