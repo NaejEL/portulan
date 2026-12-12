@@ -56,13 +56,13 @@ class ChainStop(RuntimeError):
 # --------------------------------------------------------------- arguments
 
 _FLAG_VALUE = re.compile(r"(?:(?<=\s)|^)(--(?:ship|chained-from|chain-id|autonomy))(?:[ \t]+|=)(\"[^\"]*\"|'[^']*'|\S+)")
-_FLAG_BOOL = re.compile(r"(?:(?<=\s)|^)(--(?:no-ship|deliver-only|worktree))(?=\s|$)")
+_FLAG_BOOL = re.compile(r"(?:(?<=\s)|^)(--(?:no-ship|deliver-only|worktree|carry-over))(?=\s|$)")
 
 
 def extract_options(arguments: str) -> Tuple[str, Dict[str, Any]]:
     """CH-03 and AP-03: (rest, options) with the run options taken out of $ARGUMENTS."""
     options: Dict[str, Any] = {"ship": None, "no_ship": False, "deliver_only": False, "worktree": False,
-                               "chained_from": None, "chain_id": None, "autonomy": None}
+                               "chained_from": None, "chain_id": None, "autonomy": None, "carry_over": False}
     text = arguments or ""
 
     def value(m):

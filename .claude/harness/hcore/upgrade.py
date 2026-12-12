@@ -120,8 +120,10 @@ def _without_legacy_blocks(text: str) -> str:
     return text
 
 
-def layout_file(ctx: Ctx, rel: str, layout: render.Layout, convert_all: bool, base_run: Any = None) -> None:
-    """RD-01, UP-07, CV: brings one generated file to its layout."""
+def layout_file(ctx: Ctx, rel: str, layout: render.Layout, convert_all: bool, base_run: Any = None,
+                keep_tools: Optional[Sequence[str]] = None) -> None:
+    """RD-01, UP-07, CV: brings one generated file to its layout. With `keep_tools` (a ci/* script),
+    the project's own --allowedTools values are kept, completed with those tools only (issue #36)."""
     before = ctx.read(rel)
     if before is None:
         after = render.render_new(layout)
@@ -130,6 +132,8 @@ def layout_file(ctx: Ctx, rel: str, layout: render.Layout, convert_all: bool, ba
         return
     if blocks.has_layout_blocks(before):
         after = render.update(before, layout)
+        if keep_tools is not None:
+            after = fusion.keep_allowed_tools(after, before, keep_tools)
         if after != before:
             ctx.change(rel, _layout_class(before, after, layout), after)
         ctx.manage(rel, "generated", after, layout)
@@ -143,6 +147,8 @@ def layout_file(ctx: Ctx, rel: str, layout: render.Layout, convert_all: bool, ba
         if cls not in (convert.PRISTINE, convert.SUFFIX):
             ctx.forced.append(rel)
         after = convert.converted(layout, before, cls, rest)
+        if keep_tools is not None:
+            after = fusion.keep_allowed_tools(after, before, keep_tools)
         ctx.change(rel, "convert", after)
         ctx.manage(rel, "generated", after, layout)
         return
@@ -354,7 +360,8 @@ def _plan_sf(ctx: Ctx, data: Optional[Dict[str, Any]], resolved: Dict[str, Any],
     ci_files: List[str] = []
     for rel, layout in sf_layouts(root, prof_list, allp, contributions, ctx.repo["describe"],
                                   profiles_dir).items():
-        layout_file(ctx, rel, layout, convert_all, ctx.run)
+        layout_file(ctx, rel, layout, convert_all, ctx.run,
+                    keep_tools=list(contributions) if rel in cx.CI_SCRIPTS else None)
         if rel.startswith("ci/"):
             ci_files.append(rel)
     merged = profiles.merged(prof_list, stacks, root, allp.get("test_command"), allp.get("test_windows"))
