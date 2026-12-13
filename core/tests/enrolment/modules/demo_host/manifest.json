@@ -1,0 +1,39 @@
+{
+  "manifest_version": 1,
+  "name": "demo_host",
+  "version": "0.1.0",
+  "description": "A fictional host module built for the enrolment tests: it reads files and runs a command. It describes no real device.",
+  "coverage": { "equipment": "module_in_read" },
+  "touches": {
+    "files_read": [
+      "/proc/sys/kernel/hostname",
+      "/etc/os-release",
+      "/sys/class/thermal/thermal_zone*/temp"
+    ],
+    "commands_run": [
+      ["df", "-P", "-k"],
+      ["printf", "%s %s\\n", "{text}", "{count}"]
+    ],
+    "installs": [
+      {
+        "path": "/etc/demo-tool/portulan-demo_host.conf",
+        "content": "# Fictional demo module.\nowner {account}\n"
+      }
+    ]
+  },
+  "collections": [
+    { "name": "hostname", "capability": "base", "request": { "read_file": "/proc/sys/kernel/hostname" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "release", "capability": "base", "request": { "read_file": "/etc/os-release" }, "extract": { "line": 1 }, "decode": "text", "request_only": true },
+    { "name": "thermal", "capability": "base", "request": { "read_file": "/sys/class/thermal/thermal_zone*/temp" }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "filesystems", "capability": "base", "request": { "run": ["df", "-P", "-k"] }, "extract": { "field": 6 }, "decode": "text", "request_only": true },
+    {
+      "name": "echo_text", "capability": "base",
+      "request": { "run": ["printf", "%s %s\\n", "{text}", "{count}"] },
+      "extract": "whole", "decode": "text", "request_only": true,
+      "parameters": [
+        { "name": "text", "type": "string", "pattern": "^[A-Za-z0-9 ._]{1,32}$" },
+        { "name": "count", "type": "integer" }
+      ]
+    }
+  ]
+}

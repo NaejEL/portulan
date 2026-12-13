@@ -1,0 +1,18 @@
+{
+  "manifest_version": 1,
+  "name": "demo_basic_api",
+  "version": "0.1.0",
+  "description": "A fictional HTTP module built for the enrolment tests: one read with a user and password credential. It describes no real device.",
+  "coverage": { "equipment": "module_in_read" },
+  "touches": {
+    "http": [
+      { "method": "GET", "path": "/api/info" }
+    ],
+    "credentials": [
+      { "kind": "user_password", "read_only": true, "header": { "name": "Authorization", "prefix": "Basic ", "form": "basic" } }
+    ]
+  },
+  "collections": [
+    { "name": "info", "capability": "http", "request": { "http": { "method": "GET", "path": "/api/info" } }, "extract": "whole", "decode": "text", "request_only": true }
+  ]
+}
