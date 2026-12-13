@@ -433,6 +433,23 @@ collections:
 
 A batch is what the receiver returns for one request: at most 500 messages and 4 MiB (the limits of its policy). The script decodes it within the bounds of every call: 32 MiB of heap and 2 s of its own time. The state is at most 256 KiB. The example module's test `full_batch_within_bounds` runs a batch of 500 messages of 1 400 octets in Base64 through the function that decodes Base64 above.
 
+## How the manifest becomes policy entries
+
+The core generates the local policies from the manifests; a module never ships a policy (ADR 0017, ADR 0040). The rules are in [`enrolment.md`](enrolment.md). This section says how the keys that the http executor needs become entries of its policy (ADR 0023, ADR 0034, ADR 0038).
+
+| Manifest | Policy entry |
+|---|---|
+| `touches.credentials[].header` `{name, prefix, form}` | the `credential_header` of each appliance target where the module is active. Modules active on one appliance share its credential, so their headers must be equal; otherwise the module is refused for that target (`module_kind_mismatch`). |
+| `touches.internet[]` `{name, base_url}` | one target named `<module>.<name>` with `tls.trust` `public_roots` and no `credential_header`. |
+| `http` request `destination` | the capability allows that internet target only, in place of the appliance targets. |
+| `http` request `path` | the path template. When it contains `?`, what precedes is the template and what follows becomes the `query` list. |
+| `http` request `stream` | copied unchanged into the `http_request` step. |
+| `http` request `method` other than `GET` | the capability is in the policy only after the user accepts that method for the module (ADR 0037). |
+
+A query entry is `{name, value}` for a constant, or `{name, param}` when the whole value is a `{parameter}` slot of the collection. A path with the query `?detail=1&who={node}` therefore gives the template and two entries, `{"name":"detail","value":"1"}` and `{"name":"who","param":"node"}`.
+
+The generator reads these keys as the loader checked them. It adds no key and checks nothing the loader does not.
+
 ## Testing a module
 
 ```sh

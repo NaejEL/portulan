@@ -15,6 +15,7 @@ pub mod collect;
 pub mod datetime;
 pub mod declaration;
 pub mod display;
+pub mod enrolment;
 pub mod entity;
 pub mod http;
 pub mod module;
