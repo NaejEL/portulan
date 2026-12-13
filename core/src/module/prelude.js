@@ -14,7 +14,6 @@
   var isArray = Array.isArray;
   var getProto = Object.getPrototypeOf;
   var objectProto = Object.prototype;
-  var isFiniteNumber = Number.isFinite;
   var RealDate = Date;
 
   // The host functions of the Rust side: global names that start with __native_.
@@ -105,56 +104,10 @@
     collection: col
   });
 
-  // A returned value is copied into plain data, or refused with a reason.
-  var MAX_DEPTH = 64;
-  function Invalid(reason) { this.reason = reason; }
-  function walk(v, depth) {
-    if (depth > MAX_DEPTH) {
-      throw new Invalid("the value nests too deep, or holds a cycle");
-    }
-    switch (typeof v) {
-      case "string":
-      case "boolean":
-        return v;
-      case "number":
-        if (!isFiniteNumber(v)) {
-          throw new Invalid("a number is not finite");
-        }
-        return v;
-      case "undefined":
-        throw new Invalid("a value is undefined");
-      case "function":
-        throw new Invalid("a value is a function");
-      case "bigint":
-        throw new Invalid("a value is a BigInt");
-      case "symbol":
-        throw new Invalid("a value is a symbol");
-      default:
-        break;
-    }
-    if (v === null) {
-      return null;
-    }
-    var out;
-    var i;
-    if (isArray(v)) {
-      out = [];
-      for (i = 0; i < v.length; i++) {
-        out.push(walk(v[i], depth + 1));
-      }
-      return out;
-    }
-    var proto = getProto(v);
-    if (proto !== objectProto && proto !== null) {
-      throw new Invalid("a value is not plain data (a Promise, a class instance, a Date...)");
-    }
-    out = {};
-    var ks = keys(v);
-    for (i = 0; i < ks.length; i++) {
-      define(out, ks[i], { value: walk(v[ks[i]], depth + 1), enumerable: true, writable: true, configurable: true });
-    }
-    return out;
-  }
+  // A returned value is read by the host, once, into plain data, or refused with a reason
+  // (the copy, in Rust). The native and Object.prototype are taken before the module's
+  // script runs, so that nothing the script does to a built-in changes what the host reads.
+  var readValue = natives.copy;
 
   function run(name, inputJson) {
     var fn = g.exports && g.exports[name];
@@ -163,13 +116,20 @@
     }
     var input = JSONparse(inputJson);
     var result = fn.call(undefined, host, input);
-    var copy;
+    var reason;
     try {
-      copy = walk(result, 0);
+      reason = readValue(result, objectProto, isArray);
     } catch (e) {
-      return JSONstringify({ invalid: e instanceof Invalid ? e.reason : "the value could not be read" });
+      if (isEngineOutOfMemory(e)) {
+        throw e;
+      }
+      reason = "the value could not be read";
     }
-    return JSONstringify({ ok: copy });
+    if (reason !== "") {
+      // Built as text: an object given to JSON.stringify would meet a toJSON of the script.
+      return '{"invalid":' + JSONstringify(reason) + "}";
+    }
+    return '{"ok":true}';
   }
 
   function list() {

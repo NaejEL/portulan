@@ -615,3 +615,291 @@ fn result_flags_reach_the_script_as_decided() {
     assert_eq!(seen["input"]["sample"], want);
     assert_eq!(seen["got"]["sample"], want);
 }
+
+/// A module whose collection `served` declares a dataset of 7 booleans, 6 quantities and
+/// 2 texts.
+fn flow_module(script: &str) -> Built {
+    let mut fields = Vec::new();
+    for i in 0..2 {
+        fields.push(json!({ "name": format!("b{i}"), "type": "boolean" }));
+    }
+    for i in 0..11 {
+        fields.push(json!({ "name": format!("q{i}"), "type": "quantity", "unit": "By" }));
+    }
+    fields.push(json!({ "name": "seen", "type": "timestamp" }));
+    let mut manifest = base_manifest("built");
+    manifest["collections"][0]["returns"] = json!({
+        "measures": [{ "name": "x.y", "unit": "1" }],
+        "datasets": [{ "name": "flow", "fields": fields }]
+    });
+    build("built", &manifest, &script_of(script))
+}
+
+/// Builds `input.text` records of 40 values each, in nested objects: a record is a dataset
+/// name and a fields object of 14 envelopes (2 booleans, 11 quantities, 1 timestamp). The
+/// core's schema admits no array inside a record (a field is a scalar envelope), so the
+/// arrays are the ones the schema allows: each entity holds an array of 6 measures and the
+/// array of its 5 records, which puts an array at every fifth record.
+///
+/// Each record has its own fields object and its own timestamp, a string that differs from
+/// record to record. The envelopes of the booleans and the quantities come from a pool of 64
+/// sets, shared between records: 24 000 records with 13 distinct envelope objects each would
+/// not fit the 32 MiB heap (about 120 bytes an object), whatever the copy. Sharing does not
+/// make the copy cheaper: it visits a shared object once for each reference to it, as it
+/// visits distinct objects.
+const FLOW_SCRIPT: &str = r#"
+const count = Number(input.text.untrusted_text);
+const pool = [];
+for (let m = 0; m < 64; m++) {
+  const envelopes = {};
+  for (let i = 0; i < 2; i++) { envelopes["b" + i] = { type: "boolean", value: (m + i) % 2 === 0 }; }
+  for (let i = 0; i < 11; i++) { envelopes["q" + i] = { type: "quantity", value: m * 10 + i, unit: "By" }; }
+  pool.push(envelopes);
+}
+const pad = [];
+for (let i = 0; i < 60; i++) { pad.push((i < 10 ? "0" : "") + i); }
+const entities = [];
+for (let e = 0; e * 5 < count; e++) {
+  const records = [];
+  for (let n = e * 5; n < Math.min(count, e * 5 + 5); n++) {
+    const fields = Object.assign({}, pool[n % 64]);
+    fields.seen = { type: "timestamp", value: "2026-12-12T" + pad[n % 24] + ":" + pad[Math.floor(n / 24) % 60] + ":" + pad[(n * 7) % 60] + "Z" };
+    records.push({ dataset: "flow", fields: fields });
+  }
+  const measures = [];
+  for (let i = 0; i < 6; i++) { measures.push({ name: "x.y", value: e + i, unit: "1" }); }
+  entities.push({ type: "equipment", key: "e" + e, coverage: "module_in_read", name: host.untrusted("n" + e), measures: measures, records: records });
+}
+return { entities: entities };
+"#;
+
+fn flow_record(n: usize) -> Value {
+    let m = n % 64;
+    let mut fields = serde_json::Map::new();
+    for i in 0..2 {
+        fields.insert(format!("b{i}"), json!({ "type": "boolean", "value": (m + i).is_multiple_of(2) }));
+    }
+    for i in 0..11 {
+        fields.insert(format!("q{i}"), json!({ "type": "quantity", "value": m * 10 + i, "unit": "By" }));
+    }
+    let seen = format!("2026-12-12T{:02}:{:02}:{:02}Z", n % 24, (n / 24) % 60, (n * 7) % 60);
+    fields.insert("seen".to_owned(), json!({ "type": "timestamp", "value": seen }));
+    json!({ "dataset": "flow", "fields": Value::Object(fields) })
+}
+
+#[test]
+fn large_result_is_copied_within_bounds() {
+    let built = flow_module(FLOW_SCRIPT);
+    let runner = runner();
+    // 12 000 records, and twice as many for the margin of the bound: each is one call, which
+    // ends `ok` at the first attempt, under the unchanged 32 MiB and 2 s.
+    for count in [12_000_usize, 24_000] {
+        let call = run_text(&built.module, "served", &count.to_string(), &runner);
+        assert_eq!(outcome(&call), "ok", "{count}: {:?}", call.detail);
+        let written = doc(&call);
+        let entities = written.pointer("/entities").and_then(Value::as_array).expect("entities");
+        assert_eq!(entities.len(), count.div_ceil(5));
+        let mut n = 0;
+        for (e, entity) in entities.iter().enumerate() {
+            let measures = entity.pointer("/measures").and_then(Value::as_array).expect("measures");
+            assert_eq!(measures.len(), 6);
+            assert!(same(&measures[5], &json!({ "name": "x.y", "value": e + 5, "unit": "1" })));
+            for record in entity.pointer("/records").and_then(Value::as_array).expect("records") {
+                let want = flow_record(n);
+                assert!(same(record, &want), "record {n}: {record} != {want}");
+                n += 1;
+            }
+        }
+        assert_eq!(n, count);
+    }
+}
+
+#[test]
+fn getter_of_the_returned_value_is_interrupted() {
+    let runner = runner();
+    // The copy of the returned value runs in the call's time: a getter it invokes that never
+    // ends is stopped at the limit, and the call ends as a time-out.
+    let built = scripted("return { get value() { for (;;) {} } };");
+    let started = Instant::now();
+    let call = run_text(&built.module, "served", "x", &runner);
+    assert_eq!(outcome(&call), "script_timeout", "{:?}", call.detail);
+    assert!(started.elapsed() < Duration::from_secs(4), "took {:?}", started.elapsed());
+    let after = run_text(&scripted(&format!("return {VALID};")).module, "served", "x", &runner);
+    assert_eq!(outcome(&after), "ok", "after: {:?}", after.detail);
+}
+
+#[test]
+fn returned_value_read_once() {
+    let runner = runner();
+    // A getter is called once, and its first value is kept.
+    let body = r#"let calls = 0;
+return { entities: [{ type: "equipment", coverage: "module_in_read", name: host.untrusted("n"),
+  measures: [{ name: "x.y", unit: "1", get value() { calls += 1; return calls; } }],
+  states: [{ name: "mode", type: "word", get value() { return calls === 1 ? "a" : "b"; } }] }] };"#;
+    let built = scripted(body);
+    let call = run_text(&built.module, "served", "x", &runner);
+    assert_eq!(outcome(&call), "ok", "{:?}", call.detail);
+    let written = doc(&call);
+    assert!(same(written.pointer("/entities/0/measures/0/value").expect("a value"), &json!(1)));
+    assert_eq!(written.pointer("/entities/0/states/0/value"), Some(&json!("a")));
+
+    // An array that shrinks while it is read gives the elements read.
+    let body = r#"const m = [{ name: "x.y", unit: "1", get value() { m.length = 1; return 1; } }, { name: "x.y", value: 2, unit: "1" }];
+return { entities: [{ type: "equipment", coverage: "module_in_read", name: host.untrusted("n"), measures: m }] };"#;
+    let built = scripted(body);
+    let call = run_text(&built.module, "served", "x", &runner);
+    assert_eq!(outcome(&call), "ok", "{:?}", call.detail);
+    let measures = doc(&call).pointer("/entities/0/measures").and_then(Value::as_array).expect("measures").clone();
+    assert_eq!(measures.len(), 1);
+
+    // An array that grows while it is read gives the elements read, without an error.
+    let body = r#"const m = [{ name: "x.y", unit: "1", get value() { if (m.length < 3) { m.push({ name: "x.y", value: 3, unit: "1" }); } return 1; } }];
+return { entities: [{ type: "equipment", coverage: "module_in_read", name: host.untrusted("n"), measures: m }] };"#;
+    let built = scripted(body);
+    let call = run_text(&built.module, "served", "x", &runner);
+    assert_eq!(outcome(&call), "ok", "{:?}", call.detail);
+}
+
+#[test]
+fn refusal_reasons_of_the_returned_value() {
+    let deep = "let d = 0; for (let i = 0; i < 70; i++) { d = { d }; }";
+    let plain = "a value is not plain data (a Promise, a class instance, a Date...)";
+    let nests = "the value nests too deep, or holds a cycle";
+    let cases: Vec<(&str, String, &str)> = vec![
+        ("NaN", entity(", measures: [{ name: \"x.y\", value: NaN, unit: \"1\" }]"), "a number is not finite"),
+        ("Infinity", entity(", measures: [{ name: \"x.y\", value: -Infinity, unit: \"1\" }]"), "a number is not finite"),
+        ("undefined", entity(", measures: [{ name: \"x.y\", value: undefined, unit: \"1\" }]"), "a value is undefined"),
+        ("a hole", entity(", measures: [, ]"), "a value is undefined"),
+        ("a function", entity(", measures: [{ name: \"x.y\", value: function () {}, unit: \"1\" }]"), "a value is a function"),
+        ("a BigInt", entity(", measures: [{ name: \"x.y\", value: 1n, unit: \"1\" }]"), "a value is a BigInt"),
+        ("a symbol", entity(", measures: [{ name: \"x.y\", value: Symbol(\"s\"), unit: \"1\" }]"), "a value is a symbol"),
+        ("a cycle", format!("const o = {{}}; o.self = o;\n{}", entity(", measures: [o]")), nests),
+        ("70 levels", format!("{deep}\n{}", entity(", measures: [d]")), nests),
+        ("a Promise", format!("return Promise.resolve({VALID});"), plain),
+        ("a Date", entity(", measures: [{ name: \"x.y\", value: new Date(), unit: \"1\" }]"), plain),
+        ("a class instance", format!("class C {{}}\n{}", entity(", measures: [new C()]")), plain),
+        (
+            "a getter that throws",
+            entity(", measures: [{ name: \"x.y\", get value() { throw new Error(\"no\"); }, unit: \"1\" }]"),
+            "the value could not be read",
+        ),
+    ];
+    let runner = runner();
+    for (what, body, reason) in cases {
+        let built = scripted(&body);
+        let call = run_text(&built.module, "served", "x", &runner);
+        assert_eq!(outcome(&call), "output_invalid", "{what}: {:?}", call.detail);
+        assert_eq!(call.detail.as_deref(), Some(reason), "{what}");
+    }
+}
+
+#[test]
+fn proxy_of_an_array_is_read_as_an_array() {
+    let runner = runner();
+    // `Array.isArray` sees through a proxy: a proxy of an array is read as an array, and a
+    // proxy of an object as an object.
+    let body = entity(
+        ", measures: new Proxy([{ name: \"x.y\", value: 1, unit: \"1\" }, { name: \"x.y\", value: 2, unit: \"1\" }], {})",
+    );
+    let call = run_text(&scripted(&body).module, "served", "x", &runner);
+    assert_eq!(outcome(&call), "ok", "{:?}", call.detail);
+    let measures = doc(&call).pointer("/entities/0/measures").and_then(Value::as_array).expect("measures").clone();
+    assert_eq!(measures.len(), 2);
+
+    let body = entity(", measures: [new Proxy({ name: \"x.y\", value: 3, unit: \"1\" }, {})]");
+    let call = run_text(&scripted(&body).module, "served", "x", &runner);
+    assert_eq!(outcome(&call), "ok", "{:?}", call.detail);
+    assert!(same(doc(&call).pointer("/entities/0/measures/0/value").expect("a value"), &json!(3)));
+
+    // A revoked proxy cannot be read.
+    let body = format!("const r = Proxy.revocable([], {{}}); r.revoke();\n{}", entity(", measures: r.proxy"));
+    let call = run_text(&scripted(&body).module, "served", "x", &runner);
+    assert_eq!(outcome(&call), "output_invalid", "{:?}", call.detail);
+    assert_eq!(call.detail.as_deref(), Some("the value could not be read"));
+}
+
+#[test]
+fn unpaired_surrogate_in_the_returned_value_fails_the_script() {
+    let runner = runner();
+    // A text that is not Unicode has no JSON text the host can read back: the call fails as a
+    // script failure, for a value and for a name.
+    for (what, extra) in [
+        ("a value", ", states: [{ name: \"mode\", type: \"word\", value: \"a\\ud800\" }]"),
+        ("a name", ", extra: { [\"a\\udc00\"]: 1 }"),
+    ] {
+        let call = run_text(&scripted(&entity(extra)).module, "served", "x", &runner);
+        assert_eq!(outcome(&call), "script_failed", "{what}: {:?}", call.detail);
+    }
+    // A refusal found by the walk comes first, as it did when the text was read back.
+    let body = entity(", states: [{ name: \"mode\", type: \"word\", value: \"\\ud800\" }], measures: [undefined]");
+    let call = run_text(&scripted(&body).module, "served", "x", &runner);
+    assert_eq!(outcome(&call), "output_invalid", "{:?}", call.detail);
+    assert_eq!(call.detail.as_deref(), Some("a value is undefined"));
+}
+
+/// A module that builds its value, then changes every built-in the copy could use.
+const TAMPER: &str = r#"
+const mode = input.text.untrusted_text;
+const measures = [];
+for (let i = 0; i < 700; i++) { measures.push({ name: "x.y", value: i, unit: "1" }); }
+if (mode === "deep") { let d = 0; for (let i = 0; i < 70; i++) { d = [d]; } measures.push(d); }
+if (mode === "nan") { measures.push({ name: "x.y", value: NaN, unit: "1" }); }
+const text = "v".repeat(5000) + "\"\\\n";
+const result = { entities: [{ type: "equipment", coverage: "module_in_read", name: host.untrusted(text), measures: measures }] };
+Array.prototype.join = function () { return "\"forged\""; };
+Array.prototype.push = function () { throw new Error("push"); };
+for (let i = 0; i < 1200; i++) {
+  Object.defineProperty(Array.prototype, String(i), { set(v) { throw new Error("setter"); }, get() { return "\"got\""; }, configurable: true });
+}
+Object.prototype.toJSON = function () { return "forged"; };
+JSON.stringify = function () { return "\"forged\""; };
+JSON.parse = function () { return {}; };
+Object.keys = function () { return []; };
+Array.isArray = function () { return false; };
+Object.getPrototypeOf = function () { return null; };
+Number.isFinite = function () { return true; };
+return result;
+"#;
+
+#[test]
+fn copy_is_not_reachable_by_the_script() {
+    let built = scripted(TAMPER);
+    let runner = runner();
+    let call = run_text(&built.module, "served", "ok", &runner);
+    assert_eq!(outcome(&call), "ok", "{:?}", call.detail);
+    let written = doc(&call);
+    let name = format!("{}\"\\\n", "v".repeat(5000));
+    assert_eq!(written.pointer("/entities/0/name/untrusted_text"), Some(&json!(name)));
+    let measures = written.pointer("/entities/0/measures").and_then(Value::as_array).expect("measures");
+    assert_eq!(measures.len(), 700);
+    for (i, measure) in measures.iter().enumerate() {
+        assert!(same(measure, &json!({ "name": "x.y", "value": i, "unit": "1" })), "{i}: {measure}");
+    }
+    for (mode, reason) in
+        [("deep", "the value nests too deep, or holds a cycle"), ("nan", "a number is not finite")]
+    {
+        let call = run_text(&built.module, "served", mode, &runner);
+        assert_eq!(outcome(&call), "output_invalid", "{mode}: {:?}", call.detail);
+        assert_eq!(call.detail.as_deref(), Some(reason), "{mode}");
+    }
+}
+
+#[test]
+fn returned_text_larger_than_the_heap_ends_the_call() {
+    let runner = runner();
+    // The text far exceeds the heap's size though the script's own heap holds little.
+    let cases = [
+        "const s = 'x'.repeat(30000); return Array(100000).fill(s);",
+        "const s = 'z'.repeat(1000); const o = {}; for (let i = 0; i < 100; i++) { o['k' + i] = s; } return Array(100000).fill(o);",
+        "const o = { a: 'y'.repeat(14000000) }; return Array(10).fill(o);",
+    ];
+    for body in cases {
+        let built = scripted(body);
+        let started = Instant::now();
+        let call = run_text(&built.module, "served", "x", &runner);
+        assert_eq!(outcome(&call), "script_memory_exceeded", "{body}: {:?}", call.detail);
+        assert!(started.elapsed() < Duration::from_secs(3), "{body}: took {:?}", started.elapsed());
+        let after = run_text(&scripted(&format!("return {VALID};")).module, "served", "x", &runner);
+        assert_eq!(outcome(&after), "ok", "after: {:?}", after.detail);
+    }
+}

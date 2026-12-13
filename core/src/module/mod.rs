@@ -4,6 +4,7 @@
 //! manifest, and the loader checks names for form only.
 
 pub mod codes;
+mod copy;
 pub mod engine;
 pub mod generic;
 pub mod loader;

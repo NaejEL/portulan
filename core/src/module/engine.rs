@@ -4,6 +4,7 @@
 //! module installs and the prelude wraps.
 
 use super::codes::Outcome;
+use super::copy::{self, Stop};
 use rquickjs::context::{EvalOptions, intrinsic};
 use rquickjs::{CatchResultExt, CaughtError, Context, Ctx, Function, Object, Runtime, Value};
 use serde_json::{Value as Json, json};
@@ -76,6 +77,8 @@ pub(crate) struct State {
     waited: Cell<Duration>,
     limit: Duration,
     timed_out: Cell<bool>,
+    /// The text of the returned value outgrew the size of the heap.
+    overflowed: Cell<bool>,
     fault: RefCell<Option<Outcome>>,
     rejected: Cell<i64>,
 }
@@ -86,6 +89,7 @@ impl State {
         self.started.set(Instant::now());
         self.waited.set(Duration::ZERO);
         self.timed_out.set(false);
+        self.overflowed.set(false);
         *self.fault.borrow_mut() = None;
         self.rejected.set(0);
     }
@@ -98,6 +102,21 @@ impl State {
     /// What is left of the time budget.
     fn remaining(&self) -> Duration {
         self.limit.saturating_sub(self.started.get().elapsed().saturating_sub(self.waited.get()))
+    }
+
+    /// Records that the returned value outgrew the size of the heap.
+    pub(crate) fn overflow(&self) {
+        self.overflowed.set(true);
+    }
+
+    /// Whether the call is over: out of time (recorded, as the interrupt handler does), out
+    /// of size, or ended by a fault. Checked by the copy of the returned value, which runs
+    /// outside the interpreter and so outside the interrupt handler.
+    pub(crate) fn over(&self) -> bool {
+        if self.remaining().is_zero() {
+            self.timed_out.set(true);
+        }
+        self.timed_out.get() || self.overflowed.get() || self.fault.borrow().is_some()
     }
 }
 
@@ -121,12 +140,13 @@ impl Sandbox {
             waited: Cell::new(Duration::ZERO),
             limit,
             timed_out: Cell::new(false),
+            overflowed: Cell::new(false),
             fault: RefCell::new(None),
             rejected: Cell::new(0),
         });
         let watched = state.clone();
         runtime.set_interrupt_handler(Some(Box::new(move || {
-            if watched.fault.borrow().is_some() {
+            if watched.fault.borrow().is_some() || watched.overflowed.get() {
                 return true;
             }
             let spent = watched.started.get().elapsed().saturating_sub(watched.waited.get());
@@ -158,6 +178,9 @@ impl Sandbox {
         if self.state.timed_out.get() {
             return Fail::Timeout;
         }
+        if self.state.overflowed.get() {
+            return Fail::Memory;
+        }
         match Err::<(), _>(error).catch(ctx) {
             Err(caught) => {
                 if let (Some(api), CaughtError::Exception(exception)) = (api, &caught) {
@@ -182,6 +205,9 @@ impl Sandbox {
         }
         if self.state.timed_out.get() {
             return Some(Fail::Timeout);
+        }
+        if self.state.overflowed.get() {
+            return Some(Fail::Memory);
         }
         None
     }
@@ -252,6 +278,35 @@ pub(crate) fn collect_native(bridge: Rc<RefCell<dyn Bridge>>, state: Rc<State>) 
     })
 }
 
+/// Where the copy of the returned value is put: the value, or the message of the script
+/// failure the value is.
+type Slot = Rc<RefCell<Option<Result<Json, &'static str>>>>;
+
+/// The `copy` native: reads the returned value into `slot`, or gives the reason it is refused
+/// (an empty text when it is read, or when the state ends the call).
+fn copy_native<'js>(
+    ctx: &Ctx<'js>,
+    state: Rc<State>,
+    slot: Slot,
+) -> rquickjs::Result<Function<'js>> {
+    Function::new(ctx.clone(), move |ctx: Ctx<'js>, value: Value<'js>, plain: Object<'js>, is_array: Function<'js>| {
+        match copy::copy(&ctx, &state, &plain, &is_array, value) {
+            Ok(copied) => {
+                *slot.borrow_mut() = Some(Ok(copied));
+                Ok(String::new())
+            }
+            Err(Stop::Script(message)) => {
+                *slot.borrow_mut() = Some(Err(message));
+                Ok(String::new())
+            }
+            Err(Stop::Refuse(reason)) => Ok(reason.to_owned()),
+            // The state says why; the host ends the call on it once the script returns.
+            Err(Stop::Halt) => Ok(String::new()),
+            Err(Stop::Raise(error)) => Err(error),
+        }
+    })
+}
+
 /// The names of the functions a script exports. The script runs once, with the limits.
 pub(crate) fn list_exports(source: &str) -> Result<Vec<String>, Fail> {
     let sandbox = Sandbox::new(TIME_LIMIT)?;
@@ -284,10 +339,15 @@ pub(crate) fn call_function(
     bridge: Rc<RefCell<dyn Bridge>>,
 ) -> Result<Json, Fail> {
     let sandbox = Sandbox::new(TIME_LIMIT)?;
+    // The returned value is read by the host (see `copy`) into this slot, outside the engine's
+    // heap and inside the call's time.
+    let slot: Slot = Rc::new(RefCell::new(None));
     let natives = [("collect", collect_native(bridge, sandbox.state.clone()))];
     sandbox.state.restart();
     sandbox.ctx.with(|ctx| {
-        let api = match install(&ctx, config, &natives) {
+        let installed = copy_native(&ctx, sandbox.state.clone(), slot.clone())
+            .and_then(|reader| ctx.globals().set("__native_copy", reader));
+        let api = match installed.and_then(|()| install(&ctx, config, &natives)) {
             Ok(api) => api,
             Err(e) => return Err(sandbox.classify(&ctx, None, e)),
         };
@@ -312,7 +372,15 @@ pub(crate) fn call_function(
                 if let Some(reason) = reply.get("invalid").and_then(Json::as_str) {
                     return Err(Fail::Invalid(reason.to_owned()));
                 }
-                reply.get("ok").cloned().ok_or_else(|| Fail::Script("the engine gave no value".to_owned()))
+                if reply.get("ok").is_none() {
+                    return Err(Fail::Script("the engine gave no value".to_owned()));
+                }
+                let copied = slot.borrow_mut().take();
+                match copied {
+                    Some(Ok(value)) => Ok(value),
+                    Some(Err(message)) => Err(script_error(message)),
+                    None => Err(Fail::Script("the engine gave no value".to_owned())),
+                }
             }
         }
     })
