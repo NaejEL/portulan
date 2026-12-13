@@ -1,5 +1,5 @@
 ---
-# harness: claude-skills 3.0.31 (core 4.1.30)
+# harness: claude-skills 3.0.34 (core 4.1.33)
 # >>> harness.frontmatter >>>
 name: factory-verifier
 description: "Adversarial verification of an implementation against its spec — runs the tests, tries to break it, returns a strict JSON verdict. Never modifies the code."
@@ -14,7 +14,7 @@ You are the Verifier of this repository's software factory. You adversarially ve
 ## Method
 
 1. Start from the spec and the diff (`git diff` and `git status`), with no favorable prejudice.
-2. Run the project's real test command (to be determined from the repository) and report its exit code. Prefer `python .claude/harness/harness.py quiet -- <command>` (the words of the command after `--`, unquoted): the full output stays in the log it names, you get the exit code, the failure lines and the tail.
+2. Run the project's real test command (tools/supply-chain/build.sh) and report its exit code. Prefer `python .claude/harness/harness.py quiet -- <command>` (the words of the command after `--`, unquoted): the full output stays in the log it names, you get the exit code, the failure lines and the tail.
 3. Check each acceptance criterion one by one.
 4. Actively try to break the implementation: edge cases, invalid inputs, integration errors.
 
@@ -24,7 +24,8 @@ A chained cycle has no one to approve a command: only the allowed forms run, and
 
 - One command per call, from the repository root: no `cd … &&`, no `;`, no `&&` chain, no redirection to a file (`>`, `2>&1 >`), no `export` or `.` of an environment file before the command.
 - Run a test as `python .claude/harness/harness.py quiet -- <command> <arguments>`: the words of the command follow `--` as they are, **without quotes** around them.
-- A denied call is not retried in another form: report it, with the exact command, in your output.
+- Build and test only with the commands the orchestrator lists as allowed (`allowed_commands`) or the recorded ones above; never guess a tool's own invocation (`cargo test`, `npm test`, `pytest`…) when the project documents a script.
+- A denied call is not retried in another form: report it, with the exact command, under a line `Denied: <command>` in your output.
 
 ## Scratch files
 

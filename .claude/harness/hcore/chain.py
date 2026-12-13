@@ -119,6 +119,25 @@ def allowed_tools(root: Path, skill: str, chain: Optional[Dict[str, Any]] = None
 
 
 HARNESS_CLI = ".claude/harness/harness.py"
+
+
+def project_commands(root: Path) -> Optional[List[str]]:
+    """Issue #61: the project command forms a headless child may run, from its allow list (the Bash rules that are
+    neither the harness, git nor their quiet variants); None when Bash is allowed without restriction."""
+    found: List[str] = []
+    for tool in allowed_tools(root, "factory-run"):
+        tool = tool.strip()
+        if tool in ("Bash", "Bash(*)"):
+            return None
+        m = _BASH_RULE.match(tool)
+        if not m:
+            continue
+        pattern = m.group("pattern").strip()
+        if "harness.py" in pattern or pattern == "git" or pattern.startswith(("git ", "git:")):
+            continue
+        if pattern not in found:
+            found.append(pattern)
+    return found
 # Q11 and issue #47: the regenerable artefacts of the code index (everything under .knowledge/ but the notes
 # and the shared config), rebuilt by `rgkb index` and never worth a stop or a manual merge.
 REGENERABLE = re.compile(r"^\.knowledge/(?!notes\.jsonl$|config\.json$)")
@@ -472,6 +491,24 @@ def output_error(card: Dict[str, Any]) -> Optional[str]:
     return None
 
 
+def denied_commands(card: Dict[str, Any], limit: int = 5) -> List[str]:
+    """Issue #61: the calls `claude -p` denied the child (`permission_denials` of its JSON output), deduplicated."""
+    try:
+        data = json.loads(Path(card["out"]).read_text(encoding="utf-8", errors="replace"))
+    except (OSError, ValueError, KeyError):
+        return []
+    found: List[str] = []
+    for item in (data.get("permission_denials") or []) if isinstance(data, dict) else []:
+        if not isinstance(item, dict):
+            continue
+        given = item.get("tool_input") if isinstance(item.get("tool_input"), dict) else {}
+        text = given.get("command") or given.get("file_path") or ""
+        label = "%s: %s" % (item.get("tool_name") or "?", " ".join(str(text).split())[:160])
+        if label not in found:
+            found.append(label)
+    return found[:limit]
+
+
 def wrapper_said(card: Dict[str, Any]) -> Optional[str]:
     """The last line the wrapper wrote on its stderr, or None (older cards have no such file)."""
     try:
@@ -496,6 +533,7 @@ def status(root: Path, chain_id: str) -> Dict[str, Any]:
     result["done"] = card["status"] != "running"
     result["error"] = card.get("error")
     result["output_error"] = output_error(card) if result["done"] else None
+    result["denied"] = denied_commands(card) if result["done"] else []
     result["child_run"] = find_child_run(root, chain_id, card.get("cwd"))
     result["stops"] = stops_since(card["cwd"], card.get("stops_before", [])) if result["done"] else []
     reason = abandoned(card, result) if result["done"] else None
@@ -516,7 +554,16 @@ def wait(root: Path, chain_id: str, max_seconds: float) -> Dict[str, Any]:
 
 
 def failure(result: Dict[str, Any]) -> Optional[str]:
-    """Why a finished chain is a stop (kind `child`), or None when it went well."""
+    """Why a finished chain is a stop (kind `child`), or None when it went well; the calls its allow list denied are
+    appended (issue #61), so the STOP names what to allow."""
+    reason = _failure(result)
+    denied = result.get("denied") or []
+    if reason and denied:
+        reason += "; denied by the allow list (chain.allowed_tools): %s" % " | ".join(denied)
+    return reason
+
+
+def _failure(result: Dict[str, Any]) -> Optional[str]:
     if not result["done"]:
         return None
     if result["status"] == "timeout":

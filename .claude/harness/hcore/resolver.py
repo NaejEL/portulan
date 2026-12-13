@@ -43,7 +43,8 @@ Steps:
    the conflict go away. Remove every conflict marker.
 2. Edit only the conflicted files listed above. Do not stage, commit, stash, reset, checkout, abort the merge or
    touch any other file: the harness checks this and refuses the resolution otherwise.
-3. Run the project's build and tests: `params.build_command` and `params.test_command` of .claude/harness.json
+3. Run the project's build and tests: `build_command` and `test_command` under `skills.software-factory.params`
+   of .claude/harness.json
    (they may be prose: follow them; when absent, use what CLAUDE.md or the README documents). Delete any file they
    generate that git does not ignore.
 4. Write {verdict} (create the folder if needed) as JSON:
