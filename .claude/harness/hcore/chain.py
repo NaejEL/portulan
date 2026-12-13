@@ -33,9 +33,12 @@ from . import gates, proc, runs, specfile
 BILLING_VARS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX")
 DEFAULT_TOOLS = ("Read", "Edit", "Write", "Glob", "Grep", "Bash", "Agent")
 SHIP_TOOLS = ("Bash(gh *)", "Skill")
-SKILLS = ("factory-run", "ship-pr")
+# RS-03: the conflict resolver reads both sides of the merge; it never stages nor commits (the core does).
+RESOLVER_TOOLS = ("Bash(git diff *)", "Bash(git show *)", "Bash(git log *)", "Bash(git status *)")
+SKILLS = ("factory-run", "ship-pr", "resolve-conflict")
+PROMPT_SKILLS = ("resolve-conflict",)          # children whose arguments are the whole prompt (resolver.py)
 CYCLE_SKILLS = ("factory-run",)                 # children that journal a cycle carrying their chain id
-MAX_TURNS = {"factory-run": 100, "ship-pr": 200}
+MAX_TURNS = {"factory-run": 100, "ship-pr": 200, "resolve-conflict": 60}
 DEFAULT_TIMEOUT_MIN = 120
 CARD_PREFIX = "chain-"
 WAIT_POLL = 0.2
@@ -110,6 +113,8 @@ def allowed_tools(root: Path, skill: str, chain: Optional[Dict[str, Any]] = None
     if skill == "ship-pr" or chain.get("with_ship"):
         tools += [t for t in SHIP_TOOLS if t not in tools]
         tools = with_ship_core(tools)
+    if skill in PROMPT_SKILLS:
+        tools += [t for t in RESOLVER_TOOLS if t not in tools]
     return tools
 
 
@@ -202,16 +207,21 @@ def with_quiet_variants(tools: Sequence[str]) -> List[str]:
 
 
 def build_argv(skill: str, arguments: str, tools: Sequence[str], max_turns: int,
-               autonomy: Optional[str] = None) -> List[str]:
-    """CH-01: the argv of the child (a list, never a shell string)."""
+               autonomy: Optional[str] = None, model: Optional[str] = None) -> List[str]:
+    """CH-01: the argv of the child (a list, never a shell string). A PROMPT_SKILLS child gets its arguments as the
+    prompt itself; `model` (RS-02) adds --model."""
     if skill not in SKILLS:
         raise ChainError("chain skill must be one of %s, got %r" % ("|".join(SKILLS), skill))
-    prompt = "/%s %s" % (skill, arguments.strip())
-    if autonomy:
-        prompt += " --autonomy %s" % autonomy
-    return ["claude", "-p", prompt.strip(), "--output-format", "json", "--max-turns", str(max_turns),
+    if skill in PROMPT_SKILLS:
+        prompt = arguments
+    else:
+        prompt = "/%s %s" % (skill, arguments.strip())
+        if autonomy:
+            prompt += " --autonomy %s" % autonomy
+    argv = ["claude", "-p", prompt.strip(), "--output-format", "json", "--max-turns", str(max_turns),
             "--permission-mode", "acceptEdits", "--allowedTools", ",".join(tools),
             "--permission-prompts", "none"]
+    return argv + (["--model", model] if model else [])
 
 
 def child_env(base: Dict[str, str], chain_id: str, parent_run: Optional[str]) -> Dict[str, str]:
@@ -281,7 +291,7 @@ def write_card(root: Path, card: Dict[str, Any]) -> None:
 
 def spawn(root: Path, skill: str, arguments: str, parent_run: Optional[str], autonomy: Optional[str],
           env: Optional[Dict[str, str]] = None, cwd: Optional[Path] = None,
-          timeout_s: Optional[float] = None) -> Dict[str, Any]:
+          timeout_s: Optional[float] = None, model: Optional[str] = None) -> Dict[str, Any]:
     """CH-01: starts the supervised child and returns its card. Raises ChainStop
     (kinds `cost` and `child`) when nothing was launched."""
     root = Path(root).resolve()                     # the wrapper runs in `cwd` (a worktree): every path it reads is absolute
@@ -299,7 +309,7 @@ def spawn(root: Path, skill: str, arguments: str, parent_run: Optional[str], aut
     tools = allowed_tools(root, skill, dict(chain, with_ship="--ship" in arguments))
     if skill == "ship-pr":
         arguments = with_core_option(arguments, Path(cwd) if cwd else root, tools)
-    argv = exe + build_argv(skill, arguments, tools, turns, autonomy)[1:]
+    argv = exe + build_argv(skill, arguments, tools, turns, autonomy, model)[1:]
     chain_id = new_id(root)
     work = Path(cwd) if cwd else root
     (root / runs.RUNS_DIR).mkdir(parents=True, exist_ok=True)

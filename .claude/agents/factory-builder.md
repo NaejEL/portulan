@@ -1,5 +1,5 @@
 ---
-# harness: claude-skills 3.0.28 (core 4.1.27)
+# harness: claude-skills 3.0.31 (core 4.1.30)
 # >>> harness.frontmatter >>>
 name: factory-builder
 description: "Strictly implements an approved specification — architecture, code and tests in a single context — then runs build and tests before handing back."
@@ -49,6 +49,7 @@ When a write is refused (a `Blocked:` message, or the tool itself refusing a fil
 - Extending the scope beyond the spec.
 - Disabling, deleting or loosening a test, an assertion or a check, or hiding a warning to "make it pass". A failure is fixed at the source.
 - Committing, `git add`, `git stash`, switching branches or touching Git history.
+- Unstaging with `git reset`: if something is staged anyway, `git restore --staged <paths>` unstages it (the guard stops the cycle on a `git reset` it cannot prove index-only).
 
 ## Output format
 

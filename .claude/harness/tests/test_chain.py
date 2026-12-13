@@ -9,6 +9,7 @@ import re
 import subprocess
 import time
 import unittest
+from pathlib import Path
 
 import helpers
 import phase4
@@ -46,6 +47,16 @@ class ArgumentsTest(unittest.TestCase):
             self.assertEqual(argv[argv.index(pair[0]) + 1], pair[1])
         with self.assertRaises(chain.ChainError):
             chain.build_argv("brainstorm", "x", [], 1)
+
+    def test_rs02_rs03_a_resolver_child_gets_its_prompt_as_is_and_its_model(self):
+        """RS-02, RS-03: the resolver's arguments are the prompt (no /skill, no --autonomy); a model adds --model."""
+        argv = chain.build_argv("resolve-conflict", "Resolve the merge conflict.", ["Read"], 60, "auto", "opus")
+        self.assertEqual(argv[2], "Resolve the merge conflict.")
+        self.assertEqual(argv[-2:], ["--model", "opus"])
+        self.assertNotIn("--model", chain.build_argv("factory-run", "s.md", ["Read"], 1))
+        tools = chain.allowed_tools(Path(self.id()), "resolve-conflict", {"allowed_tools": ["Read"]})
+        self.assertIn("Bash(git show *)", tools)
+        self.assertNotIn("Bash(git show *)", chain.allowed_tools(Path(self.id()), "factory-run", {"allowed_tools": ["Read"]}))
 
     def test_ch01_the_child_environment(self):
         """CH-01: the parent's variables plus HARNESS_CHAIN_ID and HARNESS_PARENT_RUN, minus CLAUDECODE."""
