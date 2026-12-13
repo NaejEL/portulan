@@ -10,12 +10,12 @@
   ],
   "skills": {
     "software-factory": {
-      "repo_commit": "ebd682e11a614a014e86714b88d1d8d8265fb426",
-      "repo_describe": "3.0.20",
+      "repo_commit": "f5e07060fc30ef3de253a62683332d87cddf3e14",
+      "repo_describe": "3.0.28",
       "repo_dirty": false,
-      "core_version": "4.1.19",
+      "core_version": "4.1.27",
       "installed_at": "2026-12-08T23:23:09+01:00",
-      "updated_at": "2026-12-12T22:02:23+01:00",
+      "updated_at": "2026-12-13T16:10:10+01:00",
       "options": {
         "stacks": [
           "node",
