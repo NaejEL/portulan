@@ -3,6 +3,7 @@
 # FB-01 (the skill file, disable-model-invocation) is checked by the frontmatter gate of the verification (CA-38).
 
 import json
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -130,6 +131,19 @@ class RunTest(helpers.TempDirCase):
         self.assertIn("without starting ship-pr", res.stderr)
         self.assertEqual([c["skill"] for c in phase4.claude_calls(self.tmp)], ["factory-run", "ship-pr"])
 
+    def test_issue55_resume_ships_a_delivered_spec_instead_of_rebuilding_it(self):
+        """Issue #55: the cycle delivered, its ship failed: on --resume the spec goes to the ship queue, no second
+        factory-run (which would stop on "spec already delivered")."""
+        work = self.project({"SPEC-a.md": phase4.spec_text("APPROUVEE", "A")})
+        phase4.scenario(self.tmp, {"*": {"action": "open", "ship": "silent"}})
+        self.assertEqual(self.run_batch(work, "specs/*.md").returncode, 1)
+        journal_path = sorted((work / ".harness" / "runs").glob("factory-batch-*.jsonl"))[0]
+        self.assertEqual(runs.load_state(journal_path)["specs"]["specs/SPEC-a.md"], "failed")
+        phase4.scenario(self.tmp, {"*": {"action": "open"}})
+        d = out(self, self.run_batch(work, "--resume", journal_path.stem))
+        self.assertEqual(d["status"]["specs/SPEC-a.md"], "open")
+        self.assertEqual([c["skill"] for c in phase4.claude_calls(self.tmp)], ["factory-run", "ship-pr", "ship-pr"])
+
     def test_issue37_a_cycle_without_its_delivery_commit_fails_instead_of_a_rebase_conflict(self):
         """Issue #37: an approved child that committed nothing is a failed spec, never shipped nor a conflict."""
         work = self.project({"SPEC-a.md": phase4.spec_text("APPROUVEE", "A")})
@@ -149,7 +163,7 @@ class RunTest(helpers.TempDirCase):
         wt = runs.load_state(journal_path)["info"]["specs/SPEC-a.md"]["worktree"]
         self.assertTrue((Path(wt) / "partial.txt").exists())
         phase4.scenario(self.tmp, {"*": {"action": "open"}})
-        d = out(self, self.run_batch(work, "--resume", journal_path.name[len("factory-batch-"):-len(".jsonl")]))
+        d = out(self, self.run_batch(work, "--resume", journal_path.stem))   # issue #48: the name the journal prints
         self.assertEqual(d["status"]["specs/SPEC-a.md"], "open")
         resumed = [c for c in phase4.claude_calls(self.tmp) if c["skill"] == "factory-run"][-1]
         self.assertIn("--carry-over", resumed["args"])      # the previous attempt's work is the starting point
@@ -204,8 +218,9 @@ class RunTest(helpers.TempDirCase):
         self.assertEqual(d["status"]["specs/SPEC-a.md"], "merged")
         self.assertEqual(d["not_eligible"], [])
 
-    def test_fb05_a_non_trivial_conflict_aborts_the_rebase_and_stops_with_the_worktree_kept(self):
-        """FB-05, CA-24: rebase conflict -> `rebase --abort`, stop `conflict`, the worktree is kept, the first PR merged."""
+    def test_fb05_a_non_trivial_conflict_aborts_the_merge_and_stops_with_the_worktree_kept(self):
+        """FB-05, CA-24, issue #57: merge conflict -> `merge --abort`, stop `conflict`, the worktree is kept, the first
+        PR merged; once the target is merged into the branch by hand, --resume ships it without conflicting again."""
         work = self.project({"SPEC-a.md": phase4.spec_text("APPROUVEE", "A", ["Priorité : 1"]),
                              "SPEC-b.md": phase4.spec_text("APPROUVEE", "B", ["Priorité : 2"])}, shared=True)
         phase4.scenario(self.tmp, {"SPEC-a.md": {"action": "merge", "files": {"shared.txt": "from a\n"}},
@@ -222,8 +237,18 @@ class RunTest(helpers.TempDirCase):
         entries = worktrees.load(worktrees.common_dir(Runner(cwd=str(work)), work))
         self.assertEqual([e["branch"] for e in entries], ["factory/b"])
         wt = entries[0]["path"]
-        self.assertEqual(helpers.git(Path(wt), "status", "--porcelain").strip(), "")       # the rebase was aborted
-        self.assertTrue(any(c[:1] == ["-C"] and "rebase" in c and "--abort" in c for c in phase4.git_calls(self.tmp)))
+        self.assertEqual(helpers.git(Path(wt), "status", "--porcelain").strip(), "")       # the merge was aborted
+        self.assertTrue(any(c[:1] == ["-C"] and "merge" in c and "--abort" in c for c in phase4.git_calls(self.tmp)))
+        self.assertFalse(any(c[:1] == ["-C"] and "rebase" in c for c in phase4.git_calls(self.tmp)))
+        # issue #57: the maintainer merges the target into the branch and resolves; the resume keeps that resolution
+        helpers.git(Path(wt), "fetch", "-q", "origin", "main")
+        subprocess.run(["git", "-C", wt, "merge", "-q", "origin/main"], capture_output=True)
+        (Path(wt) / "shared.txt").write_text("from a\nfrom b\n", encoding="utf-8")
+        helpers.git(Path(wt), "add", "shared.txt")
+        helpers.git(Path(wt), "commit", "-q", "--no-edit")
+        journal_path = sorted((work / ".harness" / "runs").glob("factory-batch-*.jsonl"))[0]
+        d = out(self, self.run_batch(work, "--resume", journal_path.stem))
+        self.assertEqual(d["status"]["specs/SPEC-b.md"], "merged")
 
     def test_fb04_a_spec_whose_dependency_is_in_the_batch_waits_for_its_merge(self):
         """FB-04: b depends on a: b is built only after a is merged."""
@@ -266,6 +291,13 @@ class RunTest(helpers.TempDirCase):
         res = self.run_batch(work, "--resume", "20200101-000000")
         self.assertEqual(res.returncode, 2)
         self.assertIn("unknown batch", res.stderr)
+        self.assertIn("factory-batch-", res.stderr)
+
+    def test_issue48_resume_takes_the_batch_as_printed(self):
+        """Issue #48: the timestamp, the journal name, a path and the state file all name the same batch."""
+        for value in ("20261213-012451", "factory-batch-20261213-012451", "factory-batch-20261213-012451.jsonl",
+                      ".harness/runs/factory-batch-20261213-012451.state.json"):
+            self.assertEqual(batch.batch_id(value), "20261213-012451", value)
 
 
 if __name__ == "__main__":

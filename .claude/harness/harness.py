@@ -987,7 +987,10 @@ def cmd_sp_start(args: argparse.Namespace) -> int:
     run_cmd = Runner(cwd=str(root))
     info = ghflow.preflight_checks(run_cmd, args.target)
     excluded = ghflow.ensure_exclude(run_cmd, root)
+    knowledge = chain.commit_knowledge(run_cmd)        # issue #47: a reindex alone is not a dirty tree
     info.update(ghflow.worktree_and_repo(run_cmd))
+    if knowledge:
+        info["knowledge_commit"] = knowledge
     assignment = {r: e["model"] for r, e in resolved["roles"].items()}
     state = shippr.new_state(args.target, rounds, themes, assignment)
     # HK-05: the scope hooks only apply to a run whose state says `running`.
@@ -1013,6 +1016,18 @@ def cmd_sp_start(args: argparse.Namespace) -> int:
 def cmd_sp_sync(args: argparse.Namespace) -> int:
     run, state, run_cmd, _ = _ship_ctx(args)
     emit(ghflow.sync_upstream(run_cmd))
+    return 0
+
+
+def cmd_sp_sync_target(args: argparse.Namespace) -> int:
+    """Issue #47: merge origin/<target> into the branch, index conflicts resolved, then push."""
+    run, state, run_cmd, _ = _ship_ctx(args)
+    result = ghflow.merge_target(run_cmd, state["target"])
+    journal.append(run, {"event": "sync", "target": state["target"], "result": result["result"],
+                         "files": result["files"][:20]})
+    if result["result"] != "conflict":
+        result.update(ghflow.sync_upstream(run_cmd))
+    emit(result)
     return 0
 
 
@@ -1056,7 +1071,11 @@ def cmd_sp_diff(args: argparse.Namespace) -> int:
 def cmd_sp_reviewer(args: argparse.Namespace) -> int:
     run, state, _, reg = _ship_ctx(args)
     measure = _measure(state, args, "reviewer:" + args.theme)
-    decision, fields = shippr.record_reviewer(state, reg, args.theme, read_output(args.output), args.dead)
+    try:
+        output = read_output(args.output)
+    finally:   # a stale agent output is never read again by a later call (a retry, a relaunch)
+        _remove_transit(Path(state["root"]), args.output)
+    decision, fields = shippr.record_reviewer(state, reg, args.theme, output, args.dead)
     model = _model(args, state, shippr.AGENT_ROLES[shippr.REVIEWER])
     _log(run, args, shippr.REVIEWER, measure, fields, decision, model, theme=args.theme)
     runs.save_state(run, state)
@@ -1067,7 +1086,11 @@ def cmd_sp_reviewer(args: argparse.Namespace) -> int:
 def cmd_sp_validator(args: argparse.Namespace) -> int:
     run, state, _, reg = _ship_ctx(args)
     measure = _measure(state, args, "validator:" + args.finding)
-    decision, fields = shippr.record_validator(state, reg, args.finding, read_output(args.output), args.dead)
+    try:
+        output = read_output(args.output)
+    finally:   # a stale agent output is never read again by a later call (a retry, a relaunch)
+        _remove_transit(Path(state["root"]), args.output)
+    decision, fields = shippr.record_validator(state, reg, args.finding, output, args.dead)
     model = _model(args, state, shippr.AGENT_ROLES[shippr.VALIDATOR])
     _log(run, args, shippr.VALIDATOR, measure, fields, decision, model, finding=args.finding)
     runs.save_state(run, state)
@@ -2844,7 +2867,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="1 to 4 themes separated by ';' (default: 3 themes); empty list, more than 4 "
                         "or a theme given twice = explicit error (D8)")
     q.set_defaults(func=cmd_sp_start)
-    for name, func in (("sync", cmd_sp_sync), ("pr-state", cmd_sp_pr_state), ("diff", cmd_sp_diff),
+    for name, func in (("sync", cmd_sp_sync), ("sync-target", cmd_sp_sync_target), ("pr-state", cmd_sp_pr_state), ("diff", cmd_sp_diff),
                        ("threads", cmd_sp_threads), ("end-round", cmd_sp_end_round)):
         q = psub.add_parser(name)
         q.add_argument("--run", required=True)

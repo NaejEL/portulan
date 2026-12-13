@@ -7,9 +7,10 @@
 #   `factory-run <spec> --deliver-only`. A spec whose dependency is in the batch
 #   becomes eligible when that dependency is merged.
 # - FB-05: a single ship at a time, in the FQ-05 order of the delivered specs. Before
-#   each ship the local branch (never pushed) is rebased on origin/<target>. A
-#   trivial conflict (regenerable artefacts of .knowledge/, Q11) is resolved; any
-#   other one aborts the rebase, stops the launches, waits for the running
+#   each ship origin/<target> is merged into the local branch (issue #57: a merge,
+#   so a resolution made once survives every resume; a branch already containing
+#   the target ships as is). A trivial conflict (regenerable artefacts of
+#   .knowledge/, Q11) is resolved; any other one aborts the merge, stops the launches, waits for the running
 #   children, then stops with kind `conflict`. The ship is a child
 #   `ship-pr <target> --spec <spec>` with cwd = the worktree.
 # - FB-06: state `.harness/runs/factory-batch-<ts>.state.json`; `--resume <id>`.
@@ -25,18 +26,27 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
-from . import chain, journal, queue as queue_mod, runs, stops, worktrees
+from . import chain, ghflow, journal, queue as queue_mod, runs, specfile, stops, worktrees
 from .queue import Run
 
 DEFAULT_PARALLEL = 2
 MAX_PARALLEL = 4
 POLL_S = 0.1
 FETCH_EVERY_S = 30.0
-TRIVIAL = re.compile(r"^\.knowledge/(?!notes\.jsonl$|config\.json$)")
 
 
 class BatchUsage(ValueError):
     """Invalid batch option (exit 2)."""
+
+
+def batch_id(value: str) -> str:
+    """Issue #48: `--resume` takes the batch as the journal and the STOP print it (`factory-batch-<ts>`, a
+    path, `.jsonl` or `.state.json`) or as its bare timestamp."""
+    name = Path(value.strip()).name
+    for suffix in (".state.json", ".jsonl"):
+        if name.endswith(suffix):
+            name = name[:-len(suffix)]
+    return name[len("factory-batch-"):] if name.startswith("factory-batch-") else name
 
 
 def parse_parallel(value: Optional[str]) -> int:
@@ -63,33 +73,41 @@ def expand(root: Path, patterns: List[str]) -> List[str]:
     return sorted(found)
 
 
-def rebase(run: Run, wt: str, target: str) -> Dict[str, Any]:
-    """FB-05: fetch, then rebase the local branch on origin/<target>. Returns
-    {result: clean|resolved|conflict|dirty, files}; a dirty worktree is not a conflict (issue #37)."""
+def integrate(run: Run, wt: str, target: str) -> Dict[str, Any]:
+    """FB-05 (issue #57): brings origin/<target> into the local branch before the ship, by a merge, never a rebase:
+    a resolution made once (a manual merge of the target) is kept on every resume instead of being replayed and
+    conflicting again. A branch that already contains the target tip is shipped as it is. Index-only conflicts
+    are resolved (Q11); any other conflict aborts the merge. Returns {result: clean|resolved|conflict|dirty, files};
+    a dirty worktree is not a conflict (issue #37)."""
+    chain.commit_knowledge(run, wt)          # issue #47: an index rebuilt after the delivery is not a dirty tree
     dirty = run(["git", "-C", wt, "status", "--porcelain"]).out.splitlines()
     if dirty:
         return {"result": "dirty", "files": [line[3:] for line in dirty][:20]}
     fetched = run(["git", "-C", wt, "fetch", "origin", target])
     if not fetched.ok:
         return {"result": "conflict", "files": [], "error": (fetched.err or fetched.out).strip()}
-    res = run(["git", "-C", wt, "rebase", "origin/%s" % target])
-    if res.ok:
-        return {"result": "clean", "files": []}
-    resolved: List[str] = []
-    for _ in range(50):
-        conflicted = run(["git", "-C", wt, "diff", "--name-only", "--diff-filter=U"]).out.split()
-        if not conflicted or not all(TRIVIAL.match(f) for f in conflicted):
-            run(["git", "-C", wt, "rebase", "--abort"])
-            return {"result": "conflict", "files": conflicted}
-        for name in conflicted:
-            run(["git", "-C", wt, "checkout", "--ours", "--", name])     # during a rebase, ours = the target
-            run(["git", "-C", wt, "add", "--", name])
-            resolved.append(name)
-        cont = run(["git", "-C", wt, "-c", "core.editor=true", "rebase", "--continue"])
-        if cont.ok:
-            return {"result": "resolved", "files": resolved}
-    run(["git", "-C", wt, "rebase", "--abort"])
-    return {"result": "conflict", "files": resolved}
+    if run(["git", "-C", wt, "merge-base", "--is-ancestor", "origin/%s" % target, "HEAD"]).ok:
+        return {"result": "clean", "files": [], "already": True}
+    try:
+        return ghflow.merge_target(run, target, wt)
+    except ghflow.Stop as exc:
+        return {"result": "conflict", "files": [], "error": str(exc)}
+
+
+def already_delivered(run: Run, worktree: Optional[str], spec: str, target: str) -> bool:
+    """Issue #55: a resumed spec whose previous attempt delivered (its worktree branch carries the
+    `feat(factory):` delivery commit and its spec there reads DELIVERED) goes to the ship queue: rebuilding it
+    would stop on "spec already delivered" on every resume."""
+    if not worktree or not Path(worktree).is_dir():
+        return False
+    subjects = run(["git", "-C", worktree, "log", "--format=%s", "origin/%s..HEAD" % target]).out.splitlines()
+    if not any(line.startswith("feat(factory): ") for line in subjects):
+        return False
+    try:
+        text = (Path(worktree) / spec).read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
+        return False
+    return specfile.parse(text)["role"] == "delivered"
 
 
 def shipped(worktree: str, since: float) -> bool:
@@ -215,7 +233,7 @@ class Batch:
     def ship(self, spec: str) -> None:
         wt = self.info[spec]["worktree"]
         try:
-            outcome = rebase(self.run, wt, self.target)
+            outcome = integrate(self.run, wt, self.target)
             if outcome["result"] == "dirty":
                 self.set(spec, "failed")
                 self.fail(stops.StopRequest("child", "the worktree of %s holds uncommitted changes: nothing to ship"
@@ -223,7 +241,7 @@ class Batch:
                 return
             if outcome["result"] == "conflict":
                 self.set(spec, "conflict")
-                self.fail(stops.StopRequest("conflict", "rebase of %s on origin/%s conflicts" % (spec, self.target),
+                self.fail(stops.StopRequest("conflict", "merging origin/%s into %s conflicts: merge it into the branch in the worktree, resolve and commit, then --resume (the resolution is kept)" % (self.target, spec),
                                             {"items": outcome["files"], "worktree": wt}))
                 return
             started = time.time()
@@ -325,9 +343,11 @@ def run_batch(root: Path, patterns: List[str], parallel: int, target: str, polic
     with runs.locked_file(lock, 0, "the coordinator of this repository"):
         queue_mod.preflight(run, root, target, policy)
         if resume:
+            resume = batch_id(resume)
             journal_path = root / runs.RUNS_DIR / ("factory-batch-%s.jsonl" % resume)
             if not runs.state_path(journal_path).exists():
-                raise BatchUsage("unknown batch: %s" % resume)
+                raise BatchUsage("unknown batch: %s (give the timestamp of .harness/runs/factory-batch-<timestamp>.jsonl, "
+                                 "with or without its factory-batch- prefix)" % resume)
             saved = runs.load_state(journal_path)
             specs = [s for s, v in saved["specs"].items() if v not in ("merged", "open")]
             for s in specs:                                   # WT-05: the spec parked in handoff/ comes back
@@ -346,6 +366,8 @@ def run_batch(root: Path, patterns: List[str], parallel: int, target: str, polic
                                        "conflict": "delivered",
                                        "ineligible": "queued"}.get(v, v)   # re-evaluated just below: it may be eligible now
                     batch.info[s] = saved.get("info", {}).get(s, {})
+                    if batch.status[s] == "queued" and already_delivered(run, batch.info[s].get("worktree"), s, target):
+                        batch.status[s] = "delivered"    # issue #55: ship it, never rebuild a delivered cycle
         journal.append(journal_path, {"event": "autonomy", "value": policy, "source": "flag"})
         listing = queue_mod.scan(run, root, target)
         batch.last_fetch = batch.clock()
@@ -356,6 +378,8 @@ def run_batch(root: Path, patterns: List[str], parallel: int, target: str, polic
             row = next((r for r in listing["specs"] if r["file"] == Path(s).name), None)
             deps_ok = row is not None and not row["errors"] and queue_mod.runnable(row, include_proposed) \
                 and all(d in inside for d in row["unsatisfied"])
+            if batch.status.get(s) == "delivered":
+                continue                       # issue #55: its cycle is done, only the ship is left
             if not deps_ok and Path(s).name not in eligible_now:
                 batch.status[s] = "ineligible"
                 not_eligible.append({"file": s, "status": row["status"] if row else "unknown",
