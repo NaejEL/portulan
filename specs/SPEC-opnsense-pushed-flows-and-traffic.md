@@ -2,7 +2,7 @@
 Status: PROPOSED
 Blocking questions: none
 Files scope: modules/opnsense_syslog/**, modules/opnsense_netflow/**, modules/opnsense_traffic/**
-Depends on: SPEC-module-runtime, SPEC-http-executor, SPEC-stream-receiver, SPEC-stream-collections, SPEC-module-result-copy
+Depends on: SPEC-module-runtime, SPEC-http-executor, SPEC-stream-receiver, SPEC-stream-collections, SPEC-module-result-copy, SPEC-module-test-engine-memory
 Priority: 16
 
 ## Context
