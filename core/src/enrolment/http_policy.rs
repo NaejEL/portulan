@@ -88,6 +88,13 @@ fn name_error(manifest: &Manifest) -> ApiError {
     )
 }
 
+fn versions_error(manifest: &Manifest) -> ApiError {
+    ApiError::new(
+        Code::CapabilityNameInvalid,
+        format!("two appliances hold versions of module `{}` that give one name different content", manifest.name),
+    )
+}
+
 /// The http executor's policy (scope 2). `opt_ins` holds, by module, the methods beyond
 /// the default one that the user accepted.
 pub fn http_policy(
@@ -96,14 +103,23 @@ pub fn http_policy(
     opt_ins: &BTreeMap<String, BTreeSet<String>>,
 ) -> R<HttpPolicy> {
     let mut targets: BTreeMap<String, Value> = BTreeMap::new();
-    // The pinned appliances where each module is active, and every module active somewhere.
-    let mut pinned: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
-    let mut modules: BTreeMap<&str, &Manifest> = BTreeMap::new();
+    // Every acknowledged manifest active somewhere, each with the pinned appliances that
+    // hold that very manifest: two appliances may hold different versions of a module.
+    let mut modules: Vec<(&Manifest, BTreeSet<String>)> = Vec::new();
     for appliance in appliances {
-        for manifest in appliance.modules.iter().copied() {
-            modules.insert(manifest.name.as_str(), manifest);
-        }
         let header = appliance_header(&appliance.modules)?;
+        for manifest in appliance.modules.iter().copied() {
+            let index = match modules.iter().position(|(m, _)| *m == manifest) {
+                Some(index) => index,
+                None => {
+                    modules.push((manifest, BTreeSet::new()));
+                    modules.len() - 1
+                }
+            };
+            if appliance.pin.is_some() {
+                modules[index].1.insert(appliance.id.clone());
+            }
+        }
         let Some(pin) = &appliance.pin else { continue };
         let mut target = json!({
             "base_url": base_url(&appliance.address, appliance.port),
@@ -114,14 +130,15 @@ pub fn http_policy(
             target["credential_header"] = header_json(&header);
         }
         targets.insert(appliance.id.clone(), target);
-        for manifest in appliance.modules.iter().copied() {
-            pinned.entry(manifest.name.as_str()).or_default().insert(appliance.id.clone());
-        }
     }
 
-    let mut capabilities: BTreeMap<String, Value> = BTreeMap::new();
+    // Each capability without its targets, and its targets, merged across the versions
+    // of a module that give it the same content.
+    let mut bodies: BTreeMap<String, Value> = BTreeMap::new();
+    let mut allowed_by_name: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut methods = BTreeSet::new();
-    for (module, manifest) in &modules {
+    for (manifest, pinned) in &modules {
+        let module = manifest.name.as_str();
         let needs_opt_in = manifest.opt_in_methods();
         let mut destinations: BTreeMap<&str, String> = BTreeMap::new();
         for destination in &manifest.touches.internet {
@@ -129,10 +146,11 @@ pub fn http_policy(
             if name.len() > 64 {
                 return Err(name_error(manifest));
             }
-            targets.insert(
-                name.clone(),
-                json!({ "base_url": destination.base_url, "name": name, "tls": { "trust": "public_roots" } }),
-            );
+            let value = json!({ "base_url": destination.base_url, "name": name, "tls": { "trust": "public_roots" } });
+            if targets.get(&name).is_some_and(|held| *held != value) {
+                return Err(versions_error(manifest));
+            }
+            targets.insert(name.clone(), value);
             destinations.insert(destination.name.as_str(), name);
         }
         for collection in &manifest.collections {
@@ -141,12 +159,12 @@ pub fn http_policy(
                 continue;
             }
             // A method beyond the default one is in the policy only after the opt-in (ADR 0037).
-            if needs_opt_in.contains(method) && !opt_ins.get(*module).is_some_and(|m| m.contains(method)) {
+            if needs_opt_in.contains(method) && !opt_ins.get(module).is_some_and(|m| m.contains(method)) {
                 continue;
             }
-            let allowed: Vec<String> = match destination {
+            let allowed: BTreeSet<String> = match destination {
                 Some(d) => destinations.get(d.as_str()).cloned().into_iter().collect(),
-                None => pinned.get(module).map(|ids| ids.iter().cloned().collect()).unwrap_or_default(),
+                None => pinned.clone(),
             };
             if allowed.is_empty() {
                 continue;
@@ -167,15 +185,30 @@ pub fn http_policy(
                 "kind": "collect",
                 "name": name,
                 "steps": [{ "http_request": request }, { "extract": { "kind": "whole" } }],
-                "targets": allowed,
             });
             if !collection.parameters.is_empty() {
                 value["params"] = Value::Array(params_json(&collection.parameters));
             }
+            // Two versions of a module that give one capability name different content
+            // cannot both be in the policy: refused rather than granting one appliance
+            // what it never acknowledged.
+            if bodies.get(&name).is_some_and(|held| *held != value) {
+                return Err(versions_error(manifest));
+            }
             methods.insert(method.clone());
-            capabilities.insert(name, value);
+            allowed_by_name.entry(name.clone()).or_default().extend(allowed);
+            bodies.insert(name, value);
         }
     }
+
+    let capabilities: BTreeMap<String, Value> = bodies
+        .into_iter()
+        .map(|(name, mut value)| {
+            let allowed: Vec<String> = allowed_by_name.remove(&name).unwrap_or_default().into_iter().collect();
+            value["targets"] = json!(allowed);
+            (name, value)
+        })
+        .collect();
 
     let policy = json!({
         "capabilities": capabilities.values().cloned().collect::<Vec<Value>>(),
