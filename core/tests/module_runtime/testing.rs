@@ -353,3 +353,54 @@ fn runner_uses_production_path() {
     assert!(passed, "{lines:#?}");
     assert_eq!(lines.iter().filter(|l| l.starts_with("PASS same ")).count(), files.len(), "{lines:#?}");
 }
+
+/// The body of a `served` function that returns 12 000 records of about 1.8 KB of JSON each.
+const BIG_BODY: &str = r#"
+const text = "x".repeat(1700);
+const entities = [];
+for (let i = 0; i < 12000; i++) {
+  entities.push({ type: "equipment", coverage: "module_in_read", name: host.untrusted(text), measures: [{ name: "x.y", value: i, unit: "1" }] });
+}
+return { entities };"#;
+
+#[test]
+fn test_file_receives_large_output() {
+    let temp = Temp::new();
+    let dir = make_module(temp.path(), "built", &base_manifest("built"), Some(&script_of(BIG_BODY)));
+    write(
+        &dir.join("tests/main.test.js"),
+        r#"
+test("a full batch reaches the test", (t) => {
+  const got = t.collect("served", { text: "x" });
+  t.equal(got.outcome, "ok", "outcome");
+  t.equal(got.output.entities.length, 12000, "count");
+  t.equal(got.output.entities[0].measures[0].value, 0, "first");
+  t.equal(got.output.entities[11999].measures[0].value, 11999, "last");
+  // All records have the same shape: one record's JSON size times the count is the document size.
+  t.equal(JSON.stringify(got.output.entities[0]).length * 12000 > 20e6, true, "output exceeds 20 MB of JSON");
+});
+"#,
+    );
+    let (passed, lines) = run_in_process(&dir);
+    assert!(passed, "{lines:#?}");
+    assert!(lines.iter().any(|l| l == "PASS a full batch reaches the test"), "{lines:#?}");
+}
+
+#[test]
+fn module_call_keeps_its_heap_under_test() {
+    let temp = Temp::new();
+    let body = "const a = []; for (let i = 0; i < 40; i++) { a.push('y'.repeat(1 << 20) + i); } return { entities: [] };";
+    let dir = make_module(temp.path(), "built", &base_manifest("built"), Some(&script_of(body)));
+    write(
+        &dir.join("tests/main.test.js"),
+        r#"
+test("a module call is still bounded", (t) => {
+  const got = t.collect("served", { text: "x" });
+  t.equal(got.outcome, "script_memory_exceeded", "outcome");
+});
+"#,
+    );
+    let (passed, lines) = run_in_process(&dir);
+    assert!(passed, "{lines:#?}");
+    assert!(lines.iter().any(|l| l == "PASS a module call is still bounded"), "{lines:#?}");
+}

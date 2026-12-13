@@ -14,6 +14,10 @@ use std::time::{Duration, Instant};
 
 /// The heap of one engine.
 pub const MEMORY_LIMIT: usize = 32 << 20;
+/// The heap of the engine that runs a module's JavaScript test files. A test file receives
+/// the output of a module call in its own heap; only this engine gets the larger heap, the
+/// engines that run module calls keep `MEMORY_LIMIT`.
+pub const TEST_MEMORY_LIMIT: usize = 256 << 20;
 /// The stack of one engine.
 pub const STACK_LIMIT: usize = 512 << 10;
 /// The time one call, or one load, may spend in the script's own code.
@@ -132,8 +136,13 @@ fn script_error(e: impl std::fmt::Display) -> Fail {
 
 impl Sandbox {
     pub(crate) fn new(limit: Duration) -> Result<Sandbox, Fail> {
+        Sandbox::with_memory(limit, MEMORY_LIMIT)
+    }
+
+    /// An engine with its own heap limit: for the engine of the test files only.
+    pub(crate) fn with_memory(limit: Duration, memory: usize) -> Result<Sandbox, Fail> {
         let runtime = Runtime::new().map_err(script_error)?;
-        runtime.set_memory_limit(MEMORY_LIMIT);
+        runtime.set_memory_limit(memory);
         runtime.set_max_stack_size(STACK_LIMIT);
         let state = Rc::new(State {
             started: Cell::new(Instant::now()),
