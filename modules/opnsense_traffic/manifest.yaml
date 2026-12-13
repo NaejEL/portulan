@@ -1,0 +1,104 @@
+# Samples of the traffic between pairs of addresses on the interfaces of an OPNsense
+# firewall, read over its HTTP API with a key that holds the privilege Reporting: Traffic.
+# Every request is a GET. The shape of traffic/interface was observed on a live firewall;
+# the shape of traffic/top is read in the OPNsense source and stays UNVERIFIED live.
+manifest_version: 1
+name: opnsense_traffic
+version: "0.1.0"
+description: "Samples of the traffic between pairs of addresses on the interfaces of an OPNsense firewall, read over the HTTP API with a key that holds the privilege Reporting: Traffic. Each sample covers two seconds of one interface and carries no port and no protocol. The module sends GET requests only. Portulan changes nothing on the firewall."
+script: script.js
+coverage:
+  equipment: module_in_read
+touches:
+  http:
+    - method: GET
+      path: /api/diagnostics/traffic/interface
+    - method: GET
+      path: /api/diagnostics/traffic/top/{interface}
+  credentials:
+    - kind: api_key
+      read_only: true
+      header:
+        name: Authorization
+        prefix: "Basic "
+        form: basic
+collections:
+  - name: pair_samples
+    capability: http
+    request:
+      http:
+        method: GET
+        path: /api/diagnostics/traffic/interface
+    extract: whole
+    decode: json
+    interval: 60s
+    returns:
+      datasets:
+        - name: interface_endpoint_pair_sample
+          event:
+            time: sampled_at
+            keep_for: 7d
+          fields:
+            - name: sampled_at
+              type: timestamp
+            - name: sample_duration
+              type: quantity
+              unit: s
+            - name: interface
+              type: text
+            - name: local_address
+              type: text
+            - name: peer_address
+              type: text
+            - name: rate_in
+              type: quantity
+              unit: By/s
+            - name: bytes_in
+              type: quantity
+              unit: By
+            - name: rate_out
+              type: quantity
+              unit: By/s
+            - name: bytes_out
+              type: quantity
+              unit: By
+        - name: interface_endpoint_sample
+          event:
+            time: sampled_at
+            keep_for: 7d
+          fields:
+            - name: sampled_at
+              type: timestamp
+            - name: sample_duration
+              type: quantity
+              unit: s
+            - name: interface
+              type: text
+            - name: local_address
+              type: text
+            - name: rate_in
+              type: quantity
+              unit: By/s
+            - name: rate_out
+              type: quantity
+              unit: By/s
+            - name: bytes_in
+              type: quantity
+              unit: By
+            - name: bytes_out
+              type: quantity
+              unit: By
+
+  # Only the script requests it, once for each interface identifier, because one request
+  # runs one capture of two seconds for each interface it names.
+  - name: traffic_top
+    capability: http
+    request:
+      http:
+        method: GET
+        path: /api/diagnostics/traffic/top/{interface}
+    extract: whole
+    decode: json
+    request_only: true
+    parameters:
+      - {name: interface, type: string, pattern: "^[a-z0-9_]{1,32}$"}

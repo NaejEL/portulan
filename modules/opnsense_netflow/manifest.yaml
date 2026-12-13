@@ -1,0 +1,145 @@
+# The NetFlow version 9 flow records that an OPNsense firewall pushes, and its capture
+# settings read over the HTTP API. The datagrams are decoded by the script, with the
+# templates kept in the state of the collection (ADR 0042). Every request is a GET. What
+# is read in the OPNsense source and not yet observed on a live firewall stays UNVERIFIED.
+manifest_version: 1
+name: opnsense_netflow
+version: "0.1.0"
+description: "The NetFlow version 9 flow records that an OPNsense firewall pushes to Portulan, and its capture settings. Receiving flows needs no privilege on the firewall. The interface names and the capture settings are read over the HTTP API when the key also holds the privileges Status: Interfaces and Diagnostics: Netflow configuration, each an option. WARNING: Status: Interfaces also admits reloadInterface, and Diagnostics: Netflow configuration also admits setconfig and reconfigure, actions that change the firewall. The module sends GET requests only and never calls them. The user switches the export on in Reporting > NetFlow, and Portulan changes nothing on the firewall."
+script: script.js
+coverage:
+  equipment: module_in_read
+touches:
+  http:
+    - method: GET
+      path: /api/interfaces/overview/interfaces_info/1
+    - method: GET
+      path: /api/diagnostics/netflow/getconfig
+  listens:
+    - transports: [udp]
+      as: base64
+  credentials:
+    - kind: api_key
+      read_only: true
+      header:
+        name: Authorization
+        prefix: "Basic "
+        form: basic
+collections:
+  - name: flow_records
+    capability: streams
+    request:
+      listen:
+        transports: [udp]
+        as: base64
+        proposed_port: 2055
+    interval: 60s
+    stale_after: 1h
+    returns:
+      measures:
+        - {name: netflow.packets_not_version_9, unit: "1"}
+        - {name: netflow.flowsets_without_template, unit: "1"}
+        - {name: netflow.packets_malformed, unit: "1"}
+      datasets:
+        - name: flow_record
+          event:
+            time: flow_start_at
+            keep_for: 7d
+          fields:
+            - name: flow_start_at
+              type: timestamp
+            - name: flow_end_at
+              type: timestamp
+            - name: exporter_address
+              type: text
+            - name: observation_domain
+              type: quantity
+              unit: "1"
+            - name: ip_version
+              type: quantity
+              unit: "1"
+            - name: src_address
+              type: text
+            - name: dst_address
+              type: text
+            - name: src_port
+              type: quantity
+              unit: "1"
+            - name: dst_port
+              type: quantity
+              unit: "1"
+            - name: protocol
+              type: quantity
+              unit: "1"
+            - name: tcp_flags
+              type: quantity
+              unit: "1"
+            - name: octets
+              type: quantity
+              unit: By
+            - name: packets
+              type: quantity
+              unit: "1"
+            - name: ingress_interface
+              type: quantity
+              unit: "1"
+            - name: egress_interface
+              type: quantity
+              unit: "1"
+            - name: ingress_role
+              type: word
+              words: [interface, no_receiving_interface, local_delivery, unmapped]
+            - name: egress_role
+              type: word
+              words: [interface, no_receiving_interface, local_delivery, unmapped]
+            - name: ingress_identifier
+              type: text
+            - name: ingress_device
+              type: text
+            - name: egress_identifier
+              type: text
+            - name: egress_device
+              type: text
+
+  # Only the script requests it, once for each batch that holds records and once for each
+  # run of `capture`. It needs the privilege Status: Interfaces.
+  - name: interfaces_info
+    capability: http
+    request:
+      http:
+        method: GET
+        path: /api/interfaces/overview/interfaces_info/1
+    extract: whole
+    decode: json
+    request_only: true
+
+  - name: capture
+    capability: http
+    request:
+      http:
+        method: GET
+        path: /api/diagnostics/netflow/getconfig
+    extract: whole
+    decode: json
+    interval: 5min
+    returns:
+      measures:
+        - {name: netflow.active_timeout, unit: s}
+        - {name: netflow.inactive_timeout, unit: s}
+      states:
+        - name: netflow.version
+          type: word
+          words: [v5, v9, unknown]
+      datasets:
+        - name: netflow_capture_interface
+          fields:
+            - name: identifier
+              type: text
+            - name: ingress
+              type: boolean
+            - name: egress
+              type: boolean
+            - name: exported
+              type: boolean
+            - name: parent_device
+              type: text

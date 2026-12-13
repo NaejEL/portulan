@@ -1,0 +1,11 @@
+{
+  "about": {
+    "collection": "flow_records",
+    "synthesised": true,
+    "source": "Written from RFC 3954 (sections 5 and 8) and fact F3 of SPEC-opnsense-pushed-flows-and-traffic: one Export Packet of 172 octets, a template 257 of 20 fields and one record. Not a capture."
+  },
+  "stream": { "epoch": "1-1", "first": 1, "last": 1 },
+  "items": [
+    { "value": "{\"data\":\"AAkAAgABhqBquFyAAAAAAQAAAAAAAABYAQEAFAAIAAQADAAEAA8ABAAKAAIADgACAAIABAABAAQAGAAEABcABAAWAAQAFQAEAAcAAgALAAIABgABAAQAAQAFAAEAEAAEABEABAAJAAEADQABAQEAQMYzZArLAHEUAAAAAAANAA4AAAAKAAA3eAAAAAAAAAAAAACcQAABcxitIQG7GwYAAAAAAAAAAAAYGAAAAA==\",\"listener\":\"push-udp\",\"transport\":\"udp\",\"sender\":\"192.0.2.1\",\"received_at\":\"2026-09-27T00:00:01.000Z\"}" }
+  ]
+}

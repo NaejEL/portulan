@@ -1,0 +1,26 @@
+{
+  "about": {
+    "collection": "pair_samples",
+    "synthesised": true,
+    "source": "Written from fact F8 of SPEC-opnsense-pushed-flows-and-traffic (GET /api/diagnostics/traffic/interface, traffic_stats.php): one key for each enabled interface, with invented device names and counters. Not a capture."
+  },
+  "json": {
+    "interfaces": {
+      "wan": {
+        "name": "exdev1",
+        "bytes received": "5120000",
+        "bytes transmitted": "2048000",
+        "packets received": "4100",
+        "packets transmitted": "3900"
+      },
+      "lan": {
+        "name": "exdev0",
+        "bytes received": "9216000",
+        "bytes transmitted": "7168000",
+        "packets received": "8200",
+        "packets transmitted": "7700"
+      }
+    },
+    "time": 1790467200
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "about": {
+    "collection": "messages",
+    "synthesised": true,
+    "source": "Written from facts F1 and F2 of SPEC-opnsense-pushed-flows-and-traffic: the six lines of messages.six_lines plus one message of another program (an invented daemon). Not a capture."
+  },
+  "stream": { "epoch": "1-1", "first": 1, "last": 7 },
+  "items": [
+    { "value": "{\"text\":\"<134>1 2026-09-26T23:51:06+00:00 example-host filterlog 1000 - - 12,,,example-rule-label-1,exdev0,match,pass,in,4,0x0,,64,4321,0,DF,6,tcp,1420,198.51.100.10,203.0.113.20,44321,443,1368,S,123456789,,64240,,mss;sackOK\",\"listener\":\"push-tcp\",\"transport\":\"tcp\",\"sender\":\"192.0.2.1\",\"received_at\":\"2026-09-26T23:51:06.400Z\"}" },
+    { "value": "{\"text\":\"<134>Sep 26 23:51:04 example-host filterlog[1001]: 13,,,example-rule-label-2,exdev1,match,block,out,6,0x00,0x00000,64,udp,17,76,2001:db8::10,2001:db8::20,51515,53,36\",\"listener\":\"push-udp\",\"transport\":\"udp\",\"sender\":\"192.0.2.1\",\"received_at\":\"2026-09-26T23:51:04.700Z\"}" },
+    { "value": "{\"text\":\"<134>1 2026-09-26T23:51:02+00:00 example-host filterlog 1002 - - 14,,,example-rule-label-3,exdev2,match,pass,in,4,0x0,,64,999,0,none,1,icmp,84,198.51.100.12,203.0.113.22,request,1,2\",\"listener\":\"push-tcp\",\"transport\":\"tcp\",\"sender\":\"192.0.2.1\",\"received_at\":\"2026-09-26T23:51:02.200Z\"}" },
+    { "value": "{\"text\":\"<134>Sep 26 23:51:00 example-host filterlog[1003]: 15,,,0,exdev0,match,block,in,4,0x0,,64,1,0,none,17,udp,60,198.51.100.13,203.0.113.23,5000,6000,32,0123456789abcdef0123456789abcdef\",\"listener\":\"push-udp\",\"transport\":\"udp\",\"sender\":\"192.0.2.1\",\"received_at\":\"2026-09-26T23:51:00.900Z\"}" },
+    { "value": "{\"text\":\"<134>1 2026-09-26T23:50:58+00:00 example-host filterlog 1004 - - 16,,,example-rule-label-1,exdev0,state-mismatch,pass,out,4,0x0,,64,4322,0,DF,6,tcp,240,203.0.113.20,198.51.100.10,443,44321,188,PA,987654321,123456790,501,,\",\"listener\":\"push-tcp\",\"transport\":\"tcp\",\"sender\":\"192.0.2.1\",\"received_at\":\"2026-09-26T23:50:58.100Z\"}" },
+    { "value": "{\"text\":\"<134>1 2026-09-26T23:50:57+00:00 example-host filterlog 1099 - - this is not a filter-log record\",\"listener\":\"push-udp\",\"transport\":\"udp\",\"sender\":\"192.0.2.1\",\"received_at\":\"2026-09-26T23:50:57.300Z\"}" },
+    { "value": "{\"text\":\"<30>Sep 26 23:51:07 example-host example-daemon[5]: started\",\"listener\":\"push-udp\",\"transport\":\"udp\",\"sender\":\"192.0.2.1\",\"received_at\":\"2026-09-26T23:51:07.500Z\"}" }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "about": {
+    "collection": "traffic_top",
+    "synthesised": true,
+    "source": "Written from fact F7 of SPEC-opnsense-pushed-flows-and-traffic (traffic_top.py): the status of an interface whose capture did not finish is timeout. Not a capture."
+  },
+  "json": {
+    "lan": {
+      "status": "timeout",
+      "records": []
+    }
+  }
+}

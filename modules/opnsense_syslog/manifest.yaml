@@ -1,0 +1,100 @@
+# The syslog messages that an OPNsense firewall pushes, with the filter log among them. The
+# module sends no request to the firewall and holds no credential: it only listens. The
+# header of each message and the filter-log record are decoded by the script (ADR 0042).
+# The remote syslog format is read in the OPNsense source and stays UNVERIFIED on a live
+# firewall.
+manifest_version: 1
+name: opnsense_syslog
+version: "0.1.0"
+description: "The syslog messages that an OPNsense firewall pushes to Portulan, including the filter log (filterlog). The module needs no privilege on the firewall: it sends no request and holds no credential. The user switches the export on in System > Settings > Logging, tab Remote, and Portulan changes nothing on the firewall."
+script: script.js
+coverage:
+  equipment: module_in_read
+touches:
+  listens:
+    - transports: [tcp, udp]
+      framing: lines_or_octet_counted
+      as: text
+collections:
+  - name: messages
+    capability: streams
+    request:
+      listen:
+        transports: [tcp, udp]
+        framing: lines_or_octet_counted
+        as: text
+        proposed_port: 5514
+    interval: 10s
+    stale_after: 1h
+    returns:
+      datasets:
+        - name: filter_log
+          event:
+            time: observed_at
+            keep_for: 7d
+          fields:
+            - name: observed_at
+              type: timestamp
+            - name: time_source
+              type: word
+              words: [message, received]
+            - name: device
+              type: text
+            - name: action
+              type: word
+              words: [pass, block, reject, unknown]
+            - name: direction
+              type: word
+              words: [in, out, unknown]
+            - name: ip_version
+              type: quantity
+              unit: "1"
+            - name: protocol
+              type: text
+            - name: src_address
+              type: text
+            - name: dst_address
+              type: text
+            - name: src_port
+              type: quantity
+              unit: "1"
+            - name: dst_port
+              type: quantity
+              unit: "1"
+            - name: packet_bytes
+              type: quantity
+              unit: By
+            - name: log_reason
+              type: text
+            - name: rid
+              type: text
+            - name: ip_id
+              type: quantity
+              unit: "1"
+            - name: tcp_seq
+              type: quantity
+              unit: "1"
+        - name: syslog_message
+          event:
+            time: observed_at
+            keep_for: 7d
+          fields:
+            - name: observed_at
+              type: timestamp
+            - name: time_source
+              type: word
+              words: [message, received]
+            - name: facility
+              type: quantity
+              unit: "1"
+            - name: severity
+              type: quantity
+              unit: "1"
+            - name: hostname
+              type: text
+            - name: app_name
+              type: text
+            - name: procid
+              type: text
+            - name: msg
+              type: text
