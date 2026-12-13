@@ -10,12 +10,12 @@
   ],
   "skills": {
     "software-factory": {
-      "repo_commit": "459e0c0d6e9e9bd465d7bcf52f62095535ff8933",
-      "repo_describe": "3.0.31",
+      "repo_commit": "b8183c233b23431a324d2526decc7d6635c9e0c6",
+      "repo_describe": "3.0.34",
       "repo_dirty": false,
-      "core_version": "4.1.30",
+      "core_version": "4.1.33",
       "installed_at": "2026-12-08T23:23:09+01:00",
-      "updated_at": "2026-12-13T19:47:42+01:00",
+      "updated_at": "2026-12-13T21:02:43+01:00",
       "options": {
         "stacks": [
           "node",
@@ -37,21 +37,21 @@
           "kind": "generated",
           "blocks": {
             "harness.frontmatter": "65f46aec65e2eae135b8c4c97b45fc36928edf34478d88f70578321b910a28cf",
-            "harness.body": "b150dc65e0e1fc635b1dc9120967a78d25231a4c24b86337d196c7cde0d6887c"
+            "harness.body": "6273d9d42a890b317d90d55c4c6eb849bb42fec3cfe25b94513db35d61d4c0ae"
           }
         },
         ".claude/agents/factory-planner.md": {
           "kind": "generated",
           "blocks": {
             "harness.frontmatter": "0cbe611bd68c933984827f2f440365ee1d3e00a1426063e208f1ada0740da912",
-            "harness.body": "40c14f5e1ced1913b67ecff20be15e0e1a0239117c16178a0fa8e6c74fc1a9cd"
+            "harness.body": "c5dec73c4becf5ae5935bb254057f53d004fe4d8ebe3c94b647e09bf2fd5d334"
           }
         },
         ".claude/agents/factory-verifier.md": {
           "kind": "generated",
           "blocks": {
             "harness.frontmatter": "e969f88e3d4ad5ebf7c39c136359c209665159f3404ce18f682aadcea95baea8",
-            "harness.body": "0bf5b0b8145c45f682d94a2e9c8e859c21244d0de907a256d1eaaeb47dbd6e53"
+            "harness.body": "767e6b12ff7dc0bfa105cd63468c41f74de289f0e30b8d6c1df53da2c2682cca"
           }
         },
         ".claude/harness/MANIFEST.json": {
@@ -64,7 +64,7 @@
           "kind": "generated",
           "blocks": {
             "harness.frontmatter": "cd4e9561b47ff6e20a603c8981c7bf9c8c8a3859b82fe21ef3eb7a063f107100",
-            "harness.profile.software": "0324e6a7cb26b392a1efd17e0091a9f30f6a6344e9821d0fa3a8991a211a343b"
+            "harness.profile.software": "df12ff09ca6292491717c7d30e281414782065d245d30748535d649766db4aec"
           }
         },
         ".gitignore": {
@@ -112,5 +112,17 @@
       "Bash(bash tools/supply-chain/*)"
     ],
     "timeout_min": 240
-  }
+  },
+  "migrations": [
+    {
+      "id": "run-registries",
+      "at": "2026-12-13T21:02:43+01:00",
+      "sources": [
+        {
+          "path": ".harness/runs/ship-pr-20261213-202158.registry.jsonl",
+          "sha256": "cc35b08731bc2e72ccb1d88b783a7a290f48f82a285d5fb898f7f67df20deb7e"
+        }
+      ]
+    }
+  ]
 }
