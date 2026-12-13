@@ -1,0 +1,452 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://portulan.invalid/schemas/enrolment-api.schema.json",
+  "title": "Enrolment API",
+  "description": "The fixed routes of the enrolment API (ADR 0005, ADR 0013) and the bodies they exchange. Every route sits behind the session of the login layer. A module enriches the content of a body, never the routes. The routes are listed in x-routes; the closed list of error codes is $defs.error_code. An error body is $defs.problem (RFC 9457 problem details with a code member). Sentences belong to the front end: the API gives codes and flags.",
+  "type": "object",
+  "x-routes": [
+    { "method": "GET", "path": "/api/v1/modules", "purpose": "Loaded and refused modules, with their kind.", "response": { "status": 200, "body": "#/$defs/modules_list" }, "errors": [] },
+    { "method": "GET", "path": "/api/v1/modules/{module}/touches", "purpose": "The touches report shown before activation.", "response": { "status": 200, "body": "#/$defs/touches_report" }, "errors": ["module_not_loaded", "module_refused"] },
+    { "method": "GET", "path": "/api/v1/modules/{module}/methods", "purpose": "The methods beyond the default one a module declares and the methods the user accepted.", "response": { "status": 200, "body": "#/$defs/methods_view" }, "errors": ["module_not_loaded", "module_refused"] },
+    { "method": "PUT", "path": "/api/v1/modules/{module}/methods", "purpose": "Sets the methods the user accepts beyond the default one (ADR 0037).", "request": "#/$defs/methods_body", "response": { "status": 200, "body": "#/$defs/methods_view" }, "errors": ["invalid_request", "module_not_loaded", "module_refused", "method_not_declared", "method_needs_no_opt_in"] },
+    { "method": "POST", "path": "/api/v1/targets", "purpose": "Creates a target.", "request": "#/$defs/new_target", "response": { "status": 201, "body": "#/$defs/target_view" }, "errors": ["invalid_request"] },
+    { "method": "GET", "path": "/api/v1/targets", "purpose": "Lists the targets.", "response": { "status": 200, "body": "#/$defs/targets_list" }, "errors": [] },
+    { "method": "GET", "path": "/api/v1/targets/{target}", "purpose": "Reads a target.", "response": { "status": 200, "body": "#/$defs/target_view" }, "errors": ["not_found"] },
+    { "method": "POST", "path": "/api/v1/targets/{target}/modules", "purpose": "Activates a module with the touches report the user saw. 201 when new, 200 when an active module is acknowledged again.", "request": "#/$defs/activate_body", "response": { "status": 201, "body": "#/$defs/target_view" }, "errors": ["invalid_request", "not_found", "module_not_loaded", "module_refused", "module_kind_mismatch", "module_already_active", "touches_required", "touches_changed", "install_invalid", "install_not_allowed", "sudo_rule_not_exact", "capability_name_invalid"] },
+    { "method": "DELETE", "path": "/api/v1/targets/{target}/modules/{module}", "purpose": "Deactivates a module.", "response": { "status": 200, "body": "#/$defs/target_view" }, "errors": ["not_found", "module_not_active"] },
+    { "method": "PUT", "path": "/api/v1/targets/{target}/grant-values", "purpose": "Sets the values that expand the placeholders of install contents.", "request": "#/$defs/grant_body", "response": { "status": 200, "body": "#/$defs/target_view" }, "errors": ["invalid_request", "not_found", "parameter_invalid", "install_invalid", "install_not_allowed", "sudo_rule_not_exact"] },
+    { "method": "PUT", "path": "/api/v1/targets/{target}/parameters", "purpose": "Stores values of parameters that the active modules declare.", "request": "#/$defs/parameters_body", "response": { "status": 200, "body": "#/$defs/target_view" }, "errors": ["invalid_request", "not_found", "parameter_invalid"] },
+    { "method": "POST", "path": "/api/v1/targets/{target}/host-keys", "purpose": "Pins the host keys that the pasted command printed (ADR 0011, ADR 0029).", "request": "#/$defs/host_keys_body", "response": { "status": 200, "body": "#/$defs/target_view" }, "errors": ["invalid_request", "not_found", "fingerprint_invalid", "pin_already_set"] },
+    { "method": "PUT", "path": "/api/v1/targets/{target}/credential", "purpose": "Stores the API credential of an appliance in the vault. Write-only (ADR 0024, ADR 0035).", "request": "#/$defs/credential_body", "response": { "status": 204, "body": null }, "errors": ["invalid_request", "not_found", "credential_invalid", "credential_not_applicable", "module_kind_mismatch"] },
+    { "method": "PUT", "path": "/api/v1/targets/{target}/tls-pin", "purpose": "Pins the TLS fingerprint of an appliance (ADR 0029, ADR 0035).", "request": "#/$defs/pin_body", "response": { "status": 200, "body": "#/$defs/target_view" }, "errors": ["invalid_request", "not_found", "fingerprint_invalid", "credential_not_applicable"] },
+    { "method": "GET", "path": "/api/v1/targets/{target}/policy", "purpose": "The proposed policy of an executor target, its difference from the applied one, and the command to paste.", "response": { "status": 200, "body": "#/$defs/policy_view" }, "errors": ["not_found", "no_command_for_appliance"] },
+    { "method": "POST", "path": "/api/v1/targets/{target}/policy/confirm", "purpose": "The user confirms that he ran the command of a revision.", "request": "#/$defs/confirm_body", "response": { "status": 200, "body": "#/$defs/target_view" }, "errors": ["invalid_request", "not_found", "no_command_for_appliance", "revision_mismatch"] },
+    { "method": "GET", "path": "/api/v1/http-executor/policy", "purpose": "The proposed policy of the http executor next to the core, and its difference from the applied one.", "response": { "status": 200, "body": "#/$defs/http_policy_view" }, "errors": [] },
+    { "method": "POST", "path": "/api/v1/http-executor/policy/confirm", "purpose": "The core writes the proposed policy of the http executor to its file (the maintainer's answer to Q4).", "request": "#/$defs/confirm_body", "response": { "status": 200, "body": "#/$defs/http_confirmed" }, "errors": ["invalid_request", "revision_mismatch"] },
+    { "method": "GET", "path": "/api/v1/targets/{target}/modules/{module}/listening", "purpose": "For each transport a module listens on: the stored listening setting and the state of the receiver, or the proposal, which is not in force (ADR 0042).", "response": { "status": 200, "body": "#/$defs/listening_view" }, "errors": ["not_found", "module_not_active"] },
+    { "method": "PUT", "path": "/api/v1/targets/{target}/modules/{module}/listening", "purpose": "Confirms, changes or removes the listening settings of a module on a target. Every value is given; the `listens` part of the touches report is echoed.", "request": "#/$defs/listening_body", "response": { "status": 200, "body": "#/$defs/listening_view" }, "errors": ["invalid_request", "not_found", "module_not_active", "touches_required", "touches_changed", "listen_not_declared", "setting_incomplete", "bind_invalid", "port_invalid", "sender_invalid", "listener_conflict", "sender_conflict", "internal_error"] },
+    { "method": "GET", "path": "/api/v1/stream-receiver/policy", "purpose": "The policy of the stream receiver in force, and its revision.", "response": { "status": 200, "body": "#/$defs/receiver_policy_view" }, "errors": [] }
+  ],
+  "$defs": {
+    "error_code": {
+      "description": "The closed list of error codes.",
+      "enum": [
+        "invalid_request",
+        "not_found",
+        "module_not_loaded",
+        "module_refused",
+        "module_kind_mismatch",
+        "module_already_active",
+        "module_not_active",
+        "touches_required",
+        "touches_changed",
+        "method_not_declared",
+        "method_needs_no_opt_in",
+        "install_invalid",
+        "install_not_allowed",
+        "sudo_rule_not_exact",
+        "parameter_invalid",
+        "capability_name_invalid",
+        "fingerprint_invalid",
+        "pin_already_set",
+        "credential_invalid",
+        "credential_not_applicable",
+        "no_command_for_appliance",
+        "revision_mismatch",
+        "listen_not_declared",
+        "bind_invalid",
+        "port_invalid",
+        "sender_invalid",
+        "listener_conflict",
+        "sender_conflict",
+        "setting_incomplete",
+        "internal_error"
+      ]
+    },
+    "ip_literal": { "type": "string", "description": "An IPv4 or IPv6 literal. Nothing is resolved through DNS." },
+    "listening_setting": {
+      "type": "object",
+      "description": "A setting the user confirmed: where the receiver listens for one transport and which addresses may send. The sender check is not authentication, and the traffic is in clear.",
+      "required": ["bind", "port", "senders"],
+      "properties": {
+        "bind": { "$ref": "#/$defs/ip_literal" },
+        "port": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+        "senders": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/$defs/ip_literal" } }
+      },
+      "additionalProperties": false
+    },
+    "listening_body": {
+      "type": "object",
+      "required": ["settings", "listens"],
+      "properties": {
+        "settings": {
+          "type": "object",
+          "description": "By transport: the setting, or null to remove it.",
+          "additionalProperties": { "oneOf": [{ "$ref": "#/$defs/listening_setting" }, { "type": "null" }] }
+        },
+        "listens": { "type": "array", "description": "The `listens` part of the touches report, echoed." }
+      },
+      "additionalProperties": false
+    },
+    "listening_view": {
+      "type": "object",
+      "required": ["module", "target_id", "transports"],
+      "properties": {
+        "module": { "type": "string" },
+        "target_id": { "type": "string" },
+        "transports": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "description": "A stored setting has bind, port, senders and the state of the receiver; a transport with no stored setting has only `proposed`, which is not in force.",
+            "required": ["in_force"],
+            "properties": {
+              "in_force": { "type": "boolean" },
+              "bind": { "$ref": "#/$defs/ip_literal" },
+              "port": { "type": "integer" },
+              "senders": { "type": "array", "items": { "$ref": "#/$defs/ip_literal" } },
+              "in_clear": { "const": true },
+              "listening": { "type": ["boolean", "null"] },
+              "since": { "type": ["string", "null"] },
+              "last_record_at": { "type": ["string", "null"] },
+              "loss_detectable": { "type": "boolean" },
+              "refused_senders": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/ip_literal" } },
+              "proposed": {
+                "type": "object",
+                "required": ["bind", "port", "senders"],
+                "properties": {
+                  "bind": { "type": ["string", "null"] },
+                  "port": { "type": ["integer", "null"] },
+                  "senders": { "type": "array", "items": { "$ref": "#/$defs/ip_literal" } }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "receiver_policy_view": {
+      "type": "object",
+      "required": ["capabilities", "listeners", "path", "policy", "revision", "senders"],
+      "properties": {
+        "capabilities": { "type": "array", "items": { "type": "string" } },
+        "listeners": { "type": "array", "items": { "type": "string" } },
+        "path": { "type": "string" },
+        "policy": { "type": "object" },
+        "revision": { "$ref": "#/$defs/revision" },
+        "senders": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    },
+    "problem": {
+      "type": "object",
+      "description": "RFC 9457 problem details, served as application/problem+json.",
+      "required": ["type", "title", "status", "code"],
+      "properties": {
+        "type": { "const": "about:blank" },
+        "title": { "type": "string" },
+        "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+        "code": { "$ref": "#/$defs/error_code" },
+        "detail": { "type": "string", "description": "A fixed sentence. It never quotes a request, a manifest or a secret." },
+        "refusal": { "type": "string", "description": "For module_refused: the code of the module loader's refusal." }
+      },
+      "additionalProperties": false
+    },
+    "revision": { "type": "integer", "minimum": 0 },
+    "module_name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+    "host_key": {
+      "type": "object",
+      "required": ["type", "fingerprint"],
+      "properties": {
+        "type": { "type": "string", "pattern": "^[a-z0-9-]{1,32}$" },
+        "fingerprint": { "type": "string", "pattern": "^SHA256:[A-Za-z0-9+/]{43}$" }
+      },
+      "additionalProperties": false
+    },
+    "tls_fingerprint": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "modules_list": {
+      "type": "object",
+      "required": ["modules"],
+      "properties": {
+        "modules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["module", "status", "origin"],
+            "properties": {
+              "module": { "type": "string" },
+              "status": { "enum": ["loaded", "refused"] },
+              "origin": { "type": "string" },
+              "kind": { "enum": ["base", "http", "streams", "mixed"] },
+              "version": { "type": "string" },
+              "code": { "type": "string", "description": "The loader's refusal code, for a refused module." }
+            }
+          }
+        }
+      }
+    },
+    "touches_report": {
+      "type": "object",
+      "description": "What a module touches, read from its manifest. The text is the module's: render it as text. The front end echoes this report to activate.",
+      "required": ["module", "version", "collections", "files_read", "commands_run", "http", "internet", "credentials", "installs", "opt_in_methods", "opted_in_methods", "coverage"],
+      "properties": {
+        "module": { "type": "string" },
+        "version": { "type": "string" },
+        "description": { "type": "string" },
+        "collections": { "type": "array", "items": { "type": "object", "required": ["name", "capability", "request"] } },
+        "files_read": { "type": "array", "items": { "type": "string" } },
+        "commands_run": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } },
+        "http": { "type": "array" },
+        "internet": { "type": "array" },
+        "listens": { "type": "array" },
+        "credentials": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "read_only", "weaker_than_ssh_key"],
+            "properties": {
+              "kind": { "type": "string" },
+              "read_only": { "type": "boolean" },
+              "weaker_than_ssh_key": { "const": true },
+              "header": { }
+            }
+          }
+        },
+        "installs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "content", "runs_as_root"],
+            "properties": {
+              "path": { "type": "string" },
+              "content": { "type": "string", "description": "Verbatim from the manifest." },
+              "runs_as_root": { "type": "boolean", "description": "True under /etc/sudoers.d/." }
+            },
+            "additionalProperties": false
+          }
+        },
+        "opt_in_methods": { "type": "array", "items": { "type": "string", "pattern": "^[A-Z]{1,16}$" } },
+        "opted_in_methods": { "type": "array", "items": { "type": "string", "pattern": "^[A-Z]{1,16}$" } },
+        "coverage": { }
+      }
+    },
+    "methods_view": {
+      "type": "object",
+      "required": ["module", "opt_in_methods", "opted_in_methods"],
+      "properties": {
+        "module": { "type": "string" },
+        "opt_in_methods": { "type": "array", "items": { "type": "string" } },
+        "opted_in_methods": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    },
+    "methods_body": {
+      "type": "object",
+      "required": ["methods"],
+      "properties": { "methods": { "type": "array", "items": { "type": "string", "pattern": "^[A-Z]{1,16}$" } } },
+      "additionalProperties": false
+    },
+    "new_target": {
+      "type": "object",
+      "required": ["kind", "label", "address"],
+      "properties": {
+        "kind": { "enum": ["executor", "appliance"] },
+        "label": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "address": { "type": "string", "description": "An IP address or a host name." },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "account": { "type": "string", "pattern": "^[a-z_][a-z0-9_-]{0,31}$", "description": "Executor targets only. Default: portulan." }
+      },
+      "additionalProperties": false
+    },
+    "activate_body": {
+      "type": "object",
+      "required": ["module", "touches"],
+      "properties": {
+        "module": { "$ref": "#/$defs/module_name" },
+        "touches": { "$ref": "#/$defs/touches_report", "description": "The report the user saw, as the API gave it." }
+      },
+      "additionalProperties": false
+    },
+    "grant_body": {
+      "type": "object",
+      "required": ["values"],
+      "properties": { "values": { "type": "object", "additionalProperties": { "type": "array", "maxItems": 64, "items": { "type": "string" } } } },
+      "additionalProperties": false
+    },
+    "parameters_body": {
+      "type": "object",
+      "required": ["values"],
+      "properties": { "values": { "type": "object", "additionalProperties": { "type": ["string", "integer"] } } },
+      "additionalProperties": false
+    },
+    "host_keys_body": {
+      "type": "object",
+      "required": ["block"],
+      "properties": {
+        "block": { "type": "string", "description": "The text the command printed. Only the portulan-host-key: lines count." },
+        "replace": { "type": "boolean", "description": "Replaces pins that are already set. The previous pins stay in the history." }
+      },
+      "additionalProperties": false
+    },
+    "credential_body": {
+      "type": "object",
+      "description": "value for a header of form value; user_id and password for a header of form basic.",
+      "properties": {
+        "value": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "user_id": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "password": { "type": "string", "maxLength": 4096 },
+        "expires_at": { "type": "string", "description": "RFC 3339." }
+      },
+      "additionalProperties": false
+    },
+    "pin_body": {
+      "type": "object",
+      "required": ["fingerprint"],
+      "properties": { "fingerprint": { "type": "string", "description": "sha256:<64 lower-case hex>, or the output of openssl x509 -noout -fingerprint -sha256." } },
+      "additionalProperties": false
+    },
+    "confirm_body": {
+      "type": "object",
+      "required": ["revision"],
+      "properties": { "revision": { "$ref": "#/$defs/revision" } },
+      "additionalProperties": false
+    },
+    "targets_list": {
+      "type": "object",
+      "required": ["targets"],
+      "properties": { "targets": { "type": "array", "items": { "$ref": "#/$defs/target_view" } } }
+    },
+    "target_view": {
+      "type": "object",
+      "description": "A target. Secrets are never returned: the credential shows only that it is set.",
+      "required": ["id", "kind", "label", "address", "port", "executor", "modules", "grant_values", "parameters"],
+      "properties": {
+        "id": { "type": "string" },
+        "kind": { "enum": ["executor", "appliance"] },
+        "label": { "type": "string" },
+        "address": { "type": "string" },
+        "port": { "type": "integer" },
+        "executor": { "enum": ["shell", "http"], "description": "Which executor runs on the target (ADR 0011)." },
+        "modules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["module", "version", "review_required", "read_only"],
+            "properties": {
+              "module": { "type": "string" },
+              "version": { "type": "string" },
+              "review_required": { "type": "boolean" },
+              "read_only": { "type": ["boolean", "null"] }
+            },
+            "additionalProperties": false
+          }
+        },
+        "grant_values": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } } },
+        "parameters": { "type": "object" },
+        "account": { "type": "string" },
+        "public_key": { "type": "string" },
+        "posture": { "const": "observation_only" },
+        "host_keys": { "type": "array", "items": { "$ref": "#/$defs/host_key" } },
+        "host_key_history": { "type": "array", "items": { "type": "array", "items": { "$ref": "#/$defs/host_key" } } },
+        "grant_values_missing": { "type": "array", "items": { "type": "string" } },
+        "proposed_revision": { "$ref": "#/$defs/revision" },
+        "applied_revision": { "$ref": "#/$defs/revision" },
+        "pending": { "type": "boolean" },
+        "tls_pin": { "oneOf": [{ "$ref": "#/$defs/tls_fingerprint" }, { "type": "null" }] },
+        "credential": {
+          "type": "object",
+          "required": ["set", "form", "expires_at", "weaker_than_ssh_key"],
+          "properties": {
+            "set": { "type": "boolean" },
+            "form": { "enum": ["value", "basic", null] },
+            "expires_at": { "type": ["string", "null"] },
+            "weaker_than_ssh_key": { "const": true }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "diff": {
+      "type": "object",
+      "description": "What changes between the applied revision and the proposed one.",
+      "required": ["capabilities", "installs", "methods", "targets"],
+      "properties": {
+        "capabilities": {
+          "type": "object",
+          "required": ["added", "changed", "removed"],
+          "properties": {
+            "added": { "type": "array", "items": { "type": "string" } },
+            "changed": { "type": "array", "items": { "type": "string" } },
+            "removed": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "installs": {
+          "type": "object",
+          "required": ["added", "changed", "removed", "left_in_place"],
+          "properties": {
+            "added": { "type": "array", "items": { "type": "object", "required": ["path", "lines", "whole"] } },
+            "changed": { "type": "array", "items": { "type": "object", "required": ["path", "lines", "lines_added", "whole"] } },
+            "removed": { "type": "array", "items": { "type": "object", "required": ["path"] } },
+            "left_in_place": { "type": "array", "items": { "type": "object", "required": ["path", "lines"] } }
+          }
+        },
+        "methods": {
+          "type": "object",
+          "required": ["added", "removed"],
+          "properties": { "added": { "type": "array", "items": { "type": "string" } }, "removed": { "type": "array", "items": { "type": "string" } } }
+        },
+        "targets": {
+          "type": "object",
+          "required": ["added", "changed", "removed"],
+          "properties": {
+            "added": { "type": "array", "items": { "type": "string" } },
+            "changed": { "type": "array", "items": { "type": "string" } },
+            "removed": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "policy_view": {
+      "type": "object",
+      "required": ["target_id", "proposed_revision", "applied_revision", "pending", "policy", "diff", "command", "command_kind", "grant_values_missing"],
+      "properties": {
+        "target_id": { "type": "string" },
+        "proposed_revision": { "$ref": "#/$defs/revision" },
+        "applied_revision": { "$ref": "#/$defs/revision" },
+        "pending": { "type": "boolean" },
+        "policy": { "type": "object", "description": "The local policy in the shell executor's format (docs/protocol/executor-base.md)." },
+        "diff": { "$ref": "#/$defs/diff" },
+        "command": { "type": ["string", "null"], "description": "A POSIX sh text to run once as root on the target. Null when nothing is pending." },
+        "command_kind": { "enum": ["enrolment", "update", null] },
+        "grant_values_missing": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    },
+    "http_policy_view": {
+      "type": "object",
+      "required": ["proposed_revision", "applied_revision", "pending", "path", "policy", "diff"],
+      "properties": {
+        "proposed_revision": { "$ref": "#/$defs/revision" },
+        "applied_revision": { "$ref": "#/$defs/revision" },
+        "pending": { "type": "boolean" },
+        "path": { "type": "string", "description": "Where the core writes the policy when the user confirms." },
+        "policy": { "type": "object", "description": "The http executor's policy (docs/protocol/executor-http.md)." },
+        "diff": { "$ref": "#/$defs/diff" }
+      },
+      "additionalProperties": false
+    },
+    "http_confirmed": {
+      "type": "object",
+      "required": ["applied_revision", "path", "pending"],
+      "properties": {
+        "applied_revision": { "$ref": "#/$defs/revision" },
+        "path": { "type": "string" },
+        "pending": { "const": false }
+      },
+      "additionalProperties": false
+    }
+  }
+}

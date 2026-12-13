@@ -1,0 +1,32 @@
+{
+  "manifest_version": 1,
+  "name": "demo_privileged",
+  "version": "0.1.0",
+  "description": "A fictional module built for the enrolment tests: one command runs through sudo with a rule limited to exact arguments. It describes no real device.",
+  "coverage": { "equipment": "module_in_read" },
+  "touches": {
+    "commands_run": [
+      ["sudo", "-n", "/usr/sbin/demo-tool", "--read", "{disk}"]
+    ],
+    "installs": [
+      {
+        "path": "/etc/sudoers.d/portulan-demo_privileged",
+        "content": "{account} ALL=(root) NOPASSWD: /usr/sbin/demo-tool --read {disk}\n"
+      },
+      {
+        "path": "/etc/demo-tool/known.conf",
+        "content": "{executor_path}\n{policy_path}\n"
+      }
+    ]
+  },
+  "collections": [
+    {
+      "name": "read_disk", "capability": "base",
+      "request": { "run": ["sudo", "-n", "/usr/sbin/demo-tool", "--read", "{disk}"] },
+      "extract": "whole", "decode": "text", "request_only": true,
+      "parameters": [
+        { "name": "disk", "type": "string", "pattern": "^/dev/(sd[a-z]|vd[a-z])$" }
+      ]
+    }
+  ]
+}

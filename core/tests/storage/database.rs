@@ -65,7 +65,7 @@ fn migrations_apply_once() {
 
     let (store, schema) = server::fresh();
     let version = store.schema_version().expect("read the version");
-    assert_eq!(version, 1);
+    assert_eq!(version, i32::try_from(files.len()).expect("small"), "the version is that of the last migration");
     let mut client = raw_client();
     assert_eq!(count(&mut client, &schema, "schema_migrations"), i64::try_from(files.len()).expect("small"));
     let before = server::shape(&schema);

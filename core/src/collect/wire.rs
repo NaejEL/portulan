@@ -4,9 +4,12 @@
 //! line that breaks the frame is refused; the core never repairs it.
 
 use crate::availability::is_valid_code;
+use crate::clock::Moment;
 use crate::module::codes::clean;
 use crate::module::run::{Collected, Item, Sample};
 use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
+use std::net::IpAddr;
 
 /// The contract version of the profile.
 pub const VERSION: &str = "0.1";
@@ -148,11 +151,60 @@ pub fn parse_collected(body: &Map<String, Value>) -> Result<CollectedAnswer, Mal
         }
         Some(_) => return Err(Malformed),
     };
+    // The `stream` object of a receiver's answer is handed on as it is; the run of a
+    // `listen` collection reads it with `parse_stream`.
+    let stream = match body.get("stream") {
+        Some(v @ Value::Object(_)) => Some(v.clone()),
+        _ => None,
+    };
     Ok(CollectedAnswer {
-        collected: Collected { items, exit_code, truncated: flag("truncated")?, timed_out: flag("timed_out")?, sample, stream: None },
+        collected: Collected { items, exit_code, truncated: flag("truncated")?, timed_out: flag("timed_out")?, sample, stream },
         http_status,
     })
 }
+
+/// The `stream` object of a receiver's answer, read for the core's own use: the cursor, the
+/// listening state and the counters (SPEC-stream-receiver ES-26).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StreamAnswer {
+    pub epoch: String,
+    pub last: u64,
+    pub more: bool,
+    pub listening: bool,
+    pub since: Moment,
+    pub counters: BTreeMap<String, u64>,
+    /// At most 16 refused source addresses, with their counts.
+    pub refused: Vec<(IpAddr, u64)>,
+}
+
+/// Reads the `stream` object of an answer. A member that is missing or ill-typed makes the
+/// answer malformed.
+pub fn parse_stream(stream: &Value) -> Result<StreamAnswer, Malformed> {
+    let Value::Object(o) = stream else { return Err(Malformed) };
+    let epoch = o.get("epoch").and_then(Value::as_str).ok_or(Malformed)?.to_owned();
+    let last = o.get("last").and_then(Value::as_u64).ok_or(Malformed)?;
+    let more = o.get("more").and_then(Value::as_bool).ok_or(Malformed)?;
+    let listening = o.get("listening").and_then(Value::as_bool).ok_or(Malformed)?;
+    let since = o.get("since").and_then(Value::as_str).and_then(Moment::parse).ok_or(Malformed)?;
+    let mut counters = BTreeMap::new();
+    let Some(Value::Object(raw)) = o.get("counters") else { return Err(Malformed) };
+    for (name, value) in raw {
+        counters.insert(name.clone(), value.as_u64().ok_or(Malformed)?);
+    }
+    let Some(Value::Array(listed)) = o.get("refused_senders") else { return Err(Malformed) };
+    if listed.len() > MAX_REFUSED {
+        return Err(Malformed);
+    }
+    let mut refused = Vec::new();
+    for entry in listed {
+        let address = entry.get("address").and_then(Value::as_str).and_then(|a| a.parse::<IpAddr>().ok()).ok_or(Malformed)?;
+        refused.push((address, entry.get("count").and_then(Value::as_u64).ok_or(Malformed)?));
+    }
+    Ok(StreamAnswer { epoch, last, more, listening, since, counters, refused })
+}
+
+/// The most refused addresses an answer lists (ES-26).
+pub const MAX_REFUSED: usize = 16;
 
 /// The `code` of a `refused` or `error` body, when it is a valid code.
 pub fn parse_code(body: &Map<String, Value>) -> Result<String, Malformed> {

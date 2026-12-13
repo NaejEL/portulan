@@ -10,6 +10,7 @@ Portulan is an open-source tool to **observe**, **know** and, later, **act on** 
 
 - **A contract plus a core that knows no service.** Everything specific (a firewall, a hypervisor, a router, a media server) is a module. Modules are activated and deactivated, and an installation without a hypervisor works.
 - **An API aggregator.** Portulan does not redo what the tools it aggregates already do. It shows their data in its own interface, never through iframes.
+- **Pull and push.** The core reads what a device answers, and it can also listen for what a device pushes, such as log lines or flow samples, through a receiver that opens a port only after the user has confirmed the setting. Events are kept with their time and deleted after their keeping period, and a gap in what was received is recorded rather than hidden.
 - **A reference inventory.** Portulan holds the reference itself, including what the user declares, and flags drift between what is declared and what is observed. A source that cannot be reached is never confused with "nothing to report".
 
 ## The three uses

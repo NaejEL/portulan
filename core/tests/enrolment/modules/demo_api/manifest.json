@@ -1,0 +1,40 @@
+{
+  "manifest_version": 1,
+  "name": "demo_api",
+  "version": "0.1.0",
+  "description": "A fictional HTTP module built for the enrolment tests: four reads, one request that needs the opt-in beyond the default method, one HEAD request and one internet destination. It describes no real device.",
+  "coverage": { "equipment": "module_in_read" },
+  "touches": {
+    "http": [
+      { "method": "GET", "path": "/api/status" },
+      { "method": "GET", "path": "/api/nodes/{node}/status?detail=1&who={node}" },
+      { "method": "GET", "path": "/feed/all.json", "destination": "feed" },
+      { "method": "GET", "path": "/api/cpu/stream", "stream": { "events": 1, "within_seconds": 5, "discard": 1 } },
+      { "method": "POST", "path": "/api/restart" },
+      { "method": "HEAD", "path": "/api/ping" }
+    ],
+    "credentials": [
+      { "kind": "api_key", "read_only": true, "header": { "name": "X-Demo-Key", "form": "value" } }
+    ],
+    "internet": [
+      { "name": "feed", "base_url": "https://feed.example" }
+    ]
+  },
+  "collections": [
+    { "name": "status", "capability": "http", "request": { "http": { "method": "GET", "path": "/api/status" } }, "extract": "whole", "decode": "text", "request_only": true },
+    {
+      "name": "node_status", "capability": "http",
+      "request": { "http": { "method": "GET", "path": "/api/nodes/{node}/status?detail=1&who={node}" } },
+      "extract": "whole", "decode": "text", "request_only": true,
+      "parameters": [ { "name": "node", "type": "string", "pattern": "^[a-z0-9-]{1,32}$" } ]
+    },
+    { "name": "feed", "capability": "http", "request": { "http": { "method": "GET", "path": "/feed/all.json", "destination": "feed" } }, "extract": "whole", "decode": "text", "request_only": true },
+    {
+      "name": "cpu_events", "capability": "http",
+      "request": { "http": { "method": "GET", "path": "/api/cpu/stream", "stream": { "events": 1, "within_seconds": 5, "discard": 1 } } },
+      "extract": "whole", "decode": "text", "request_only": true
+    },
+    { "name": "restart", "capability": "http", "request": { "http": { "method": "POST", "path": "/api/restart" } }, "extract": "whole", "decode": "text", "request_only": true },
+    { "name": "ping", "capability": "http", "request": { "http": { "method": "HEAD", "path": "/api/ping" } }, "extract": "whole", "decode": "text", "request_only": true }
+  ]
+}
