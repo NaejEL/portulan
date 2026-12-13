@@ -1,0 +1,8 @@
+{
+  "about": {
+    "collection": "traffic_top",
+    "synthesised": true,
+    "source": "Written from fact F7 of SPEC-opnsense-pushed-flows-and-traffic: a name that is not an interface identifier answers [] with status 200. Not a capture."
+  },
+  "json": []
+}

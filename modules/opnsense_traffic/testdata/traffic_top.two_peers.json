@@ -1,0 +1,25 @@
+{
+  "about": {
+    "collection": "traffic_top",
+    "synthesised": true,
+    "source": "Written from fact F7 of SPEC-opnsense-pushed-flows-and-traffic (GET /api/diagnostics/traffic/top/lan, TrafficController.php and traffic_top.py): one local address with two peers, invented figures. Not a capture."
+  },
+  "json": {
+    "lan": {
+      "status": "ok",
+      "records": [
+        {
+          "address": "198.51.100.10",
+          "rate_bits_in": 1200,
+          "rate_bits_out": 800,
+          "cumulative_bytes_in": 640,
+          "cumulative_bytes_out": 320,
+          "details": [
+            { "address": "203.0.113.20", "rate_bits": 700, "cumulative_bytes": 400 },
+            { "address": "203.0.113.21", "rate_bits": 500, "cumulative_bytes": 240 }
+          ]
+        }
+      ]
+    }
+  }
+}

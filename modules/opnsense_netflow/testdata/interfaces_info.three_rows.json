@@ -1,0 +1,45 @@
+{
+  "about": {
+    "collection": "interfaces_info",
+    "synthesised": true,
+    "source": "Written from fact F4 of SPEC-opnsense-pushed-flows-and-traffic (GET /api/interfaces/overview/interfaces_info/1, OverviewController.php): kernel indexes 13 and 14, a loopback row 27, a VLAN row and a tunnel row without Ethernet address, with invented names. The tunnel row carries no `macaddr` key, like the loopback row. Not a capture."
+  },
+  "json": {
+    "rows": [
+      {
+        "identifier": "lan",
+        "device": "exdev0",
+        "macaddr": "00:00:5e:00:53:01",
+        "flags": ["up", "broadcast", "running", "simplex", "multicast"],
+        "statistics": { "index": "13" }
+      },
+      {
+        "identifier": "wan",
+        "device": "exdev1",
+        "macaddr": "00:00:5e:00:53:02",
+        "flags": ["up", "broadcast", "running", "simplex", "multicast"],
+        "statistics": { "index": "14" }
+      },
+      {
+        "identifier": "loopback",
+        "device": "exloop0",
+        "flags": ["up", "loopback", "running", "multicast"],
+        "statistics": { "index": "27" }
+      },
+      {
+        "identifier": "opt1",
+        "device": "exdev0.100",
+        "macaddr": "00:00:5e:00:53:03",
+        "flags": ["up", "broadcast", "running", "simplex", "multicast"],
+        "vlan": { "parent": "exdev0", "tag": "100" },
+        "statistics": { "index": "15" }
+      },
+      {
+        "identifier": "opt2",
+        "device": "extun0",
+        "flags": ["up", "pointopoint", "running", "multicast"],
+        "statistics": { "index": "16" }
+      }
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "about": {
+    "collection": "traffic_top",
+    "synthesised": true,
+    "source": "Written from fact F7 of SPEC-opnsense-pushed-flows-and-traffic (GET /api/diagnostics/traffic/top/wan, TrafficController.php and traffic_top.py): one IPv6 local address with one peer, invented figures. Not a capture."
+  },
+  "json": {
+    "wan": {
+      "status": "ok",
+      "records": [
+        {
+          "address": "2001:db8::10",
+          "rate_bits_in": 4000,
+          "rate_bits_out": 2000,
+          "cumulative_bytes_in": 1000,
+          "cumulative_bytes_out": 500,
+          "details": [
+            { "address": "2001:db8::20", "rate_bits": 4000, "cumulative_bytes": 1000 }
+          ]
+        }
+      ]
+    }
+  }
+}

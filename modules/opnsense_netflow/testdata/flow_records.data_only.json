@@ -1,0 +1,11 @@
+{
+  "about": {
+    "collection": "flow_records",
+    "synthesised": true,
+    "source": "Written from RFC 3954 (sections 5 and 8) and fact F3 of SPEC-opnsense-pushed-flows-and-traffic: the second half of the sample Export Packet, one Data FlowSet of template 257 alone. Not a capture."
+  },
+  "stream": { "epoch": "1-1", "first": 2, "last": 2 },
+  "items": [
+    { "value": "{\"data\":\"AAkAAQABhqBquFyAAAAAAQAAAAABAQBAxjNkCssAcRQAAAAAAA0ADgAAAAoAADd4AAAAAAAAAAAAAJxAAAFzGK0hAbsbBgAAAAAAAAAAABgYAAAA\",\"listener\":\"push-udp\",\"transport\":\"udp\",\"sender\":\"192.0.2.1\",\"received_at\":\"2026-09-27T00:00:02.000Z\"}" }
+  ]
+}

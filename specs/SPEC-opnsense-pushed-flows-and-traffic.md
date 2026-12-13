@@ -1,5 +1,5 @@
 # SPEC — OPNsense modules for pushed syslog (with the filter log), pushed NetFlow, and sampled per-pair traffic (ADR 0041, ADR 0042)
-Status: PROPOSED
+Status: DELIVERED
 Blocking questions: none
 Files scope: modules/opnsense_syslog/**, modules/opnsense_netflow/**, modules/opnsense_traffic/**
 Depends on: SPEC-module-runtime, SPEC-http-executor, SPEC-stream-receiver, SPEC-stream-collections, SPEC-module-result-copy, SPEC-module-test-engine-memory
@@ -186,15 +186,21 @@ Priority: 16
   Answer: (a), given by the maintainer on 11 December 2026 and recorded in ADR 0042: "3 modules, privilèges en option". Three modules; the privileges are optional and each is shown with a warning; the modules send GET only.
 - Q2 — **Dating an RFC 3164 message.** It has no year and no zone. Options: (a) date it by reception and mark it (`time_source` `received`), and advise the `rfc5424` option; (b) read the firewall's clock offset through its API and apply it, with a rule for the year; (c) refuse RFC 3164.
   Default: (a). (b) needs a request and a privilege in a module that otherwise needs none; (c) refuses OPNsense's default setting.
+  Answer: (a). (b) needs a request and a privilege in a module that otherwise needs none; (c) refuses OPNsense's default setting. (default applied automatically)
 - Q3 — **The measured volume of a connection.** Summing Flow Records over-counts [F5]. The known remedy joins each record, from its two interface indexes, to the filter-log record it belongs to, and counts one exporter per direction. Options: (a) not in this version: records are stored as sent and the READMEs say what a sum means; (b) a later specification for a generic derivation that reads declared datasets across modules, decided first as an ADR.
   Default: (a) now, (b) to be put to the maintainer.
+  Answer: (a) now, (b) to be put to the maintainer. (default applied automatically)
 - Q4 — **How often is `traffic/top` sampled?** Each sample is two seconds per interface [F7]; its cost on a firewall is not measured.
   Default: `interval: 60s`, at most 16 interfaces per run. The user may override the interval per source (SPEC-collection-scheduling-and-storage Q9).
+  Answer: `interval: 60s`, at most 16 interfaces per run. The user may override the interval per source (SPEC-collection-scheduling-and-storage Q9). (default applied automatically)
 - Q5 — **One identifier per request, or all in one?** `traffic/top` accepts a comma-separated list and then captures every interface at once [F7]. The http executor percent-encodes a parameter as one path segment; whether a comma survives and is accepted is UNVERIFIED.
   Default: one identifier per request. Slower, and certain.
+  Answer: one identifier per request. Slower, and certain. (default applied automatically)
 - Q6 — **Where are the decoders?** Options were a decoder in the receiver or in the core, or in each module.
   Answer: in each module, given by the maintainer on 11 December 2026 and recorded in ADR 0042: "C'est évidemment un module Y A RIEN de spécifique dans le cœur". The syslog header and NetFlow version 9 are decoded by these modules' scripts; NetFlow templates are kept in the collection's `state` (SPEC-stream-collections Q3).
 - Q7 — **Keeping periods and cadences.**
   Default: `keep_for: 7d` for every event dataset here; `messages` drained every 10 s, `flow_records` every 60 s, `capture` every 5 min; `stale_after: 1h` on the two main streams. Proposed ports 5514 (syslog) and 2055 (NetFlow), both unprivileged; the user confirms or changes them (ADR 0042). Proposals of this spec.
+  Answer: `keep_for: 7d` for every event dataset here; `messages` drained every 10 s, `flow_records` every 60 s, `capture` every 5 min; `stale_after: 1h` on the two main streams. Proposed ports 5514 (syslog) and 2055 (NetFlow), both unprivileged; the user confirms or changes them (ADR 0042). Proposals of this spec. (default applied automatically)
 - Q8 — **Names.**
   Default: the dataset and field names of scopes 2 to 4. They are these modules' own names (ADR 0030); none is proposed as a shared name (O25). `observation_domain` is RFC 7011's term for what RFC 3954 calls the Source ID; the Field Type numbers are RFC 3954 §8's.
+  Answer: the dataset and field names of scopes 2 to 4. They are these modules' own names (ADR 0030); none is proposed as a shared name (O25). `observation_domain` is RFC 7011's term for what RFC 3954 calls the Source ID; the Field Type numbers are RFC 3954 §8's. (default applied automatically)
