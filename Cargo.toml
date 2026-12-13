@@ -18,3 +18,14 @@ unsafe_code = "deny"
 
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "deny"
+
+# The script engine and the code that drives it are built with optimisation in the test
+# build too (SPEC-module-result-copy, Q1): unoptimised, a script that returns 24 000 records
+# does not fit the 2 s bound of a call (the engine's C code, the binding and the copy of the
+# returned value each take a share of it).
+[profile.dev.package.rquickjs-sys]
+opt-level = 3
+[profile.dev.package.rquickjs-core]
+opt-level = 3
+[profile.dev.package.portulan-core]
+opt-level = 3

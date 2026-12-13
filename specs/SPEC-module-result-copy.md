@@ -1,6 +1,6 @@
 # SPEC — Faster copy of a module's returned value
 
-Status: PROPOSED
+Status: DELIVERED
 Blocking questions: none
 Files scope: core/src/module/**, core/tests/module_runtime/**, Cargo.toml
 Depends on: SPEC-module-runtime
@@ -28,6 +28,7 @@ A module that returns 12 000 records of about 40 values each gets its value copi
 
 - Q1 — May the change also build the script engine's C code with optimisation in the test build (a `[profile.dev.package.rquickjs-sys]` `opt-level` in `Cargo.toml`), if a cheaper copy in the prelude alone does not meet AC1?
   Default: yes, for `rquickjs-sys` only, and only if the prelude change alone does not meet AC1; the Builder reports the figures with and without it.
+  Answer: yes, and wider than the default: `rquickjs-sys`, `rquickjs-core` and `portulan-core` are built with `opt-level = 3` in the test build. Decided by the maintainer on 13 December 2026, given the figures measured in round 3 (rquickjs-sys alone: 24 000 records time out; all three: 24 000 records copied in 0.3 to 0.6 s).
 
 ## Out of scope
 
