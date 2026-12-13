@@ -109,5 +109,9 @@
       "Bash(bash tools/supply-chain/*)"
     ],
     "timeout_min": 240
+  },
+  "params": {
+    "build_command": "bash tools/supply-chain/build.sh",
+    "test_command": "bash tools/supply-chain/build.sh"
   }
 }
