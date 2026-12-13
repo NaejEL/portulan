@@ -1,6 +1,6 @@
 # SPEC — More memory for the engine that runs module test files
 
-Status: PROPOSED
+Status: DELIVERED
 Blocking questions: none
 Files scope: core/src/module/**, core/tests/module_runtime/**
 Depends on: SPEC-module-runtime, SPEC-module-result-copy

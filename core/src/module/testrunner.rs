@@ -426,7 +426,7 @@ pub fn test_module(dir: &Path, out: &mut dyn Write) -> bool {
 
 /// Runs the tests of one file. Returns the tests run and the tests failed.
 fn run_file(env: &Rc<Env>, file: &str, source: &str, out: &mut dyn Write) -> (usize, usize) {
-    let sandbox = match Sandbox::new(TEST_LIMIT) {
+    let sandbox = match Sandbox::with_memory(TEST_LIMIT, engine::TEST_MEMORY_LIMIT) {
         Ok(s) => s,
         Err(fail) => {
             say(out, &format!("FAIL tests/{file}: {fail:?}"));
