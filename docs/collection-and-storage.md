@@ -165,7 +165,7 @@ For each source and collection that listens the core stores a cursor: the `epoch
 
 A gap is a stretch of time, for one source and collection, in which records may be missing. It has a reason from a closed list. Two gaps of one reason that touch are merged.
 
-- `receiver_restarted`: the `epoch` of the answer differs from the stored one. What the receiver held, and what came while it was down, is lost. The gap runs from the last successful drain to the answer.
+- `receiver_restarted`: the `epoch` of the answer differs from the stored one. What the receiver held, and what came while it was down, is lost. The gap runs from the last successful drain to the instant the new receiver process began to listen (the `since` of the answer's `stream` object): what it received since then is in the batch.
 - `receiver_unreachable`: the receiver could not be started or its session closed. The gap runs from the first failed run to the next successful one.
 - `buffer_full`: the `buffer_full` counter of the receiver grew between two drains. The gap runs from the previous drain to this one.
 - `script_failed`: the function failed on a batch, which was skipped. The gap covers the `received_at` instants of its first and last item.
