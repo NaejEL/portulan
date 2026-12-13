@@ -10,12 +10,12 @@
   ],
   "skills": {
     "software-factory": {
-      "repo_commit": "f5e07060fc30ef3de253a62683332d87cddf3e14",
-      "repo_describe": "3.0.28",
+      "repo_commit": "459e0c0d6e9e9bd465d7bcf52f62095535ff8933",
+      "repo_describe": "3.0.31",
       "repo_dirty": false,
-      "core_version": "4.1.27",
+      "core_version": "4.1.30",
       "installed_at": "2026-12-08T23:23:09+01:00",
-      "updated_at": "2026-12-13T16:10:10+01:00",
+      "updated_at": "2026-12-13T19:47:42+01:00",
       "options": {
         "stacks": [
           "node",
@@ -34,7 +34,7 @@
           "kind": "generated",
           "blocks": {
             "harness.frontmatter": "65f46aec65e2eae135b8c4c97b45fc36928edf34478d88f70578321b910a28cf",
-            "harness.body": "0ad4f58ba43c44a81d5a9bf7803c70e3e715ce146ace94e45840067cf30adc56"
+            "harness.body": "b150dc65e0e1fc635b1dc9120967a78d25231a4c24b86337d196c7cde0d6887c"
           }
         },
         ".claude/agents/factory-planner.md": {
