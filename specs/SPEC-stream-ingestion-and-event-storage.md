@@ -1,5 +1,5 @@
 # SPEC — Stream ingestion and event storage: listening confirmed by the user, the receiver's policy, draining, events kept with their instant, gaps (core side)
-Status: PROPOSED
+Status: DELIVERED
 Blocking questions: none
 Files scope: core/**, schemas/**, docs/collection-and-storage.md, docs/enrolment.md, docs/modules.md, README.md
 Depends on: SPEC-collection-scheduling-and-storage, SPEC-policy-generation-and-enrolment, SPEC-stream-collections, SPEC-stream-receiver
@@ -144,13 +144,19 @@ Priority: 17
   - (c) also the addresses the target's host name resolves to.
 
   Default: (a). It is the narrowest reading of the ADR and widens nothing on a module's or a resolver's word.
+  Answer: (a). It is the narrowest reading of the ADR and widens nothing on a module's or a resolver's word. (default applied automatically)
 - Q3 — **Who writes the receiver's policy?** ADR 0040 decided that the http executor's policy "is written by the core itself", with no pasted command. It does not mention this executor.
   Default: the same rule, by analogy: the core writes it and restarts the receiver. ADR 0042 settled that the receiver is a separate process with its own policy; it did not say who writes the file.
+  Answer: the same rule, by analogy: the core writes it and restarts the receiver. ADR 0042 settled that the receiver is a separate process with its own policy; it did not say who writes the file. (default applied automatically)
 - Q4 — **How long are events kept?** No ADR fixes a retention. Options: (a) the module declares `keep_for` per dataset, 7 days when absent, the user may override per source, bounds `1h`–`400d`; (b) keep everything, as measures are; (c) a global size budget.
   Default: (a). (b) fills the disk of a small host within days on a busy firewall. The 7 days are this spec's proposal.
+  Answer: (a). (b) fills the disk of a small host within days on a busy firewall. The 7 days are this spec's proposal. (default applied automatically)
 - Q5 — **Drain cadence.** `interval` has a floor of 10 s (SPEC-module-runtime Q27).
   Default: a `listen` collection with no `interval` is drained every 10 s, not every 15 min, and at most 20 batches per run. The receiver's buffer (50 000 records) then absorbs about 5 000 records per second between two drains.
+  Answer: a `listen` collection with no `interval` is drained every 10 s, not every 15 min, and at most 20 batches per run. The receiver's buffer (50 000 records) then absorbs about 5 000 records per second between two drains. (default applied automatically)
 - Q6 — **A source of a module that listens but whose target is read by no executor.** A syslog-only module has no `http` or `base` collection.
   Default: its source uses the receiver's launcher alone; activation needs no credential and no fingerprint. SPEC-policy-generation-and-enrolment's target kinds gain nothing: the target is an HTTP appliance or an executor target as before, and a module whose collections are all `listen` suits both.
+  Answer: its source uses the receiver's launcher alone; activation needs no credential and no fingerprint. SPEC-policy-generation-and-enrolment's target kinds gain nothing: the target is an HTTP appliance or an executor target as before, and a module whose collections are all `listen` suits both. (default applied automatically)
 - Q7 — **Vocabulary.**
   Default: no change to `docs/glossary.md`. "Gap", "cursor", "keeping period" and "listening setting" are listed in `docs/collection-and-storage.md` as Portulan terms proposed under ADR 0010.
+  Answer: no change to `docs/glossary.md`. "Gap", "cursor", "keeping period" and "listening setting" are listed in `docs/collection-and-storage.md` as Portulan terms proposed under ADR 0010. (default applied automatically)

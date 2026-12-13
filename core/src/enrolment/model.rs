@@ -5,6 +5,7 @@
 use super::error::{ApiError, Code, R};
 use crate::module::manifest::{HeaderForm, Manifest};
 use crate::module::{Entry, load_roots};
+use crate::stream::TransportSettings;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -120,6 +121,13 @@ pub struct TargetRecord {
     pub revisions: Revisions,
 }
 
+/// The receiver's policy as the core last wrote it, and how many times it changed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReceiverState {
+    pub text: String,
+    pub revision: u64,
+}
+
 /// Everything the store keeps.
 #[derive(Clone, Debug, Default)]
 pub struct State {
@@ -128,6 +136,9 @@ pub struct State {
     /// The methods beyond the default one that the user accepted, by module (ADR 0037, Q5).
     pub methods: BTreeMap<String, BTreeSet<String>>,
     pub http_executor: Revisions,
+    /// The listening settings the user confirmed, by target and module.
+    pub listening: BTreeMap<(String, String), TransportSettings>,
+    pub receiver: ReceiverState,
 }
 
 /// The store of the enrolment code. The in-memory one keeps nothing across a restart.

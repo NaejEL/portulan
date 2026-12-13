@@ -93,6 +93,9 @@ closed_list! {
         IntervalInvalid => "interval_invalid",
         ParametersInvalid => "parameters_invalid",
         SchemaTooNew => "schema_too_new",
+        ListeningNotEnabled => "listening_not_enabled",
+        NoRecordReceived => "no_record_received",
+        StorageFailed => "storage_failed",
     }
 }
 

@@ -115,6 +115,13 @@ impl CredentialProvider for NoCredentials {
 pub trait LauncherFactory: Send + Sync {
     /// The launcher of a source, or why there is none.
     fn launcher(&self, source: &SourceRecord) -> Result<Arc<dyn Launcher>, String>;
+
+    /// The launcher of the stream receiver, which every `listen` collection of every source
+    /// goes to (SPEC-stream-ingestion-and-event-storage scope 4): a process that stays up
+    /// between runs. A factory that has none refuses.
+    fn receiver(&self) -> Result<Arc<dyn Launcher>, String> {
+        Err("no stream receiver is configured".to_owned())
+    }
 }
 
 /// The launchers of production: the child process that the source's configuration names.
@@ -124,6 +131,30 @@ pub struct CommandLaunchers;
 impl LauncherFactory for CommandLaunchers {
     fn launcher(&self, source: &SourceRecord) -> Result<Arc<dyn Launcher>, String> {
         Ok(Arc::new(CommandLauncher::from_spec(&source.launcher)))
+    }
+}
+
+/// The launchers of production with a stream receiver: a child process per run for the
+/// source's own executor, and the one receiver process that stays up.
+#[derive(Clone)]
+pub struct StreamLaunchers {
+    receiver: Arc<dyn Launcher>,
+}
+
+impl StreamLaunchers {
+    /// Launchers whose receiver is this launcher.
+    pub fn new(receiver: Arc<dyn Launcher>) -> StreamLaunchers {
+        StreamLaunchers { receiver }
+    }
+}
+
+impl LauncherFactory for StreamLaunchers {
+    fn launcher(&self, source: &SourceRecord) -> Result<Arc<dyn Launcher>, String> {
+        Ok(Arc::new(CommandLauncher::from_spec(&source.launcher)))
+    }
+
+    fn receiver(&self) -> Result<Arc<dyn Launcher>, String> {
+        Ok(self.receiver.clone())
     }
 }
 

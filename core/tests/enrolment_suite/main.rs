@@ -7,4 +7,5 @@ mod commands;
 mod common;
 mod docs;
 mod generation;
+mod listening;
 mod targets;

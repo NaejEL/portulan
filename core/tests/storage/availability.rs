@@ -365,7 +365,10 @@ fn run_outcomes_are_the_closed_list() {
             "data_time_in_future",
             "interval_invalid",
             "parameters_invalid",
-            "schema_too_new"
+            "schema_too_new",
+            "listening_not_enabled",
+            "no_record_received",
+            "storage_failed"
         ]
     );
     // The mapping of every outcome to a status is total and never gives `pending`/`disabled`.

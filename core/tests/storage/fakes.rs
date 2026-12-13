@@ -255,16 +255,26 @@ impl Drop for FakeSession {
 #[derive(Default)]
 pub struct Factory {
     launchers: Mutex<HashMap<String, Arc<dyn Launcher>>>,
+    receiver: Mutex<Option<Arc<dyn Launcher>>>,
 }
 
 impl Factory {
     pub fn add(&self, target: &str, launcher: Arc<dyn Launcher>) {
         lock(&self.launchers).insert(target.to_owned(), launcher);
     }
+
+    /// Sets the launcher that every collection that listens goes to.
+    pub fn set_receiver(&self, launcher: Arc<dyn Launcher>) {
+        *lock(&self.receiver) = Some(launcher);
+    }
 }
 
 impl LauncherFactory for Factory {
     fn launcher(&self, source: &SourceRecord) -> Result<Arc<dyn Launcher>, String> {
         lock(&self.launchers).get(&source.target).cloned().ok_or_else(|| "no launcher".to_owned())
+    }
+
+    fn receiver(&self) -> Result<Arc<dyn Launcher>, String> {
+        lock(&self.receiver).clone().ok_or_else(|| "no receiver".to_owned())
     }
 }

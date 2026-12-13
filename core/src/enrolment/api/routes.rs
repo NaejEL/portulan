@@ -50,10 +50,13 @@ pub enum Route {
     PolicyConfirm,
     HttpPolicyRead,
     HttpPolicyConfirm,
+    ListeningRead,
+    ListeningSet,
+    ReceiverPolicyRead,
 }
 
 /// Every route: method, path with `{name}` for a captured segment, and what it does.
-pub const TABLE: [(Method, &str, Route); 18] = [
+pub const TABLE: [(Method, &str, Route); 21] = [
     (Method::Get, "/api/v1/modules", Route::Modules),
     (Method::Get, "/api/v1/modules/{module}/touches", Route::Touches),
     (Method::Get, "/api/v1/modules/{module}/methods", Route::MethodsRead),
@@ -72,6 +75,9 @@ pub const TABLE: [(Method, &str, Route); 18] = [
     (Method::Post, "/api/v1/targets/{target}/policy/confirm", Route::PolicyConfirm),
     (Method::Get, "/api/v1/http-executor/policy", Route::HttpPolicyRead),
     (Method::Post, "/api/v1/http-executor/policy/confirm", Route::HttpPolicyConfirm),
+    (Method::Get, "/api/v1/targets/{target}/modules/{module}/listening", Route::ListeningRead),
+    (Method::Put, "/api/v1/targets/{target}/modules/{module}/listening", Route::ListeningSet),
+    (Method::Get, "/api/v1/stream-receiver/policy", Route::ReceiverPolicyRead),
 ];
 
 /// The table as `(method, path)` pairs.

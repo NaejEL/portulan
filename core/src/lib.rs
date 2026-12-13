@@ -23,6 +23,7 @@ pub mod names;
 pub mod output;
 pub mod software;
 pub mod store;
+pub mod stream;
 pub mod strict;
 pub mod text;
 pub mod unit;

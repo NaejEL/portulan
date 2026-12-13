@@ -77,6 +77,9 @@ The codes that the core writes itself, beside the codes of an executor's answers
 - `interval_invalid`: an interval override outside the grammar or the bounds.
 - `parameters_invalid`: a parameter value that the collection's declaration refuses.
 - `schema_too_new`: the database was written by a newer core.
+- `listening_not_enabled`: a collection that listens has no listening setting that the user confirmed, so it does not run. Its status is `disabled`.
+- `no_record_received`: a collection that listens declares `stale_after` and no record was stored for longer than it. Its status is `stale`.
+- `storage_failed`: the database refused the write of a batch. The run ends in `module_outcome`, the cursor stays where it was, and the receiver gives the batch again.
 
 ## Availability
 
@@ -117,7 +120,7 @@ The store is opened from a PostgreSQL connection string and applies versioned SQ
 
 It holds:
 
-- sources, their parameters, their interval overrides and the executor identity from the last valid `hello`;
+- sources, their parameters, their interval overrides and the executor identity from the last valid `hello` of the source's own executor (the identity that the stream receiver declares is kept apart, in the stream state of each collection that listens);
 - the history of runs and the current availability;
 - entities, with an id that the core assigns, their type, the degree of coverage each source declared and their identifiers with the source that reported them;
 - measures as a time series in canonical units (ADR 0028), in a plain table indexed by entity, name, component and time. This is a temporary departure from ADR 0013, accepted by the maintainer on 10 December 2026 until the choice of a time-series extension is settled;
@@ -125,7 +128,7 @@ It holds:
 
 Every name that a module declares, a measure, a state, a word, a dataset, a field, a link type or an identifier scheme, is a value in a row. It is never a table, a column or SQL text. Untrusted text is stored verbatim with its provenance and is never put into SQL text.
 
-A successful run replaces the latest observations of its source and collection. A failed run changes only the availability and the history: it never removes or replaces data. An entity that a successful run no longer reports stays stored, marked absent for that source since that run, with its last observations readable. Nothing is deleted automatically.
+A successful run replaces the latest observations of its source and collection. A failed run changes only the availability and the history: it never removes or replaces data. An entity that a successful run no longer reports stays stored, marked absent for that source since that run, with its last observations readable. Nothing is deleted automatically, except the events that are older than their keeping period (see "Events and pushed streams").
 
 ## History
 
@@ -141,6 +144,42 @@ Measures are kept in full. States, records and software items keep only their la
 - A user's correction, `same_as` or `not_same_as` between two entity ids, is stored, persists and wins over automatic merging. There is no route or screen for it yet.
 - Each source's declared degree of coverage is kept. The degree of the entity is the highest of them, in the order declared, seen from outside, module in read, module with roles.
 - Links are resolved from document-local keys to core entity ids. A later successful run without a link removes it from the source's current links.
+
+## Events and pushed streams
+
+A dataset that a module declares with `event: {time, keep_for}` holds events: each record has its own instant, which is the value of its `time` field. A device may also push its messages to the host of the core, to a receiver that holds them until the core reads them (ADR 0041, ADR 0042). The rules of listening are in [`enrolment.md`](enrolment.md), "Listening for pushed streams".
+
+### Events
+
+- Each record of an event dataset is appended with its source, collection, entity, dataset name, the value of its `time` field, the instant of the run and its fields. A later run replaces and empties nothing of it, and a run that returns no event adds none. This holds for a collection that listens and for a pulled collection that returns events, such as a sample of traffic.
+- The other content of the same output, measures, states, records of datasets with no `event`, and entities, follows the rules of "Storage" unchanged.
+- Dataset and field names are values in rows. One layout serves every dataset of every module. An untrusted text keeps its provenance inside the stored fields.
+- An event whose time is later than the instant of the run by more than one hour is stored and flagged `time_in_future`. None is refused for its time.
+- **Keeping period.** Events older than the `keep_for` of their dataset are deleted by a purge that the scheduler runs once an hour. `keep_for` is the manifest's value, 7 days when the manifest gives none, and the user may override it for one source from 1 hour to 400 days (`keep_for_invalid` otherwise). Each purge that deleted rows records the source, the dataset, the instant before which nothing remains, and the number of rows. Measures, runs and the latest observations are never deleted.
+
+### The cursor and a batch
+
+For each source and collection that listens the core stores a cursor: the `epoch` of the receiver and the number of the last message it stored, the `last`. At each run it asks the receiver for what follows the cursor, hands the items and the `stream` object to the module's function, and writes the rows of the batch, the new cursor and the state that the function returned in one database transaction. A record is therefore stored once: the cursor moves only with the rows it covers. A batch that cannot be written leaves the cursor as it was, and the receiver gives it again at the next run (`storage_failed`). While the receiver says `more`, the core asks again, up to 20 batches in one run. The state that the function keeps between batches is opaque to the core, at most 256 KiB, and is never returned by any read function. A batch whose outcome is not `ok` is not retried: the cursor moves past it and the state is kept as it was.
+
+### Gaps
+
+A gap is a stretch of time, for one source and collection, in which records may be missing. It has a reason from a closed list. Two gaps of one reason that touch are merged.
+
+- `receiver_restarted`: the `epoch` of the answer differs from the stored one. What the receiver held, and what came while it was down, is lost. The gap runs from the last successful drain to the answer.
+- `receiver_unreachable`: the receiver could not be started or its session closed. The gap runs from the first failed run to the next successful one.
+- `buffer_full`: the `buffer_full` counter of the receiver grew between two drains. The gap runs from the previous drain to this one.
+- `script_failed`: the function failed on a batch, which was skipped. The gap covers the `received_at` instants of its first and last item.
+- `not_listening`: nothing was listening for the collection. Either the user removed the setting, and the gap runs from the last drain to the instant the core noticed; or the receiver said so, with an answer `listening: false` or the error `streams.not_listening`, and the gap runs from the first such answer to the next answer that is listening. While it lasts, the gap ends at the latest answer, so that a read sees it.
+
+Loss that the receiver cannot see is declared, not hidden: the state of a collection carries `loss_detectable`, false when any stored transport of the collection is `udp`.
+
+### Silence and status
+
+A collection that listens is `available` after a successful drain. It is `stale` with the code `no_record_received` when it declares `stale_after` and no record was stored for longer than that, counted from the last stored record or from the first successful drain, whichever is later. It is `unreachable` when the receiver cannot be started or its session closes, `error` with the code of the receiver (`streams.not_listening` included), and `disabled` with `listening_not_enabled` until the user has confirmed a setting. The interval of a collection that listens is 10 seconds when neither the manifest nor the source gives one.
+
+### What is read back
+
+There is no route beyond those of `enrolment.md`. The store gives: the events of a dataset for a source or an entity over a time range, newest first, with a row limit and a continuation value; the gaps and the purges that overlap a range; and the listening state of a source (the listeners in force, always `in_clear`, `listening` and `since` from the last answer, `last_record_at`, `loss_detectable`, and at most 16 refused sender addresses). A caller can thus tell an hour with no event from an hour inside a gap or before the purge horizon. No read function returns a message, or the state of a function.
 
 ## Running the storage tests
 
@@ -162,3 +201,7 @@ These words are new. They are proposed, with the source they would come from, fo
 | `target`, `target_admin` | the two document keys through which the core adds the target's address | Portulan terms |
 | `data_time` | when the data itself was produced | the most common usage in open-source monitoring tools |
 | absent | an entity that a successful run no longer reports | Portulan term |
+| gap | a stretch of time in which records of a source and collection may be missing, with its reason | Portulan term |
+| cursor | the epoch and the number of the last message of a receiver that the core stored | Portulan term |
+| keeping period | how long an event is kept before the purge deletes it (`keep_for`) | Portulan term |
+| listening setting | what the user confirmed for one transport of a module on a target: bind address, port and sender addresses | Portulan term |

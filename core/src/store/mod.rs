@@ -4,12 +4,18 @@
 //! declares: those are rows, never tables, columns or SQL text.
 
 mod read;
+mod stream;
 mod write;
 
 pub use read::{
     CollectionAvailability, EntityView, IdentifierView, LinkView, ObservationView, RunRow, SeriesPoint,
     SourceAvailability,
 };
+pub use stream::{
+    BatchWrite, DEFAULT_KEEP_SECS, EventCursor, EventPage, EventQuery, EventRow, Gap, GapReason, ListenerInForce,
+    ListeningRecord, PurgeRecord, StateUpdate, StreamCursor, StreamStateView, storage_failure,
+};
+pub use write::EventMarkers;
 use crate::availability::CoreCode;
 use crate::clock::Moment;
 use crate::collect::source::{LauncherSpec, NewSource, SourceId, SourceRecord};
@@ -28,7 +34,10 @@ pub const DEFAULT_SCHEMA: &str = "portulan";
 
 /// The migrations, in file-name order. Each is a file of `core/migrations/`; a test checks
 /// that this list names every file of the folder.
-pub const MIGRATIONS: &[(&str, &str)] = &[("0001_initial.sql", include_str!("../../migrations/0001_initial.sql"))];
+pub const MIGRATIONS: &[(&str, &str)] = &[
+    ("0001_initial.sql", include_str!("../../migrations/0001_initial.sql")),
+    ("0002_events_and_streams.sql", include_str!("../../migrations/0002_events_and_streams.sql")),
+];
 
 /// Why a store call failed.
 #[derive(Debug)]
@@ -58,6 +67,8 @@ pub enum StoreError {
     /// The source's target name is not `[A-Za-z0-9._-]{1,64}`, the form that the `http`
     /// executor's policy gives a target (EH-2).
     TargetInvalid,
+    /// A keeping period outside the grammar or the bounds (1 hour to 400 days).
+    KeepForInvalid,
 }
 
 /// The code of a refused target name.
@@ -97,6 +108,7 @@ impl fmt::Display for StoreError {
             StoreError::Corrupt(what) => write!(f, "corrupt stored value: {what}"),
             StoreError::BadSchemaName => f.write_str("the schema name must match [a-z_][a-z0-9_]*"),
             StoreError::TargetInvalid => write!(f, "{TARGET_INVALID}: the target name must match [A-Za-z0-9._-]{{1,64}}"),
+            StoreError::KeepForInvalid => f.write_str("keep_for_invalid: the keeping period must be from 1h to 400d, as <n>h or <n>d"),
         }
     }
 }

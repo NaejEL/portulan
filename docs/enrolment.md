@@ -153,6 +153,9 @@ The handler is mounted at `/api/v1/` through the mount point of the login layer,
 | `POST /api/v1/targets/{target}/policy/confirm` | confirm a revision |
 | `GET /api/v1/http-executor/policy` | proposed http policy and difference |
 | `POST /api/v1/http-executor/policy/confirm` | the core writes the http policy |
+| `GET /api/v1/targets/{target}/modules/{module}/listening` | the listening settings of a module on a target, with their state, or the proposal |
+| `PUT /api/v1/targets/{target}/modules/{module}/listening` | confirm, change or remove the listening settings |
+| `GET /api/v1/stream-receiver/policy` | the policy of the stream receiver in force, and its revision |
 
 An example of an activation body: the `touches` member is the report as the API returned it.
 
@@ -196,9 +199,40 @@ The list is closed. `module_refused` carries the loader's code in a `refusal` me
 | `credential_not_applicable` | 409 | an executor target has no API credential or TLS pin |
 | `no_command_for_appliance` | 409 | a policy request on an appliance |
 | `revision_mismatch` | 409 | only the proposed revision can be confirmed |
+| `listen_not_declared` | 400 | the module declares no listening on this transport |
+| `bind_invalid` | 400 | the bind address is not an IPv4 or IPv6 literal |
+| `port_invalid` | 400 | the port is not from 1024 to 65535 |
+| `sender_invalid` | 400 | the senders are not one to eight IPv4 or IPv6 literals |
+| `listener_conflict` | 409 | another module has a setting on the same transport, address and port: each would receive the other's messages |
+| `sender_conflict` | 409 | a sender address is already stored for another target, on any listener: the receiver's policy names a sender by its address alone, so one address cannot stand for two targets |
+| `setting_incomplete` | 400 | a value of a setting is missing from the body |
 | `internal_error` | 500 | a server fault, such as the shipped executor script or the http executor's policy file that cannot be read or written; the body names no internal detail |
 
 `install_not_allowed` (409) and `internal_error` (500) were added to the closed list of the specification's scope 9 by the maintainer on 13 December 2026.
+
+## Listening for pushed streams
+
+A module may declare collections that listen: the device pushes messages to the host of the core, and a separate process, the stream receiver, holds them until the core reads them (ADR 0041, ADR 0042). Listening on a port is new exposure for the host of the core, so nothing listens until the user has asked for it. This section is a choice of SPEC-stream-ingestion-and-event-storage where it adds to those ADRs.
+
+- **Activating a module opens nothing.** A `listen` collection of a module with no confirmed setting does not run. Its status is `disabled` with the code `listening_not_enabled`.
+- **Portulan proposes; the user confirms.** `GET /api/v1/targets/{target}/modules/{module}/listening` gives, for each transport the module declares, either the stored setting or a `proposed` setting that is marked `"in_force": false`. The proposal stores nothing. Its `bind` is the address that the installer set in the core's configuration (none when there is none), its `port` is the `proposed_port` of the module's request, or the next higher port that no other module's setting uses on that transport and address, and its sender is the address of the target when it is an IP literal. A host name is never resolved, so none is proposed.
+- **The user must confirm every value.** `PUT /api/v1/targets/{target}/modules/{module}/listening` carries the values explicitly: there is no way to accept a proposal without sending its values. The body also echoes the `listens` part of the touches report the user saw (`touches_required`, `touches_changed`). A transport set to `null` is removed.
+- **What a setting is.** A `bind` address, a `port` from `1024` to 65535 (the receiver needs no privilege), and one to eight sender addresses, all IPv4 or IPv6 literals.
+- **The sender check is not authentication.** The receiver drops what comes from another address, which limits what reaches it. An address can be forged, and a message from the right address proves nothing about who sent it.
+- **The traffic is in clear.** What the device sends is read as it arrives, with no encryption and no integrity check. Each listener that the API reports carries `"in_clear": true`.
+- **Portulan configures nothing on the sender.** The user points the device at the host of the core himself; nothing of this API reaches the device.
+- **Loss that cannot be seen.** The state of a transport carries `loss_detectable`, which is false when any stored transport of a collection that uses it is a datagram transport (`udp`): the receiver reads nothing inside a message, so it sees no loss there. It is told for each collection, so with `tcp` and `udp` stored for a collection that listens on both, the `tcp` entry says false too.
+
+```json
+{
+  "settings": { "tcp": { "bind": "192.0.2.1", "port": 5514, "senders": ["192.0.2.20"] }, "udp": null },
+  "listens": [ { "…": "the listens part of the touches report, unchanged" } ]
+}
+```
+
+The core writes the receiver's policy itself, in one line of compact JSON, with a temporary file and a rename, and restarts the receiver when its content changes: the receiver reads its policy once, when it starts. `GET /api/v1/stream-receiver/policy` returns the policy in force and its revision. No command is pasted on the host of the core. One address cannot be a sender of two targets (`sender_conflict`), whatever the listeners of the two settings: the receiver's policy format makes an address that two sender entries hold invalid (ES-7), so the refusal is wider than "the same listener". And two modules cannot share a transport, address and port (`listener_conflict`). A module that listens suits an executor target and an appliance alike, since the receiver is reached on the host of the core.
+
+The policy gives a capability the listeners of every target where its module has a setting, and the senders of those targets. A target whose module has a setting for one transport only is therefore also allowed on the listener of another transport that the same capability uses, when a second target stored it. The receiver's policy attaches senders to a capability, not to a listener. In plain terms: for a capability whose collection listens on several transports, every target confirmed on any of them is allowed on the listeners of all the transports that are stored for it. A target confirmed on `tcp` alone is accepted on the `udp` listener that another target confirmed for the same capability. This follows from the policy format and is a decision for the maintainer to confirm.
 
 ## Not verified on real devices
 

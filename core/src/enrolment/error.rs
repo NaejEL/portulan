@@ -56,6 +56,13 @@ codes! {
     CredentialNotApplicable => ("credential_not_applicable", 409),
     NoCommandForAppliance => ("no_command_for_appliance", 409),
     RevisionMismatch => ("revision_mismatch", 409),
+    ListenNotDeclared => ("listen_not_declared", 400),
+    BindInvalid => ("bind_invalid", 400),
+    PortInvalid => ("port_invalid", 400),
+    SenderInvalid => ("sender_invalid", 400),
+    ListenerConflict => ("listener_conflict", 409),
+    SenderConflict => ("sender_conflict", 409),
+    SettingIncomplete => ("setting_incomplete", 400),
     InternalError => ("internal_error", 500),
 }
 

@@ -4,15 +4,17 @@
 //! typed parameters.
 
 pub mod execute;
+pub mod listen;
 pub mod scheduler;
 pub mod session;
 pub mod source;
 pub mod wire;
 
 pub use execute::{Deadlines, ExecutorIdentity, RunResult, RunSetup, execute};
+pub use listen::{DEFAULT_LISTEN_INTERVAL_SECS, ListenRun, ListenSetup, execute_listen};
 pub use scheduler::{DEFAULT_INTERVAL_SECS, Driver, Logger, Scheduler, SchedulerConfig, drive_virtual, interval_secs};
-pub use session::{CommandLauncher, LaunchError, Launcher, RecvError, SendError, Session};
+pub use session::{CommandLauncher, LaunchError, Launcher, PersistentLauncher, RecvError, SendError, Session};
 pub use source::{
     CommandLaunchers, CredentialProvider, LauncherFactory, LauncherSpec, ModuleRegistry, NewSource, NoCredentials,
-    RegistryEntry, SourceId, SourceRecord,
+    RegistryEntry, SourceId, SourceRecord, StreamLaunchers,
 };
