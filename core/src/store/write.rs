@@ -7,8 +7,9 @@ use crate::availability::RunOutcome;
 use crate::clock::Moment;
 use crate::collect::execute::RunResult;
 use crate::collect::source::{SourceRecord, TARGET_ADMIN_KEY, TARGET_KEY};
-use crate::entity::{Coverage, Entity, EntityType, Identifier, Strength};
-use crate::names::Ident;
+use crate::declaration::EventMarker;
+use crate::entity::{Coverage, Entity, EntityType, Identifier, Record, Strength};
+use crate::names::{Ident, Name};
 use crate::output::CollectorOutput;
 use crate::text::{Provenance, UntrustedText};
 use crate::unit::to_canonical;
@@ -186,6 +187,7 @@ pub(super) fn merge(tx: &mut Transaction<'_>, keep: EntityId, gone: EntityId) ->
     )?;
     tx.execute("UPDATE observations SET entity_id = $1 WHERE entity_id = $2", args)?;
     tx.execute("UPDATE measure_points SET entity_id = $1 WHERE entity_id = $2", args)?;
+    tx.execute("UPDATE events SET entity_id = $1 WHERE entity_id = $2", args)?;
     tx.execute("UPDATE links SET from_entity = $1 WHERE from_entity = $2", args)?;
     tx.execute("UPDATE links SET to_entity = $1 WHERE to_entity = $2", args)?;
     tx.execute(
@@ -365,14 +367,59 @@ fn persist(tx: &mut Transaction<'_>, ctx: &Ctx<'_>, e: &Entity, added: Option<&I
     Ok(())
 }
 
+/// How far after the run an event's time may lie before it is flagged `time_in_future`.
+const FUTURE_TOLERANCE: std::time::Duration = std::time::Duration::from_secs(3600);
+
+/// Appends one record of an event dataset (scope 6). Its time is the value of the dataset's
+/// time field; no event is refused for its time.
+fn insert_event(tx: &mut Transaction<'_>, ctx: &Ctx<'_>, entity: EntityId, record: &Record, events: &EventMarkers) -> Result<()> {
+    let marker = events.get(&record.dataset).ok_or(StoreError::Corrupt("event dataset"))?;
+    let time = match record.fields.get(&marker.time) {
+        Some(TypedValue::Timestamp(t)) => Moment::parse(t.as_str()).ok_or(StoreError::Corrupt("event time"))?,
+        _ => return Err(StoreError::Corrupt("event time")),
+    };
+    let future = time > ctx.at.plus(FUTURE_TOLERANCE);
+    let fields = serde_json::to_string(&record.fields).map_err(|_| StoreError::Corrupt("event"))?;
+    tx.execute(
+        "INSERT INTO events (source_id, collection, entity_id, dataset, at, recorded_at, time_in_future, fields) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        &[&ctx.source.id, &ctx.collection, &entity, &record.dataset.as_str(), &time.millis(), &ctx.at.millis(), &future, &fields],
+    )?;
+    Ok(())
+}
+
+/// The datasets declared with `event`, by name: what the store appends instead of replaces.
+pub type EventMarkers = BTreeMap<Name, EventMarker>;
+
 /// Replaces the latest observations of a source x collection with a document (a
 /// successful run), marks the entities it no longer reports as absent, and replaces its
 /// links.
-fn write_data(tx: &mut Transaction<'_>, source: &SourceRecord, collection: &str, output: &CollectorOutput, at: Moment) -> Result<()> {
+pub(super) fn write_data(
+    tx: &mut Transaction<'_>,
+    source: &SourceRecord,
+    collection: &str,
+    output: &CollectorOutput,
+    at: Moment,
+    events: &EventMarkers,
+) -> Result<usize> {
     let ctx = Ctx { source, collection, at };
     let mut written: Vec<(EntityId, Option<String>)> = Vec::new();
+    // The records of the datasets declared with `event`, by the position of their entity.
+    let mut appended: Vec<(usize, Vec<Record>)> = Vec::new();
+    // How many dataset records the document held, events included.
+    let mut records_stored = 0;
     for entity in &output.entities {
-        let (prepared, added) = prepare(entity, source, output);
+        let (mut prepared, added) = prepare(entity, source, output);
+        records_stored += prepared.records.len();
+        if !events.is_empty() {
+            // An event is appended, never replaced: it is not part of the latest observation.
+            let (mine, rest): (Vec<Record>, Vec<Record>) =
+                std::mem::take(&mut prepared.records).into_iter().partition(|r| events.contains_key(&r.dataset));
+            prepared.records = rest;
+            if !mine.is_empty() {
+                appended.push((written.len(), mine));
+            }
+        }
         let id = resolve(tx, &ctx, &prepared)?;
         persist(tx, &ctx, &prepared, added.as_ref(), id)?;
         written.push((id, prepared.key.as_ref().map(|k| k.as_str().to_owned())));
@@ -385,6 +432,11 @@ fn write_data(tx: &mut Transaction<'_>, source: &SourceRecord, collection: &str,
         touched.push(id);
         if let Some(key) = key {
             by_key.insert(key, id);
+        }
+    }
+    for (index, records) in appended {
+        for record in &records {
+            insert_event(tx, &ctx, touched[index], record, events)?;
         }
     }
     tx.execute(
@@ -402,6 +454,55 @@ fn write_data(tx: &mut Transaction<'_>, source: &SourceRecord, collection: &str,
             &[&source.id, &collection, &link.kind.as_str(), from, to],
         )?;
     }
+    Ok(records_stored)
+}
+
+/// The rows every run leaves: its place in the history, the availability of its source x
+/// collection, and the executor's identity when it sent a valid `hello`.
+pub(super) fn run_rows(
+    tx: &mut Transaction<'_>,
+    source: &SourceRecord,
+    collection: &str,
+    result: &RunResult,
+    record_executor: bool,
+) -> Result<()> {
+    let started = result.started_at.millis();
+    let status = result.status.as_str();
+    let outcome = result.outcome.as_str();
+    let http_status = result.http_status.map(i32::from);
+    tx.execute(
+        "INSERT INTO runs (source_id, collection, started_at, finished_at, outcome, code, http_status, status) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        &[&source.id, &collection, &started, &result.finished_at.millis(), &outcome, &result.code, &http_status, &status],
+    )?;
+    let success = (result.outcome == RunOutcome::Ok).then(|| result.collected_at.unwrap_or(result.started_at).millis());
+    tx.execute(
+        "INSERT INTO availability (source_id, collection, status, last_attempt, last_success, last_outcome, last_code) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7) \
+         ON CONFLICT (source_id, collection) DO UPDATE SET status = EXCLUDED.status, \
+         last_attempt = EXCLUDED.last_attempt, \
+         last_success = COALESCE(EXCLUDED.last_success, availability.last_success), \
+         last_outcome = EXCLUDED.last_outcome, last_code = EXCLUDED.last_code",
+        &[&source.id, &collection, &status, &started, &success, &outcome, &result.code],
+    )?;
+    if let Some(executor) = result.executor.as_ref().filter(|_| record_executor) {
+        tx.execute(
+            "INSERT INTO source_executors (source_id, name, version, implementation, policy_state, policy_digest, recorded_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7) \
+             ON CONFLICT (source_id) DO UPDATE SET name = EXCLUDED.name, version = EXCLUDED.version, \
+             implementation = EXCLUDED.implementation, policy_state = EXCLUDED.policy_state, \
+             policy_digest = EXCLUDED.policy_digest, recorded_at = EXCLUDED.recorded_at",
+            &[
+                &source.id,
+                &executor.name,
+                &executor.version,
+                &executor.implementation,
+                &executor.policy_state,
+                &executor.policy_digest,
+                &started,
+            ],
+        )?;
+    }
     Ok(())
 }
 
@@ -410,48 +511,19 @@ impl Store {
     /// collection, the executor's identity when it sent a valid `hello`, and, for a
     /// successful run only, the data. A failed run never removes or replaces data.
     pub fn record_run(&self, source: &SourceRecord, collection: &str, result: &RunResult) -> Result<()> {
+        self.record_run_with(source, collection, result, &EventMarkers::new())
+    }
+
+    /// [`Store::record_run`] for a collection whose output may hold events: the records of
+    /// the datasets in `events` are appended with their instant, and nothing of them is
+    /// replaced or emptied by a later run (scope 6).
+    pub fn record_run_with(&self, source: &SourceRecord, collection: &str, result: &RunResult, events: &EventMarkers) -> Result<()> {
         self.transaction(|tx| {
-            let started = result.started_at.millis();
-            let status = result.status.as_str();
-            let outcome = result.outcome.as_str();
-            let http_status = result.http_status.map(i32::from);
-            tx.execute(
-                "INSERT INTO runs (source_id, collection, started_at, finished_at, outcome, code, http_status, status) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-                &[&source.id, &collection, &started, &result.finished_at.millis(), &outcome, &result.code, &http_status, &status],
-            )?;
-            let success = (result.outcome == RunOutcome::Ok).then(|| result.collected_at.unwrap_or(result.started_at).millis());
-            tx.execute(
-                "INSERT INTO availability (source_id, collection, status, last_attempt, last_success, last_outcome, last_code) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7) \
-                 ON CONFLICT (source_id, collection) DO UPDATE SET status = EXCLUDED.status, \
-                 last_attempt = EXCLUDED.last_attempt, \
-                 last_success = COALESCE(EXCLUDED.last_success, availability.last_success), \
-                 last_outcome = EXCLUDED.last_outcome, last_code = EXCLUDED.last_code",
-                &[&source.id, &collection, &status, &started, &success, &outcome, &result.code],
-            )?;
-            if let Some(executor) = &result.executor {
-                tx.execute(
-                    "INSERT INTO source_executors (source_id, name, version, implementation, policy_state, policy_digest, recorded_at) \
-                     VALUES ($1, $2, $3, $4, $5, $6, $7) \
-                     ON CONFLICT (source_id) DO UPDATE SET name = EXCLUDED.name, version = EXCLUDED.version, \
-                     implementation = EXCLUDED.implementation, policy_state = EXCLUDED.policy_state, \
-                     policy_digest = EXCLUDED.policy_digest, recorded_at = EXCLUDED.recorded_at",
-                    &[
-                        &source.id,
-                        &executor.name,
-                        &executor.version,
-                        &executor.implementation,
-                        &executor.policy_state,
-                        &executor.policy_digest,
-                        &started,
-                    ],
-                )?;
-            }
+            run_rows(tx, source, collection, result, true)?;
             if result.outcome == RunOutcome::Ok
                 && let Some(output) = &result.output
             {
-                write_data(tx, source, collection, output, result.collected_at.unwrap_or(result.started_at))?;
+                let _ = write_data(tx, source, collection, output, result.collected_at.unwrap_or(result.started_at), events)?;
             }
             Ok(())
         })

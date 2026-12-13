@@ -22,12 +22,17 @@ pub struct Config {
     pub log_dir: String,
     /// The http executor's policy file on the core host (Q8).
     pub http_policy_path: String,
+    /// The stream receiver's policy file on the core host. The core writes it itself.
+    pub receiver_policy_path: String,
+    /// The address proposed as `bind` of a listening setting: an IP literal of the core's
+    /// host, set by the installer. With none, no address is proposed.
+    pub listen_bind: Option<String>,
     /// The certificate bundle of the core's host, for the internet destinations (ADR 0038).
     pub public_roots_file: String,
     /// The shipped shell executor, read by the core and embedded in the command (Q10).
     pub executor_script: PathBuf,
-    /// A prefix put before every file the command writes, and before the http executor's
-    /// policy file. Empty in production; a test sets a temporary directory. No route
+    /// A prefix put before every file the command writes, and before the policy files of the
+    /// http executor and of the stream receiver. Empty in production; a test sets a temporary directory. No route
     /// exposes it.
     pub root_prefix: String,
 }
@@ -41,6 +46,8 @@ impl Default for Config {
             policy_path: "/etc/portulan/policy.json".to_owned(),
             log_dir: "/var/log/portulan".to_owned(),
             http_policy_path: "/etc/portulan/http-executor.policy.json".to_owned(),
+            receiver_policy_path: "/etc/portulan/stream-receiver.policy.json".to_owned(),
+            listen_bind: None,
             public_roots_file: "/etc/ssl/certs/ca-certificates.crt".to_owned(),
             executor_script: PathBuf::from("executors/shell/executor.sh"),
             root_prefix: String::new(),

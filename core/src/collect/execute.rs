@@ -73,7 +73,7 @@ pub struct RunResult {
 }
 
 #[derive(Clone, Copy)]
-enum Fail {
+pub(super) enum Fail {
     Closed,
     Deadline,
     Invalid,
@@ -81,7 +81,7 @@ enum Fail {
 }
 
 impl Fail {
-    fn outcome(&self) -> RunOutcome {
+    pub(super) fn outcome(&self) -> RunOutcome {
         match self {
             Fail::Closed | Fail::Cancelled => RunOutcome::SessionClosed,
             Fail::Deadline => RunOutcome::CoreDeadline,
@@ -92,19 +92,52 @@ impl Fail {
 
 /// The session of one run, shared by the run's own request and the script's requests
 /// (ADR 0032): one executor session per run.
-struct Conn {
-    session: Box<dyn Session>,
+pub(super) struct Conn {
+    pub(super) session: Box<dyn Session>,
     counter: u32,
-    hello: Option<Hello>,
+    pub(super) hello: Option<Hello>,
     clock: Arc<dyn Clock>,
     started: Moment,
     deadlines: Deadlines,
     cancel: Arc<AtomicBool>,
     /// A failure of the session: the run cannot end `ok`.
-    fatal: Option<Fail>,
+    pub(super) fatal: Option<Fail>,
+}
+
+/// Why the opening `hello` could not be read.
+pub(super) enum HelloFault {
+    /// The session failed or the deadline passed.
+    Session(Fail),
+    /// The first line is not a valid `hello`.
+    Invalid,
 }
 
 impl Conn {
+    pub(super) fn new(
+        session: Box<dyn Session>,
+        clock: Arc<dyn Clock>,
+        started: Moment,
+        deadlines: Deadlines,
+        cancel: Arc<AtomicBool>,
+    ) -> Conn {
+        Conn { session, counter: 0, hello: None, clock, started, deadlines, cancel, fatal: None }
+    }
+
+    /// Reads the `hello` that the executor writes when the session opens (EB-2).
+    pub(super) fn read_hello(&mut self) -> Result<Hello, HelloFault> {
+        let line = match self.next_line() {
+            Ok(line) => line,
+            Err(fail) => {
+                self.note(&fail);
+                return Err(HelloFault::Session(fail));
+            }
+        };
+        match wire::parse_answer(&line) {
+            Ok(frame) if frame.kind == "hello" && frame.re.is_none() => wire::parse_hello(&frame.body).map_err(|_| HelloFault::Invalid),
+            _ => Err(HelloFault::Invalid),
+        }
+    }
+
     fn within(&self) -> Result<Duration, Fail> {
         let elapsed = self.clock.now().since(self.started).unwrap_or(Duration::ZERO);
         let left = self.deadlines.run.saturating_sub(elapsed);
@@ -113,20 +146,26 @@ impl Conn {
 
     fn next_line(&mut self) -> Result<String, Fail> {
         let within = self.within()?;
-        self.session.recv_line(within, &self.cancel).map_err(|e| match e {
-            RecvError::Closed => Fail::Closed,
-            RecvError::TimedOut => Fail::Deadline,
-            RecvError::Cancelled => Fail::Cancelled,
-        })
+        self.recv(within)
     }
 
-    fn ask(&mut self, body: Value) -> Result<Frame, Fail> {
+    fn recv(&mut self, within: Duration) -> Result<String, Fail> {
+        self.session.recv_line(within, &self.cancel).map_err(fail_of)
+    }
+
+    pub(super) fn ask(&mut self, body: Value) -> Result<Frame, Fail> {
         self.counter += 1;
         let id = format!("c-{}", self.counter);
+        // A shared session may have to wait for another run's request. The deadline is read
+        // again once the session is ours, so that a request is never sent that could not be
+        // answered in time.
+        let wait = self.within()?;
+        self.session.acquire(wait, &self.cancel).map_err(fail_of)?;
+        let within = self.within()?;
         if self.session.send_line(&wire::request(&id, "collect", body)).is_err() {
             return Err(Fail::Closed);
         }
-        let line = self.next_line()?;
+        let line = self.recv(within)?;
         let frame = wire::parse_answer(&line).map_err(|_| Fail::Invalid)?;
         let ours = match frame.kind.as_str() {
             "collected" => frame.re.as_deref() == Some(id.as_str()),
@@ -138,9 +177,17 @@ impl Conn {
 
     /// Records a failure of the session and ends it: a session that timed out or broke is
     /// never used again.
-    fn note(&mut self, fail: &Fail) {
-        self.session.close();
+    pub(super) fn note(&mut self, fail: &Fail) {
+        self.session.abandon();
         self.fatal = Some(*fail);
+    }
+}
+
+fn fail_of(e: RecvError) -> Fail {
+    match e {
+        RecvError::Closed => Fail::Closed,
+        RecvError::TimedOut => Fail::Deadline,
+        RecvError::Cancelled => Fail::Cancelled,
     }
 }
 
@@ -180,16 +227,29 @@ fn collect_body(
     body
 }
 
-fn http_success(status: Option<u16>) -> bool {
+pub(super) fn http_success(status: Option<u16>) -> bool {
     status.is_none_or(|s| (200..300).contains(&s))
 }
 
-/// Gives the script's `host.collect` requests the run's own session.
-struct SessionRunner {
-    conn: Rc<RefCell<Conn>>,
-    module: Arc<Module>,
-    source: SourceRecord,
-    credentials: Arc<dyn CredentialProvider>,
+impl ExecutorIdentity {
+    /// What a `hello` declares, kept for the source.
+    pub(super) fn of(hello: &Hello) -> ExecutorIdentity {
+        ExecutorIdentity {
+            name: hello.name.clone(),
+            version: hello.version.clone(),
+            implementation: hello.implementation.clone(),
+            policy_state: hello.policy_state.clone(),
+            policy_digest: hello.policy_digest.clone(),
+        }
+    }
+}
+
+/// Gives the script's `host.collect` requests a session.
+pub(super) struct SessionRunner {
+    pub(super) conn: Rc<RefCell<Conn>>,
+    pub(super) module: Arc<Module>,
+    pub(super) source: SourceRecord,
+    pub(super) credentials: Arc<dyn CredentialProvider>,
 }
 
 impl CollectionRunner for SessionRunner {
@@ -243,7 +303,7 @@ impl RunResult {
         result
     }
 
-    fn new(started_at: Moment) -> RunResult {
+    pub(super) fn new(started_at: Moment) -> RunResult {
         RunResult {
             outcome: RunOutcome::Ok,
             code: None,
@@ -258,13 +318,13 @@ impl RunResult {
         }
     }
 
-    fn end(&mut self, outcome: RunOutcome, code: Option<&str>) {
+    pub(super) fn end(&mut self, outcome: RunOutcome, code: Option<&str>) {
         self.outcome = outcome;
         self.code = code.map(str::to_owned);
         self.output = None;
     }
 
-    fn fail(&mut self, fail: &Fail) {
+    pub(super) fn fail(&mut self, fail: &Fail) {
         if matches!(fail, Fail::Cancelled) {
             self.cancelled = true;
         }
@@ -315,6 +375,13 @@ fn finish(setup: &RunSetup, mut result: RunResult, stale: bool) -> RunResult {
     result
 }
 
+/// Gives a run that is over its end instant and its status.
+pub(super) fn settle(mut result: RunResult, clock: &dyn Clock, stale: bool) -> RunResult {
+    result.finished_at = clock.now();
+    result.status = status_of(result.outcome, result.code.as_deref(), result.http_status, stale);
+    result
+}
+
 /// A source that answers, but whose data is older than the collection's `stale_after`
 /// (ADR 0020, Q8).
 fn is_stale(coll: &Collection, result: &RunResult) -> bool {
@@ -331,35 +398,13 @@ fn is_stale(coll: &Collection, result: &RunResult) -> bool {
 
 fn drive(setup: &RunSetup, coll: &Collection, params: &Parameters, conn: &Rc<RefCell<Conn>>, result: &mut RunResult) {
     // The executor writes its `hello` when the session opens (EB-2).
-    let opening = {
-        let mut c = conn.borrow_mut();
-        let line = c.next_line();
-        match line {
-            Ok(line) => Ok(line),
-            Err(fail) => {
-                c.note(&fail);
-                Err(fail)
-            }
-        }
+    let opening = conn.borrow_mut().read_hello();
+    let hello = match opening {
+        Ok(hello) => hello,
+        Err(HelloFault::Session(fail)) => return result.fail(&fail),
+        Err(HelloFault::Invalid) => return result.end(RunOutcome::AnswerInvalid, None),
     };
-    let line = match opening {
-        Ok(line) => line,
-        Err(fail) => return result.fail(&fail),
-    };
-    let hello = match wire::parse_answer(&line) {
-        Ok(frame) if frame.kind == "hello" && frame.re.is_none() => wire::parse_hello(&frame.body).ok(),
-        _ => None,
-    };
-    let Some(hello) = hello else {
-        return result.end(RunOutcome::AnswerInvalid, None);
-    };
-    result.executor = Some(ExecutorIdentity {
-        name: hello.name.clone(),
-        version: hello.version.clone(),
-        implementation: hello.implementation.clone(),
-        policy_state: hello.policy_state.clone(),
-        policy_digest: hello.policy_digest.clone(),
-    });
+    result.executor = Some(ExecutorIdentity::of(&hello));
     let unsuitable = if !hello.contract_versions.iter().any(|v| v == wire::VERSION) {
         Some(CoreCode::ContractVersion)
     } else if lacks_capability(&hello, coll) {

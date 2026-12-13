@@ -20,13 +20,19 @@ use super::texts::{
 };
 use crate::clock::Moment;
 use crate::http::{Api, HandlerResponse};
-use crate::module::manifest::{HeaderForm, Manifest, ParamKind, Parameter, is_method_word};
+use crate::module::manifest::{Capability, HeaderForm, Manifest, ParamKind, Parameter, is_method_word};
 use crate::module::run::{ParamValue, Parameters, check_parameters};
 use crate::module::{Entry, Status};
+use crate::stream::settings::{declared_transports, transports_of};
+use crate::stream::{
+    ActiveListening, ListenSetting, ListeningSettings, ListeningStates, MAX_SENDERS, MIN_PORT, ReceiverPolicy,
+    ReceiverRestart, Taken, TransportSettings, ip_literal, propose, receiver_policy, write_policy_file,
+};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
+use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -51,6 +57,26 @@ struct ActivateBody {
     module: String,
     #[serde(default)]
     touches: Option<Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ListeningBody {
+    settings: BTreeMap<String, Option<SettingBody>>,
+    #[serde(default)]
+    listens: Option<Value>,
+}
+
+/// A setting as sent: every value is explicit, none is filled in for the user.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SettingBody {
+    #[serde(default)]
+    bind: Option<Value>,
+    #[serde(default)]
+    port: Option<Value>,
+    #[serde(default)]
+    senders: Option<Value>,
 }
 
 #[derive(Deserialize)]
@@ -208,6 +234,36 @@ fn http_snapshot(policy: HttpPolicy) -> Snapshot {
     }
 }
 
+/// Whether a module suits a kind of target: an executor target runs `base` collections, an
+/// appliance is read over `http`, and a collection that listens suits both, since the
+/// receiver is reached on the core's host, not on the target.
+fn suits(kind: TargetKind, manifest: &Manifest) -> bool {
+    let others: Vec<_> = manifest.collections.iter().filter(|c| !c.is_listen()).collect();
+    if others.is_empty() && !manifest.collections.is_empty() {
+        return true;
+    }
+    let wanted = match kind {
+        TargetKind::Executor => Capability::Base,
+        TargetKind::Appliance => Capability::Http,
+    };
+    others.iter().all(|c| c.capability == wanted)
+}
+
+/// The policy of the receiver for the settings the state holds.
+fn receiver_policy_of(state: &State) -> ReceiverPolicy {
+    let mut active = Vec::new();
+    for ((target, module), settings) in &state.listening {
+        let Some(manifest) = state.targets.get(target).and_then(|t| t.modules.get(module)) else { continue };
+        active.push(ActiveListening { target, manifest, settings });
+    }
+    receiver_policy(&active)
+}
+
+/// The text of each address, as the API gives it.
+fn addresses(list: &[IpAddr]) -> Vec<String> {
+    list.iter().map(IpAddr::to_string).collect()
+}
+
 /// The enrolment API.
 pub struct Service {
     cfg: Config,
@@ -215,6 +271,15 @@ pub struct Service {
     store: Mutex<Box<dyn Store>>,
     vault: Arc<dyn Vault>,
     keys: Arc<dyn KeySource>,
+    receiver: Option<Arc<dyn ReceiverRestart>>,
+    states: Option<Arc<dyn ListeningStates>>,
+}
+
+impl ListeningSettings for Service {
+    fn settings(&self, target: &str, module: &str) -> TransportSettings {
+        let held = self.store.lock().ok().map(|guard| guard.load());
+        held.and_then(|state| state.listening.get(&(target.to_owned(), module.to_owned())).cloned()).unwrap_or_default()
+    }
 }
 
 impl Service {
@@ -225,7 +290,29 @@ impl Service {
         vault: Arc<dyn Vault>,
         keys: Arc<dyn KeySource>,
     ) -> Service {
-        Service { cfg, catalog, store: Mutex::new(store), vault, keys }
+        Service { cfg, catalog, store: Mutex::new(store), vault, keys, receiver: None, states: None }
+    }
+
+    /// Makes the service manage the receiver: it writes the receiver's policy file at once,
+    /// and again, followed by `receiver.restart()`, each time the policy changes.
+    pub fn with_receiver(mut self, receiver: Arc<dyn ReceiverRestart>) -> Service {
+        self.receiver = Some(receiver);
+        if let Ok(mut guard) = self.store.lock() {
+            let mut state = guard.load();
+            let policy = receiver_policy_of(&state);
+            if self.write_receiver_policy(&policy.text).is_ok() && policy.text != state.receiver.text {
+                state.receiver.text = policy.text;
+                state.receiver.revision += 1;
+                guard.save(state);
+            }
+        }
+        self
+    }
+
+    /// Gives the API the listening state of the sources.
+    pub fn with_states(mut self, states: Arc<dyn ListeningStates>) -> Service {
+        self.states = Some(states);
+        self
     }
 
     pub fn config(&self) -> &Config {
@@ -306,6 +393,9 @@ impl Service {
             Route::PolicyConfirm => self.confirm_policy(state, &entries, arg(0), body),
             Route::HttpPolicyRead => self.read_http_policy(state),
             Route::HttpPolicyConfirm => self.confirm_http_policy(state, body),
+            Route::ListeningRead => self.read_listening(state, arg(0), arg(1)),
+            Route::ListeningSet => self.set_listening(state, arg(0), arg(1), body),
+            Route::ReceiverPolicyRead => Ok(self.read_receiver_policy(state)),
         }
     }
 
@@ -369,7 +459,53 @@ impl Service {
         }
         let snapshot = http_snapshot(self.http_proposal(state)?);
         state.http_executor.observe(snapshot);
+        self.sync_receiver(state)
+    }
+
+    fn receiver_path(&self) -> PathBuf {
+        PathBuf::from(format!("{}{}", self.cfg.root_prefix, self.cfg.receiver_policy_path))
+    }
+
+    fn write_receiver_policy(&self, text: &str) -> R<()> {
+        write_policy_file(&self.receiver_path(), text).map_err(|_| ApiError::fault())
+    }
+
+    /// Takes the receiver's policy that the settings now give. When it changed, the core
+    /// writes the file itself and restarts the receiver, which reads its policy once, at
+    /// start.
+    fn sync_receiver(&self, state: &mut State) -> R<()> {
+        let policy = receiver_policy_of(state);
+        if policy.text == state.receiver.text {
+            return Ok(());
+        }
+        if self.receiver.is_some() {
+            self.write_receiver_policy(&policy.text)?;
+        }
+        state.receiver.text = policy.text;
+        state.receiver.revision += 1;
+        if let Some(receiver) = &self.receiver {
+            receiver.restart();
+        }
         Ok(())
+    }
+
+    /// Drops the stored settings of a transport that the acknowledged manifest of a module
+    /// no longer declares, and the settings of a module that is no longer active.
+    fn prune_listening(state: &mut State, target_id: &str, module: &str) {
+        let key = (target_id.to_owned(), module.to_owned());
+        let declared = state.targets.get(target_id).and_then(|t| t.modules.get(module)).map(declared_transports);
+        match (declared, state.listening.get_mut(&key)) {
+            (None, _) => {
+                state.listening.remove(&key);
+            }
+            (Some(declared), Some(settings)) => {
+                settings.retain(|transport, _| declared.contains(transport));
+                if settings.is_empty() {
+                    state.listening.remove(&key);
+                }
+            }
+            (Some(_), None) => {}
+        }
     }
 
     // ---- views
@@ -534,8 +670,7 @@ impl Service {
         let body: ActivateBody = parse(body)?;
         let target = state.targets.get(target_id).ok_or_else(no_target)?;
         let manifest = find_module(entries, &body.module)?.clone();
-        let suits = matches!((target.kind, kind_of(&manifest)), (TargetKind::Executor, "base") | (TargetKind::Appliance, "http"));
-        if !suits {
+        if !suits(target.kind, &manifest) {
             return Err(ApiError::new(Code::ModuleKindMismatch, "the module does not suit this kind of target"));
         }
         let acknowledging = match target.modules.get(&manifest.name) {
@@ -555,8 +690,9 @@ impl Service {
         check_reserved_parameters(&manifest)?;
         let name = manifest.name.clone();
         if let Some(target) = state.targets.get_mut(target_id) {
-            target.modules.insert(name, manifest);
+            target.modules.insert(name.clone(), manifest);
         }
+        Self::prune_listening(state, target_id, &name);
         self.refresh(state)?;
         let (_, view) = self.target_view(state, entries, target_id)?;
         Ok((if acknowledging { 200 } else { 201 }, view))
@@ -567,6 +703,7 @@ impl Service {
         if target.modules.remove(module).is_none() {
             return Err(ApiError::new(Code::ModuleNotActive, "the module is not active on this target"));
         }
+        Self::prune_listening(state, target_id, module);
         self.refresh(state)?;
         self.target_view(state, entries, target_id)
     }
@@ -807,5 +944,205 @@ impl Service {
                 "pending": false,
             }),
         ))
+    }
+
+    // ---- listening (ADR 0041, ADR 0042)
+
+    /// The stored settings of every module but `module`: the listeners a proposal avoids.
+    fn taken_by_others(state: &State, module: &str) -> Vec<Taken> {
+        state
+            .listening
+            .iter()
+            .filter(|((_, m), _)| m != module)
+            .flat_map(|(_, settings)| settings.iter().map(|(t, s)| Taken { transport: t.clone(), bind: s.bind, port: s.port }))
+            .collect()
+    }
+
+    /// What the receiver last said of one transport of a module on a target.
+    fn transport_state(&self, target_id: &str, manifest: &Manifest, transport: &str, stored: &TransportSettings) -> Value {
+        let views = self.states.as_ref().map(|s| s.states(target_id, &manifest.name)).unwrap_or_default();
+        let mine: Vec<_> = views
+            .iter()
+            .filter(|v| manifest.collection(&v.collection).is_some_and(|c| transports_of(c).iter().any(|t| t == transport)))
+            .collect();
+        let listening = if mine.is_empty() || mine.iter().any(|v| v.listening.is_none()) {
+            Value::Null
+        } else {
+            json!(mine.iter().all(|v| v.listening == Some(true)))
+        };
+        let moment = |m: Option<crate::clock::Moment>| m.map_or(Value::Null, |m| json!(m.to_rfc3339()));
+        let since = mine.iter().filter_map(|v| v.since).min();
+        let last_record_at = mine.iter().filter_map(|v| v.last_record_at).max();
+        let mut refused: BTreeSet<IpAddr> = BTreeSet::new();
+        for view in &mine {
+            refused.extend(view.refused_senders.iter().copied());
+        }
+        let refused: Vec<IpAddr> = refused.into_iter().take(16).collect();
+        // Loss is detectable per collection (SPEC scope 8): false when any stored transport
+        // of a collection that uses this one is udp.
+        let loss_detectable = !manifest.collections.iter().filter(|c| c.is_listen()).any(|c| {
+            let used = transports_of(c);
+            used.iter().any(|t| t == transport) && used.iter().any(|t| t == "udp" && stored.contains_key("udp"))
+        });
+        json!({
+            "in_clear": true,
+            "in_force": true,
+            "last_record_at": moment(last_record_at),
+            "listening": listening,
+            "loss_detectable": loss_detectable,
+            "refused_senders": addresses(&refused),
+            "since": moment(since),
+        })
+    }
+
+    fn listening_view(&self, state: &State, target_id: &str, module: &str) -> R<Value> {
+        let target = state.targets.get(target_id).ok_or_else(no_target)?;
+        let manifest = target.modules.get(module).ok_or_else(|| ApiError::new(Code::ModuleNotActive, "the module is not active on this target"))?;
+        let stored = state.listening.get(&(target_id.to_owned(), module.to_owned()));
+        let taken = Self::taken_by_others(state, module);
+        let configured = self.cfg.listen_bind.as_deref().and_then(ip_literal);
+        let mut transports = serde_json::Map::new();
+        for transport in declared_transports(manifest) {
+            let entry = match stored.and_then(|s| s.get(&transport)) {
+                Some(setting) => {
+                    let mut value = self.transport_state(target_id, manifest, &transport, stored.unwrap_or(&TransportSettings::new()));
+                    value["bind"] = json!(setting.bind.to_string());
+                    value["port"] = json!(setting.port);
+                    value["senders"] = json!(addresses(&setting.senders));
+                    value
+                }
+                None => {
+                    let proposal = propose(manifest, &transport, configured, &target.address, &taken);
+                    json!({
+                        "in_force": false,
+                        "proposed": {
+                            "bind": proposal.bind.map(|b| b.to_string()),
+                            "port": proposal.port,
+                            "senders": addresses(&proposal.senders),
+                        },
+                    })
+                }
+            };
+            transports.insert(transport, entry);
+        }
+        Ok(json!({ "module": module, "target_id": target_id, "transports": transports }))
+    }
+
+    fn read_listening(&self, state: &State, target_id: &str, module: &str) -> R<(u16, Value)> {
+        Ok((200, self.listening_view(state, target_id, module)?))
+    }
+
+    fn set_listening(&self, state: &mut State, target_id: &str, module: &str, body: &[u8]) -> R<(u16, Value)> {
+        let body: ListeningBody = parse(body)?;
+        let target = state.targets.get(target_id).ok_or_else(no_target)?;
+        let manifest = target
+            .modules
+            .get(module)
+            .ok_or_else(|| ApiError::new(Code::ModuleNotActive, "the module is not active on this target"))?;
+        let echoed = body
+            .listens
+            .ok_or_else(|| ApiError::new(Code::TouchesRequired, "a listening setting needs the `listens` part of the touches report the user saw"))?;
+        if echoed != json!(manifest.touches.listens) {
+            return Err(ApiError::new(Code::TouchesChanged, "the `listens` part of the touches report differs from the current one"));
+        }
+        let declared = declared_transports(manifest);
+        if body.settings.keys().any(|t| !declared.contains(t)) {
+            return Err(ApiError::new(Code::ListenNotDeclared, "the module declares no listening on this transport"));
+        }
+        let given: Vec<(&String, &SettingBody)> = body.settings.iter().filter_map(|(t, s)| s.as_ref().map(|s| (t, s))).collect();
+        if given.iter().any(|(_, s)| s.bind.is_none() || s.port.is_none() || s.senders.is_none()) {
+            return Err(ApiError::new(Code::SettingIncomplete, "a setting gives bind, port and senders, all of them"));
+        }
+        let mut parsed: BTreeMap<String, ListenSetting> = BTreeMap::new();
+        let mut binds = BTreeMap::new();
+        for (transport, s) in &given {
+            let bind = s.bind.as_ref().and_then(Value::as_str).and_then(ip_literal);
+            let Some(bind) = bind else {
+                return Err(ApiError::new(Code::BindInvalid, "the bind address is an IPv4 or IPv6 literal"));
+            };
+            binds.insert((*transport).clone(), bind);
+        }
+        let mut ports = BTreeMap::new();
+        for (transport, s) in &given {
+            let port = s.port.as_ref().and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok()).filter(|p| *p >= MIN_PORT);
+            let Some(port) = port else {
+                return Err(ApiError::new(Code::PortInvalid, "the port is 1024 to 65535"));
+            };
+            ports.insert((*transport).clone(), port);
+        }
+        for (transport, s) in &given {
+            let list = s.senders.as_ref().and_then(Value::as_array);
+            let sender_invalid = || ApiError::new(Code::SenderInvalid, "the senders are one to eight IPv4 or IPv6 literals");
+            let Some(list) = list.filter(|l| (1..=MAX_SENDERS).contains(&l.len())) else { return Err(sender_invalid()) };
+            let mut senders: BTreeSet<IpAddr> = BTreeSet::new();
+            for item in list {
+                senders.insert(item.as_str().and_then(ip_literal).ok_or_else(sender_invalid)?);
+            }
+            parsed.insert(
+                (*transport).clone(),
+                ListenSetting { bind: binds[*transport], port: ports[*transport], senders: senders.into_iter().collect() },
+            );
+        }
+        let key = (target_id.to_owned(), module.to_owned());
+        for (other, settings) in &state.listening {
+            for (transport, new) in &parsed {
+                if let Some(held) = settings.get(transport)
+                    && other.1 != module
+                    && held.bind == new.bind
+                    && held.port == new.port
+                {
+                    return Err(ApiError::new(
+                        Code::ListenerConflict,
+                        "another module listens on this transport, address and port: each would receive the other's messages",
+                    ));
+                }
+            }
+        }
+        for (other, settings) in &state.listening {
+            if other.0 == target_id {
+                continue;
+            }
+            let taken: BTreeSet<IpAddr> = settings.values().flat_map(|s| s.senders.iter().copied()).collect();
+            if parsed.values().any(|new| new.senders.iter().any(|a| taken.contains(a))) {
+                return Err(ApiError::new(
+                    Code::SenderConflict,
+                    "a sender address is already stored for another target, on any listener: the receiver names a sender by its address alone, so one address cannot stand for two targets",
+                ));
+            }
+        }
+        let mut settings = state.listening.get(&key).cloned().unwrap_or_default();
+        for (transport, setting) in &body.settings {
+            match parsed.remove(transport) {
+                Some(new) if setting.is_some() => {
+                    settings.insert(transport.clone(), new);
+                }
+                _ => {
+                    settings.remove(transport);
+                }
+            }
+        }
+        if settings.is_empty() {
+            state.listening.remove(&key);
+        } else {
+            state.listening.insert(key, settings);
+        }
+        self.refresh(state)?;
+        Ok((200, self.listening_view(state, target_id, module)?))
+    }
+
+    fn read_receiver_policy(&self, state: &State) -> (u16, Value) {
+        let policy = receiver_policy_of(state);
+        let parsed: Value = serde_json::from_str(&policy.text).unwrap_or(Value::Null);
+        (
+            200,
+            json!({
+                "capabilities": policy.capabilities,
+                "listeners": policy.listeners,
+                "path": self.cfg.receiver_policy_path,
+                "policy": parsed,
+                "revision": state.receiver.revision,
+                "senders": policy.senders,
+            }),
+        )
     }
 }

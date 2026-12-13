@@ -295,7 +295,8 @@ impl Bridge for HostBridge {
         parameters_json: &str,
         budget: Duration,
     ) -> (Result<Value, Outcome>, Duration) {
-        let Some(collection) = self.collections.iter().find(|c| c.name == name) else {
+        // A collection that listens is read by the receiver's batches, never requested.
+        let Some(collection) = self.collections.iter().find(|c| c.name == name && !c.is_listen()) else {
             return (Err(Outcome::RequestUndeclared), Duration::ZERO);
         };
         // The pattern checks run here, in the script's own time: only the wait for the

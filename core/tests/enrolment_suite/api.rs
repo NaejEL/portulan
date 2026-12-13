@@ -349,7 +349,7 @@ fn revision_diff_and_confirmation() {
 
 // ---------------------------------------------------------------- AC24
 
-const ROUTES: [(&str, &str); 18] = [
+const ROUTES: [(&str, &str); 21] = [
     ("GET", "/api/v1/modules"),
     ("GET", "/api/v1/modules/{module}/touches"),
     ("GET", "/api/v1/modules/{module}/methods"),
@@ -368,9 +368,12 @@ const ROUTES: [(&str, &str); 18] = [
     ("POST", "/api/v1/targets/{target}/policy/confirm"),
     ("GET", "/api/v1/http-executor/policy"),
     ("POST", "/api/v1/http-executor/policy/confirm"),
+    ("GET", "/api/v1/targets/{target}/modules/{module}/listening"),
+    ("PUT", "/api/v1/targets/{target}/modules/{module}/listening"),
+    ("GET", "/api/v1/stream-receiver/policy"),
 ];
 
-const CODES: [&str; 23] = [
+const CODES: [&str; 30] = [
     "invalid_request",
     "not_found",
     "module_not_loaded",
@@ -393,6 +396,13 @@ const CODES: [&str; 23] = [
     "credential_not_applicable",
     "no_command_for_appliance",
     "revision_mismatch",
+    "listen_not_declared",
+    "bind_invalid",
+    "port_invalid",
+    "sender_invalid",
+    "listener_conflict",
+    "sender_conflict",
+    "setting_incomplete",
     "internal_error",
 ];
 
@@ -425,6 +435,7 @@ fn run_error_scenarios() {
     super::targets::host_key_pinning();
     super::targets::http_appliance_enrolment();
     super::targets::target_parameters_validated();
+    super::listening::listening_settings_validation();
 }
 
 #[test]

@@ -22,7 +22,10 @@
     { "method": "GET", "path": "/api/v1/targets/{target}/policy", "purpose": "The proposed policy of an executor target, its difference from the applied one, and the command to paste.", "response": { "status": 200, "body": "#/$defs/policy_view" }, "errors": ["not_found", "no_command_for_appliance"] },
     { "method": "POST", "path": "/api/v1/targets/{target}/policy/confirm", "purpose": "The user confirms that he ran the command of a revision.", "request": "#/$defs/confirm_body", "response": { "status": 200, "body": "#/$defs/target_view" }, "errors": ["invalid_request", "not_found", "no_command_for_appliance", "revision_mismatch"] },
     { "method": "GET", "path": "/api/v1/http-executor/policy", "purpose": "The proposed policy of the http executor next to the core, and its difference from the applied one.", "response": { "status": 200, "body": "#/$defs/http_policy_view" }, "errors": [] },
-    { "method": "POST", "path": "/api/v1/http-executor/policy/confirm", "purpose": "The core writes the proposed policy of the http executor to its file (the maintainer's answer to Q4).", "request": "#/$defs/confirm_body", "response": { "status": 200, "body": "#/$defs/http_confirmed" }, "errors": ["invalid_request", "revision_mismatch"] }
+    { "method": "POST", "path": "/api/v1/http-executor/policy/confirm", "purpose": "The core writes the proposed policy of the http executor to its file (the maintainer's answer to Q4).", "request": "#/$defs/confirm_body", "response": { "status": 200, "body": "#/$defs/http_confirmed" }, "errors": ["invalid_request", "revision_mismatch"] },
+    { "method": "GET", "path": "/api/v1/targets/{target}/modules/{module}/listening", "purpose": "For each transport a module listens on: the stored listening setting and the state of the receiver, or the proposal, which is not in force (ADR 0042).", "response": { "status": 200, "body": "#/$defs/listening_view" }, "errors": ["not_found", "module_not_active"] },
+    { "method": "PUT", "path": "/api/v1/targets/{target}/modules/{module}/listening", "purpose": "Confirms, changes or removes the listening settings of a module on a target. Every value is given; the `listens` part of the touches report is echoed.", "request": "#/$defs/listening_body", "response": { "status": 200, "body": "#/$defs/listening_view" }, "errors": ["invalid_request", "not_found", "module_not_active", "touches_required", "touches_changed", "listen_not_declared", "setting_incomplete", "bind_invalid", "port_invalid", "sender_invalid", "listener_conflict", "sender_conflict", "internal_error"] },
+    { "method": "GET", "path": "/api/v1/stream-receiver/policy", "purpose": "The policy of the stream receiver in force, and its revision.", "response": { "status": 200, "body": "#/$defs/receiver_policy_view" }, "errors": [] }
   ],
   "$defs": {
     "error_code": {
@@ -50,8 +53,93 @@
         "credential_not_applicable",
         "no_command_for_appliance",
         "revision_mismatch",
+        "listen_not_declared",
+        "bind_invalid",
+        "port_invalid",
+        "sender_invalid",
+        "listener_conflict",
+        "sender_conflict",
+        "setting_incomplete",
         "internal_error"
       ]
+    },
+    "ip_literal": { "type": "string", "description": "An IPv4 or IPv6 literal. Nothing is resolved through DNS." },
+    "listening_setting": {
+      "type": "object",
+      "description": "A setting the user confirmed: where the receiver listens for one transport and which addresses may send. The sender check is not authentication, and the traffic is in clear.",
+      "required": ["bind", "port", "senders"],
+      "properties": {
+        "bind": { "$ref": "#/$defs/ip_literal" },
+        "port": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+        "senders": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/$defs/ip_literal" } }
+      },
+      "additionalProperties": false
+    },
+    "listening_body": {
+      "type": "object",
+      "required": ["settings", "listens"],
+      "properties": {
+        "settings": {
+          "type": "object",
+          "description": "By transport: the setting, or null to remove it.",
+          "additionalProperties": { "oneOf": [{ "$ref": "#/$defs/listening_setting" }, { "type": "null" }] }
+        },
+        "listens": { "type": "array", "description": "The `listens` part of the touches report, echoed." }
+      },
+      "additionalProperties": false
+    },
+    "listening_view": {
+      "type": "object",
+      "required": ["module", "target_id", "transports"],
+      "properties": {
+        "module": { "type": "string" },
+        "target_id": { "type": "string" },
+        "transports": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "description": "A stored setting has bind, port, senders and the state of the receiver; a transport with no stored setting has only `proposed`, which is not in force.",
+            "required": ["in_force"],
+            "properties": {
+              "in_force": { "type": "boolean" },
+              "bind": { "$ref": "#/$defs/ip_literal" },
+              "port": { "type": "integer" },
+              "senders": { "type": "array", "items": { "$ref": "#/$defs/ip_literal" } },
+              "in_clear": { "const": true },
+              "listening": { "type": ["boolean", "null"] },
+              "since": { "type": ["string", "null"] },
+              "last_record_at": { "type": ["string", "null"] },
+              "loss_detectable": { "type": "boolean" },
+              "refused_senders": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/ip_literal" } },
+              "proposed": {
+                "type": "object",
+                "required": ["bind", "port", "senders"],
+                "properties": {
+                  "bind": { "type": ["string", "null"] },
+                  "port": { "type": ["integer", "null"] },
+                  "senders": { "type": "array", "items": { "$ref": "#/$defs/ip_literal" } }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "receiver_policy_view": {
+      "type": "object",
+      "required": ["capabilities", "listeners", "path", "policy", "revision", "senders"],
+      "properties": {
+        "capabilities": { "type": "array", "items": { "type": "string" } },
+        "listeners": { "type": "array", "items": { "type": "string" } },
+        "path": { "type": "string" },
+        "policy": { "type": "object" },
+        "revision": { "$ref": "#/$defs/revision" },
+        "senders": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
     },
     "problem": {
       "type": "object",

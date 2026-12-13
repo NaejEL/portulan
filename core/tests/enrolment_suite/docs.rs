@@ -91,8 +91,21 @@ fn enrolment_schema_matches_api() {
     assert_eq!(declared, codes);
     // The approved spec's closed list (scope 9) is the source of truth: the code, the schema
     // and the documentation name exactly its codes.
-    let in_spec = spec_codes();
+    let mut in_spec = spec_codes();
     assert!(in_spec.len() >= 23 && in_spec.contains("internal_error"), "{in_spec:?}");
+    // SPEC-stream-ingestion-and-event-storage scope 2 adds seven codes to the closed list.
+    in_spec.extend(
+        [
+            "listen_not_declared",
+            "bind_invalid",
+            "port_invalid",
+            "sender_invalid",
+            "listener_conflict",
+            "sender_conflict",
+            "setting_incomplete",
+        ]
+        .map(str::to_owned),
+    );
     assert_eq!(declared.iter().copied().collect::<BTreeSet<_>>(), in_spec.iter().map(String::as_str).collect::<BTreeSet<_>>());
     assert_eq!(declared.len(), in_spec.len());
     for route in schema["x-routes"].as_array().expect("routes") {

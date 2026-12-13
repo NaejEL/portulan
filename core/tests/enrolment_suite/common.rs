@@ -119,6 +119,37 @@ pub fn demo_manifest(name: &str) -> Manifest {
     Manifest::from_json(&text).expect("the demo manifest loads")
 }
 
+/// A receiver that counts how often the core restarts it, and ends the process of a real
+/// receiver a test attached to it.
+#[derive(Default)]
+pub struct Restarts {
+    count: AtomicUsize,
+    process: Mutex<Option<Arc<portulan_core::collect::PersistentLauncher>>>,
+}
+
+impl Restarts {
+    pub fn count(&self) -> usize {
+        self.count.load(Ordering::SeqCst)
+    }
+
+    /// Makes every restart end the process of this launcher too.
+    pub fn attach(&self, launcher: Arc<portulan_core::collect::PersistentLauncher>) {
+        if let Ok(mut slot) = self.process.lock() {
+            *slot = Some(launcher);
+        }
+    }
+}
+
+impl portulan_core::stream::ReceiverRestart for Restarts {
+    fn restart(&self) {
+        self.count.fetch_add(1, Ordering::SeqCst);
+        let launcher = self.process.lock().ok().and_then(|slot| slot.clone());
+        if let Some(launcher) = launcher {
+            launcher.restart();
+        }
+    }
+}
+
 /// The API, a catalog the test controls, and the vault.
 pub struct Rig {
     pub service: Arc<Service>,
@@ -142,6 +173,19 @@ impl Rig {
 
     /// A rig whose modules are the directories already in `modules`.
     pub fn on(modules: Temp, edit: impl FnOnce(&mut Config)) -> Rig {
+        Rig::build(modules, edit, None)
+    }
+
+    /// A rig whose service manages a stream receiver that `restarts` counts, with the demo
+    /// modules and the example receiver module.
+    pub fn receiving(restarts: Arc<Restarts>, edit: impl FnOnce(&mut Config)) -> Rig {
+        let modules = Temp::new();
+        copy_dir(&demo_modules_dir(), modules.path());
+        copy_dir(&crate_dir().join("tests/modules/example_receiver"), &modules.path().join("example_receiver"));
+        Rig::build(modules, edit, Some(restarts))
+    }
+
+    fn build(modules: Temp, edit: impl FnOnce(&mut Config), restarts: Option<Arc<Restarts>>) -> Rig {
         let root = Temp::new();
         let mut cfg = Config {
             root_prefix: root.path().to_string_lossy().into_owned(),
@@ -151,13 +195,11 @@ impl Rig {
         edit(&mut cfg);
         let catalog = Arc::new(FixedCatalog::from_roots(None, Some(modules.path())));
         let vault = Arc::new(MemoryVault::new());
-        let service = Arc::new(Service::new(
-            cfg,
-            catalog.clone(),
-            Box::new(MemoryStore::new()),
-            vault.clone(),
-            Arc::new(ArrangedKeys),
-        ));
+        let service = Service::new(cfg, catalog.clone(), Box::new(MemoryStore::new()), vault.clone(), Arc::new(ArrangedKeys));
+        let service = Arc::new(match restarts {
+            Some(restarts) => service.with_receiver(restarts),
+            None => service,
+        });
         Rig { service, catalog, vault, root, modules }
     }
 

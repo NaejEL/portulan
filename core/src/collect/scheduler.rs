@@ -5,13 +5,16 @@
 //! retry).
 
 use super::execute::{Deadlines, RunResult, RunSetup, execute};
+use super::listen::{DEFAULT_LISTEN_INTERVAL_SECS, ListenRun, ListenSetup, execute_listen};
 use super::source::{CredentialProvider, LauncherFactory, ModuleRegistry, NewSource, SourceId, SourceRecord};
 use crate::availability::{ModuleAvailability, RunOutcome};
 use crate::clock::{Clock, Moment, VirtualClock};
 use crate::module::Module;
 use crate::module::manifest::{Collection, parse_span};
 use crate::module::run::{Parameters, check_parameters};
-use crate::store::{Result, Store, StoreError};
+use crate::store::{EventMarkers, PurgeRecord, Result, Store, StoreError};
+use crate::stream::{ListeningSettings, NoListening};
+use crate::stream::settings::transports_of;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -58,15 +61,19 @@ fn grid_after(anchor: Moment, interval_secs: u64, now: Moment) -> Moment {
     Moment::from_millis(anchor.millis() + (elapsed / step + 1) * step)
 }
 
+/// How often the events older than their keeping period are purged.
+const PURGE_EVERY: Duration = Duration::from_secs(3600);
+
 /// The interval of a collection for a source: the source's override, else the
-/// manifest's, else the default.
+/// manifest's, else the default (10 seconds for a collection that listens).
 pub fn interval_secs(source: &SourceRecord, collection: &Collection) -> u64 {
+    let default = if collection.is_listen() { DEFAULT_LISTEN_INTERVAL_SECS } else { DEFAULT_INTERVAL_SECS };
     source
         .intervals
         .get(&collection.name)
         .copied()
         .or_else(|| collection.interval.as_deref().and_then(parse_span))
-        .unwrap_or(DEFAULT_INTERVAL_SECS)
+        .unwrap_or(default)
 }
 
 /// Runs the collections of the sources in the store.
@@ -81,6 +88,8 @@ pub struct Scheduler {
     state: Mutex<State>,
     cancel: Arc<AtomicBool>,
     workers: Mutex<Vec<JoinHandle<()>>>,
+    listening: Arc<dyn ListeningSettings>,
+    next_purge: Mutex<Option<Moment>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -134,7 +143,16 @@ impl Scheduler {
             state: Mutex::new(State::default()),
             cancel: Arc::new(AtomicBool::new(false)),
             workers: Mutex::new(Vec::new()),
+            listening: Arc::new(NoListening),
+            next_purge: Mutex::new(None),
         }
+    }
+
+    /// Sets where the listening settings come from. Without it, nothing listens: a `listen`
+    /// collection is `disabled` with the code `listening_not_enabled`.
+    pub fn with_listening(mut self, listening: Arc<dyn ListeningSettings>) -> Scheduler {
+        self.listening = listening;
+        self
     }
 
     /// Sets the log sink.
@@ -202,6 +220,7 @@ impl Scheduler {
             return 0;
         }
         let now = self.clock.now();
+        self.purge_if_due(now);
         let sources = match self.store.sources() {
             Ok(sources) => sources,
             Err(e) => {
@@ -211,6 +230,7 @@ impl Scheduler {
         };
         let registry = lock(&self.registry).clone();
         let mut state = lock(&self.state);
+        let mut idle: Vec<(SourceRecord, String)> = Vec::new();
         let mut due: Vec<(Moment, SourceId, String, SourceRecord, Arc<Module>)> = Vec::new();
         for source in &sources {
             if !source.enabled {
@@ -225,6 +245,13 @@ impl Scheduler {
                 if slot.enabled_at != source.enabled_at {
                     slot.enabled_at = source.enabled_at;
                     slot.next_due = source.enabled_at;
+                }
+                if !slot.in_flight && slot.next_due <= now && collection.is_listen() && !self.is_confirmed(source, collection) {
+                    // Nothing listens until the user has confirmed a setting: no run, no
+                    // session, and the collection says why.
+                    slot.next_due = grid_after(slot.enabled_at, interval_secs(source, collection), now);
+                    idle.push((source.clone(), collection.name.clone()));
+                    continue;
                 }
                 if !slot.in_flight && slot.next_due <= now {
                     due.push((slot.next_due, source.id, collection.name.clone(), source.clone(), module.clone()));
@@ -248,6 +275,11 @@ impl Scheduler {
             starts.push((Done { scheduler: self.clone(), key, interval }, source, module, name));
         }
         drop(state);
+        for (source, name) in idle {
+            if let Err(e) = self.store.mark_not_listening(&source, &name, now) {
+                (self.log)(&format!("scheduler: source={} collection={name}: cannot record that nothing listens: {e}", source.id));
+            }
+        }
         let started = starts.len();
         for (done, source, module, name) in starts {
             self.spawn(done, source, module, name);
@@ -272,7 +304,85 @@ impl Scheduler {
         }
     }
 
+    /// Whether the user confirmed a setting for one of the transports of a collection that
+    /// listens.
+    fn is_confirmed(&self, source: &SourceRecord, collection: &Collection) -> bool {
+        let settings = self.listening.settings(&source.target, &source.module);
+        transports_of(collection).iter().any(|t| settings.contains_key(t))
+    }
+
+    /// Deletes the events older than their keeping period, once an hour.
+    fn purge_if_due(&self, now: Moment) {
+        {
+            let mut next = lock(&self.next_purge);
+            if next.is_some_and(|t| t > now) {
+                return;
+            }
+            *next = Some(now.plus(PURGE_EVERY));
+        }
+        if let Err(e) = self.purge_events() {
+            (self.log)(&format!("scheduler: the purge of events failed: {e}"));
+        }
+    }
+
+    /// Deletes the events older than the keeping period of their dataset now: the user's
+    /// override, else the module's `keep_for`, else 7 days.
+    pub fn purge_events(&self) -> Result<Vec<PurgeRecord>> {
+        let registry = lock(&self.registry).clone();
+        let keep = |module: &str, collection: &str, dataset: &str| -> Option<u64> {
+            let module = registry.loaded(module)?;
+            let declared = module.manifest.declaration_of(module.manifest.collection(collection)?);
+            declared.events.iter().find(|(name, _)| name.as_str() == dataset).and_then(|(_, marker)| marker.keep_for)
+        };
+        self.store.purge_events(&keep, self.clock.now())
+    }
+
+    /// Overrides the keeping period of an event dataset for one source (1 hour to 400
+    /// days): `keep_for_invalid` for anything else.
+    pub fn set_keep_for(&self, source: SourceId, dataset: &str, text: &str) -> Result<()> {
+        self.store.set_keep_for(source, dataset, text)
+    }
+
+    fn work_listen(&self, source: SourceRecord, module: Arc<Module>, collection: String) {
+        let run = match self.launchers.receiver() {
+            Ok(receiver) => execute_listen(&ListenSetup {
+                module,
+                source: source.clone(),
+                collection: collection.clone(),
+                receiver,
+                host: self.launchers.launcher(&source).ok(),
+                credentials: self.credentials.clone(),
+                clock: self.clock.clone(),
+                deadlines: self.config.deadlines,
+                cancel: self.cancel.clone(),
+                store: self.store.clone(),
+                settings: self.listening.settings(&source.target, &source.module),
+            }),
+            Err(_) => ListenRun { result: RunResult::failed(RunOutcome::LaunchFailed, self.clock.now()), listening: None },
+        };
+        let result = run.result;
+        if result.cancelled {
+            return;
+        }
+        (self.log)(&format!(
+            "run: source={} collection={} outcome={} code={} status={}",
+            source.id,
+            collection,
+            result.outcome,
+            result.code.as_deref().unwrap_or("-"),
+            result.status
+        ));
+        if let Err(e) = self.store.record_listen_run(&source, &collection, &result, run.listening.as_ref()) {
+            (self.log)(&format!("run: source={} collection={}: the run could not be recorded: {e}", source.id, collection));
+        }
+    }
+
     fn work(&self, source: SourceRecord, module: Arc<Module>, collection: String) {
+        let events: EventMarkers =
+            module.manifest.collection(&collection).map(|c| module.manifest.declaration_of(c).events).unwrap_or_default();
+        if module.manifest.collection(&collection).is_some_and(Collection::is_listen) {
+            return self.work_listen(source, module, collection);
+        }
         let result = match self.launchers.launcher(&source) {
             Ok(launcher) => execute(&RunSetup {
                 module,
@@ -299,14 +409,16 @@ impl Scheduler {
             result.code.as_deref().unwrap_or("-"),
             result.status
         ));
-        if let Err(e) = self.store.record_run(&source, &collection, &result) {
+        if let Err(e) = self.store.record_run_with(&source, &collection, &result, &events) {
             (self.log)(&format!("run: source={} collection={}: the run could not be recorded: {e}", source.id, collection));
         }
     }
 
     /// The first instant after `now` at which an idle collection is due.
     pub fn next_due_after(&self, now: Moment) -> Option<Moment> {
-        lock(&self.state).slots.values().filter(|s| !s.in_flight && s.next_due > now).map(|s| s.next_due).min()
+        let purge = (*lock(&self.next_purge)).filter(|t| *t > now);
+        let slots = lock(&self.state).slots.values().filter(|s| !s.in_flight && s.next_due > now).map(|s| s.next_due).min();
+        [slots, purge].into_iter().flatten().min()
     }
 
     /// Stops the scheduler: no new run starts, runs in flight end, and every session and
