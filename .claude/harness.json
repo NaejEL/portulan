@@ -28,7 +28,10 @@
         ],
         "code_index_offered": false
       },
-      "params": {},
+      "params": {
+        "build_command": "bash tools/supply-chain/build.sh",
+        "test_command": "bash tools/supply-chain/build.sh"
+      },
       "files": {
         ".claude/agents/factory-builder.md": {
           "kind": "generated",
@@ -109,9 +112,5 @@
       "Bash(bash tools/supply-chain/*)"
     ],
     "timeout_min": 240
-  },
-  "params": {
-    "build_command": "bash tools/supply-chain/build.sh",
-    "test_command": "bash tools/supply-chain/build.sh"
   }
 }
