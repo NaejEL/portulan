@@ -246,12 +246,54 @@ fn number(f: f64) -> Result<Json, Stop> {
         return Err(Stop::Refuse("a number is not finite"));
     }
     if f.fract() == 0.0 {
-        if (0.0..u64::MAX as f64).contains(&f) {
-            return Ok(Json::from(f as u64));
-        }
-        if ((i64::MIN as f64)..0.0).contains(&f) {
+        // Below 2^53 every whole number is written with all its digits.
+        if f.abs() < 9_007_199_254_740_992.0 {
             return Ok(Json::from(f as i64));
+        }
+        // Above, `JSON.stringify` writes the shortest digits that read back as the same number,
+        // padded with zeros, as Rust's `Display` does; a reader keeps them when they fit.
+        let digits = f.to_string();
+        if let Ok(n) = digits.parse::<u64>() {
+            return Ok(Json::from(n));
+        }
+        if let Ok(n) = digits.parse::<i64>() {
+            return Ok(Json::from(n));
         }
     }
     Ok(Number::from_f64(f).map_or(Json::Null, Json::Number))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::number;
+    use serde_json::Value as Json;
+
+    /// The number as a JSON reader reads the text `JSON.stringify` writes for it.
+    fn read(text: &str) -> Json {
+        serde_json::from_str(text).expect("json")
+    }
+
+    #[test]
+    fn numbers_read_as_json_stringify_writes_them() {
+        for (f, written) in [
+            (0.0, "0"),
+            (-0.0, "0"),
+            (42.0, "42"),
+            (-42.0, "-42"),
+            (1.5, "1.5"),
+            (9_007_199_254_740_991.0, "9007199254740991"),
+            (-9_007_199_254_740_991.0, "-9007199254740991"),
+            (2f64.powi(53), "9007199254740992"),
+            (2f64.powi(60), "1152921504606847000"),
+            (-(2f64.powi(60)), "-1152921504606847000"),
+            (2f64.powi(63), "9223372036854776000"),
+            (-(2f64.powi(63)), "-9223372036854776000"),
+            (2f64.powi(64), "18446744073709552000"),
+            (1e20, "100000000000000000000"),
+            (1e21, "1e+21"),
+            (-1e300, "-1e+300"),
+        ] {
+            assert_eq!(number(f).ok(), Some(read(written)), "{f}");
+        }
+    }
 }
